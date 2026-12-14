@@ -46,6 +46,7 @@ def _mutated(src: str, tmp_path: Path, mutate: object) -> Path:
         lambda d: d["families"][1]["nuances"].append("excitement"),  # nuance in two families
         lambda d: d["families"].append(dict(d["families"][0])),  # duplicate family
         lambda d: d["families"][0].update(color="amber"),
+        lambda d: d["families"][0].update(color_light="#FFF"),
         lambda d: d["families"][0].update(valence=2),
         lambda d: d["families"][0].update(id="Joy"),
         lambda d: d["families"][0].update(unexpected=True),

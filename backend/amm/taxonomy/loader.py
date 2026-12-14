@@ -42,6 +42,7 @@ class EmotionFamily(_Strict):
     label: str
     description: str | None = None
     color: str
+    color_light: str
     scope: Literal["both", "audience"]
     valence: float = Field(ge=-1, le=1)
     arousal: float = Field(ge=0, le=1)
@@ -49,7 +50,7 @@ class EmotionFamily(_Strict):
 
     _id = field_validator("id")(_check_id)
 
-    @field_validator("color")
+    @field_validator("color", "color_light")
     @classmethod
     def _hex(cls, v: str) -> str:
         if not _HEX.match(v):

@@ -2,56 +2,65 @@
 # Bump `version` whenever ids change; stages record the taxonomy version they used.
 # scope: both = expressed (on screen) and induced (audience); audience = induced only.
 # valence (-1..1) / arousal (0..1) are family-level priors, refined per reading.
-# color: dark-theme UI color (PLAN.md §9); never the only carrier of meaning.
+# color / color_light: UI color for the dark / light theme (PLAN.md §9, docs/DESIGN.md). Validated
+# for >= 3:1 on every surface and adjacent-pair CVD separation; never the only carrier of meaning.
+# The frontend mirrors these in src/design/emotions.ts (a test keeps them in sync).
 version: "1.0.0"
 reading_sources: [face, voice, text, music, visual, llm, fused]
 intensity_range: [0, 100]
 families:
   - id: joy
     label: Joy
-    color: "#F5B841"
+    color: "#E8CA17"
+    color_light: "#9A860D"
     scope: both
     valence: 0.8
     arousal: 0.6
     nuances: [amusement, delight, excitement, elation, bliss, contentment, pride, triumph, relief, playfulness]
   - id: love
     label: Love
-    color: "#F0679A"
+    color: "#F462A4"
+    color_light: "#CB3C81"
     scope: both
     valence: 0.8
     arousal: 0.45
     nuances: [romance, affection, tenderness, longing, devotion, compassion]
   - id: sadness
     label: Sadness
-    color: "#5B8DEF"
+    color: "#3789FD"
+    color_light: "#0B66D6"
     scope: both
     valence: -0.7
     arousal: 0.3
     nuances: [melancholy, grief, heartbreak, loneliness, disappointment, despair, nostalgia]
   - id: fear
     label: Fear
-    color: "#9B7BF0"
+    color: "#9167EA"
+    color_light: "#7244C5"
     scope: both
     valence: -0.7
     arousal: 0.8
     nuances: [anxiety, nervousness, dread, terror, suspense, panic]
   - id: anger
     label: Anger
-    color: "#EF5B5B"
+    color: "#EB514F"
+    color_light: "#C2272D"
     scope: both
     valence: -0.6
     arousal: 0.85
     nuances: [irritation, frustration, indignation, rage, vengeance, contempt]
   - id: surprise
     label: Surprise
-    color: "#4FD1E0"
+    color: "#1DD3F9"
+    color_light: "#0B8DB6"
     scope: both
     valence: 0.1
     arousal: 0.8
     nuances: [astonishment, shock, awe, amazement, realization]
   - id: disgust
     label: Disgust
-    color: "#A3A84B"
+    color: "#8EA104"
+    color_light: "#718109"
     scope: both
     valence: -0.6
     arousal: 0.5
@@ -59,35 +68,40 @@ families:
   - id: heroism
     label: Heroism / Elevation
     description: Indian-cinema "mass" elevation.
-    color: "#E8A317"
+    color: "#DD9314"
+    color_light: "#AD720D"
     scope: both
     valence: 0.85
     arousal: 0.9
     nuances: [goosebumps, adulation, swagger, defiance, inspiration, patriotism]
   - id: tension
     label: Tension
-    color: "#F08A3C"
+    color: "#F86927"
+    color_light: "#CA4F10"
     scope: both
     valence: -0.2
     arousal: 0.75
     nuances: [anticipation, urgency, unease, conflict]
   - id: calm
     label: Calm
-    color: "#3FB8A6"
+    color: "#0DC79D"
+    color_light: "#0D8963"
     scope: both
     valence: 0.4
     arousal: 0.15
     nuances: [serenity, peace, reflection]
   - id: devotion
     label: Devotion / Spiritual
-    color: "#D9A6F2"
+    color: "#ED8EF3"
+    color_light: "#A03FA7"
     scope: both
     valence: 0.6
     arousal: 0.4
     nuances: [reverence, bhakti, transcendence]
   - id: boredom
     label: Boredom
-    color: "#8A8A96"
+    color: "#8B8F99"
+    color_light: "#6E717B"
     scope: audience
     valence: -0.3
     arousal: 0.1
