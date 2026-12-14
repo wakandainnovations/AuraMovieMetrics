@@ -12,7 +12,7 @@
 | P01 | Foundation | ✅ done | 2026-12-14 | 11f948c |
 | P02 | Design system + shell + Library | ✅ done | 2026-12-14 | 9f17f5f |
 | P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
-| P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (COMMIT) |
+| P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (`dd41783`) |
 | P05 | Shots & scenes | ⬜ todo | | |
 | P06 | Audio analysis | ⬜ todo | | |
 | P07 | ASR / translation / diarization | ⬜ todo | | |
