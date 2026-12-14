@@ -21,3 +21,4 @@ export * from './tabs';
 export * from './timecode';
 export * from './toast';
 export * from './tooltip';
+export * from './menu';

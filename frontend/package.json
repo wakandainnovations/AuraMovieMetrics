@@ -12,7 +12,8 @@
     "lint": "eslint . && tsc -b --noEmit && prettier --check .",
     "fmt": "prettier --write . && eslint --fix .",
     "e2e": "playwright test",
-    "screenshots": "SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts"
+    "screenshots": "SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts",
+    "demo-media": "node e2e/make-demo-media.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.2",

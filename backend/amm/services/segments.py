@@ -1,0 +1,291 @@
+"""Interval data for the timeline: one generic `Segment` shape over many sources.
+
+DB-backed kinds (filled by later stages): shot, scene, song, utterance, audio_event, bgm_cue,
+face_track. File-backed kinds (from ingest outputs): chapter, subtitle (WebVTT cues).
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import Select, select
+from sqlalchemy.orm import Session
+
+from amm.core.storage import UnsafePathError, safe_child
+from amm.db.models import AudioEvent, BgmCue, FaceTrack, Scene, Shot, Song, Utterance
+
+
+@dataclass
+class Segment:
+    id: str
+    kind: str
+    start_s: float
+    end_s: float
+    label: str | None = None
+    group: str | None = None  # lane key (speaker, person, theme…) for lane tracks
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+# --------------------------------------------------------------------------------------------
+# DB kinds
+# --------------------------------------------------------------------------------------------
+def _shot(r: Shot) -> Segment:
+    return Segment(
+        f"shot:{r.idx}",
+        "shot",
+        r.start_s,
+        r.end_s,
+        f"Shot {r.idx + 1}",
+        None,
+        {
+            "idx": r.idx,
+            "shot_type": r.shot_type,
+            "camera_motion": r.camera_motion,
+            "motion_energy": r.motion_energy,
+            "brightness": r.brightness,
+        },
+    )
+
+
+def _scene(r: Scene) -> Segment:
+    types = [t for t in (r.scene_types or []) if isinstance(t, dict)]
+    top = max(types, key=lambda t: float(t.get("confidence") or 0), default=None)
+    label = str(top["type"]).replace("_", " ") if top and top.get("type") else f"Scene {r.idx + 1}"
+    return Segment(
+        f"scene:{r.idx}",
+        "scene",
+        r.start_s,
+        r.end_s,
+        label,
+        None,
+        {
+            "idx": r.idx,
+            "scene_types": types,
+            "location": r.location,
+            "time_of_day": r.time_of_day,
+            "summary": r.summary,
+            "dominant_emotion": (r.audience_emotion or {}).get("dominant"),
+        },
+    )
+
+
+def _song(r: Song) -> Segment:
+    return Segment(
+        f"song:{r.id}",
+        "song",
+        r.start_s,
+        r.end_s,
+        r.title or "Song",
+        None,
+        {"singers": list(r.singers or []), "song_type": r.song_type, "composer": r.composer},
+    )
+
+
+def _utterance(r: Utterance) -> Segment:
+    return Segment(
+        f"utterance:{r.id}",
+        "utterance",
+        r.start_s,
+        r.end_s,
+        r.text_en or r.text_original,
+        r.character or r.speaker_cluster,
+        {
+            "speaker_cluster": r.speaker_cluster,
+            "person_id": r.person_id,
+            "character": r.character,
+            "language": r.language,
+            "text_original": r.text_original,
+            "text_en": r.text_en,
+        },
+    )
+
+
+def _audio_event(r: AudioEvent) -> Segment:
+    return Segment(
+        f"audio_event:{r.id}",
+        "audio_event",
+        r.start_s,
+        r.end_s,
+        r.label,
+        r.label,
+        {"confidence": r.confidence},
+    )
+
+
+def _bgm_cue(r: BgmCue) -> Segment:
+    label = r.theme_role or (f"Theme {r.theme_id}" if r.theme_id is not None else "BGM")
+    return Segment(
+        f"bgm_cue:{r.id}",
+        "bgm_cue",
+        r.start_s,
+        r.end_s,
+        label,
+        None if r.theme_id is None else str(r.theme_id),
+        {"theme_id": r.theme_id, "theme_role": r.theme_role, "energy": r.energy},
+    )
+
+
+def _face_track(r: FaceTrack) -> Segment:
+    group = (
+        f"person:{r.person_id}"
+        if r.person_id is not None
+        else (f"cluster:{r.cluster_id}" if r.cluster_id is not None else None)
+    )
+    return Segment(
+        f"face_track:{r.track_id}",
+        "face_track",
+        r.start_s,
+        r.end_s,
+        None,
+        group,
+        {
+            "track_id": r.track_id,
+            "cluster_id": r.cluster_id,
+            "person_id": r.person_id,
+            "character_id": r.character_id,
+        },
+    )
+
+
+@dataclass(frozen=True)
+class _DbKind:
+    model: Any
+    to_segment: Callable[[Any], Segment]
+    order: Any
+
+
+DB_KINDS: dict[str, _DbKind] = {
+    "shot": _DbKind(Shot, _shot, Shot.idx),
+    "scene": _DbKind(Scene, _scene, Scene.idx),
+    "song": _DbKind(Song, _song, Song.start_s),
+    "utterance": _DbKind(Utterance, _utterance, Utterance.start_s),
+    "audio_event": _DbKind(AudioEvent, _audio_event, AudioEvent.start_s),
+    "bgm_cue": _DbKind(BgmCue, _bgm_cue, BgmCue.start_s),
+    "face_track": _DbKind(FaceTrack, _face_track, FaceTrack.start_s),
+}
+FILE_KINDS = ("chapter", "subtitle")
+KINDS: tuple[str, ...] = (*DB_KINDS, *FILE_KINDS)
+
+
+def db_segments(
+    session: Session,
+    movie_id: int,
+    kind: str,
+    t_from: float | None,
+    t_to: float | None,
+    limit: int,
+) -> tuple[list[Segment], bool]:
+    """Segments of one DB kind overlapping [t_from, t_to). Returns (items, truncated)."""
+    spec = DB_KINDS[kind]
+    m = spec.model
+    stmt: Select[Any] = select(m).where(m.movie_id == movie_id)
+    if t_from is not None:
+        stmt = stmt.where(m.end_s > t_from)
+    if t_to is not None:
+        stmt = stmt.where(m.start_s < t_to)
+    rows = list(session.scalars(stmt.order_by(spec.order, m.id).limit(limit + 1)))
+    return [spec.to_segment(r) for r in rows[:limit]], len(rows) > limit
+
+
+# --------------------------------------------------------------------------------------------
+# File kinds
+# --------------------------------------------------------------------------------------------
+def chapter_segments(chapters: Sequence[dict[str, Any]]) -> list[Segment]:
+    out = []
+    for i, c in enumerate(chapters):
+        start, end = float(c.get("start_s") or 0), float(c.get("end_s") or 0)
+        out.append(
+            Segment(
+                f"chapter:{i}",
+                "chapter",
+                start,
+                max(end, start),
+                c.get("title") or f"Chapter {i + 1}",
+                None,
+                {"idx": i},
+            )
+        )
+    return out
+
+
+def pick_subtitle_track(subtitles: Sequence[dict[str, Any]], requested: int | None) -> int | None:
+    """Index into ingest's `subtitles` list: the requested one, else default text, else first."""
+    text = [i for i, s in enumerate(subtitles) if s.get("kind") == "text" and s.get("vtt")]
+    if requested is not None:
+        return requested if requested in text else None
+    for i in text:
+        if subtitles[i].get("default"):
+            return i
+    return text[0] if text else None
+
+
+def subtitle_segments(
+    movie_dir: Path, subtitles: Sequence[dict[str, Any]], track: int
+) -> list[Segment]:
+    sub = subtitles[track]
+    try:
+        path = safe_child(movie_dir, str(sub["vtt"]))
+    except (UnsafePathError, KeyError):
+        return []
+    if not path.is_file():
+        return []
+    cues = parse_vtt(path.read_text(encoding="utf-8", errors="replace"))
+    lang = sub.get("language")
+    return [
+        Segment(
+            f"subtitle:{track}:{i}",
+            "subtitle",
+            start,
+            end,
+            text,
+            None,
+            {"track": track, "language": lang},
+        )
+        for i, (start, end, text) in enumerate(cues)
+    ]
+
+
+def in_window(items: list[Segment], t_from: float | None, t_to: float | None) -> list[Segment]:
+    return [
+        s
+        for s in items
+        if (t_from is None or s.end_s > t_from) and (t_to is None or s.start_s < t_to)
+    ]
+
+
+# --------------------------------------------------------------------------------------------
+# WebVTT
+# --------------------------------------------------------------------------------------------
+_TS = r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})"
+_CUE_RE = re.compile(rf"^\s*{_TS}\s*-->\s*{_TS}")
+_TAG_RE = re.compile(r"<[^>]*>")
+
+
+def _secs(h: str | None, m: str, s: str, ms: str) -> float:
+    return int(h or 0) * 3600 + int(m) * 60 + int(s) + int(ms.ljust(3, "0")) / 1000
+
+
+def parse_vtt(text: str) -> list[tuple[float, float, str]]:
+    """(start, end, plain text) for each cue. Tags are stripped and entities unescaped; NOTE,
+    STYLE and REGION blocks and empty cues are skipped."""
+    cues: list[tuple[float, float, str]] = []
+    for block in re.split(r"\r?\n\s*\r?\n", text.replace("﻿", "")):
+        lines = [ln for ln in block.splitlines() if ln.strip()]
+        for i, line in enumerate(lines):
+            m = _CUE_RE.match(line)
+            if not m:
+                continue
+            g = m.groups()
+            start, end = _secs(*g[0:4]), _secs(*g[4:8])
+            body = "\n".join(html.unescape(_TAG_RE.sub("", ln)).strip() for ln in lines[i + 1 :])
+            body = body.strip()
+            if body and end > start:
+                cues.append((start, end, body))
+            break
+    cues.sort(key=lambda c: c[0])
+    return cues

@@ -106,15 +106,6 @@ export function MovieLayout() {
   );
 }
 
-export const ScreeningPage = () => (
-  <PlannedPage
-    eyebrow="Screening Room"
-    title="Screening Room"
-    description="Player with face/emotion overlays, live rails (scene, radar, on screen, transcript, lyrics) and a multi-track timeline."
-    prompt="P04 / P16"
-    layout="screening"
-  />
-);
 export const ReportPage = () => (
   <PlannedPage
     eyebrow="Movie Report"

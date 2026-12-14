@@ -180,7 +180,26 @@ and ticks up.
 | / | Focus Library search |
 | G then L/A/C/D/V/S | Go to Library / Analysis / Compare / Director Studio / Validation / Settings |
 | ? | Shortcut help |
-| Screening Room (P04) | Space, J/K/L, ←/→ shot, ⇧←/→ scene, [ ] zoom, T, F, M |
+
+Screening Room (P04). These keys are skipped while you type in a field or while a dialog or menu is
+open:
+
+| Keys | Action |
+|---|---|
+| Space | Play / pause |
+| J / K / L | Shuttle back / stop / forward (press again for 2×, 4×, 8×; reverse is emulated with seeks) |
+| , / . | Previous / next frame (seeks land mid-frame, `(n + 0.5) / fps`) |
+| ← / → | Previous / next shot (±5 s until shots exist, in P05) |
+| ⇧← / ⇧→ | Previous / next scene (±30 s until scenes exist) |
+| [ / ] | Timeline zoom out / in (whole film down to a 2 s window); `\` fits the film |
+| < / > | Slower / faster (0.25×–2×) |
+| Home / End | Start / end |
+| C · T · F | Subtitles · Transcript panel · face overlay |
+| M · ⇧M | Metrics rail · mute |
+| W · P · ⇧F | Theater · metrics follow (floating mini player) · fullscreen |
+| ⌘/Ctrl + wheel, pinch | Zoom at the cursor. Wheel over the ruler zooms too, and ⇧ + wheel or a horizontal swipe pans |
+
+Timeline tracks can be reordered from the keyboard: focus a track's grip, then press ↑/↓.
 
 ## 8. Components (`src/components/ui`)
 
@@ -209,10 +228,20 @@ and ticks up.
 | `Card` (+ `CardHeader/Title/Description/Body`) | `interactive` adds lift and shadow |
 | `Timecode` | Tabular `h:mm:ss[:ff]`; becomes a seek button with `onSeek` |
 | `Avatar` | Face thumbnail or initials, lead badge (crown for #1), speaking pulse |
+| `Menu` (+ `MenuItem/CheckboxItem/RadioGroup/RadioItem/Label/Separator`) | Radix DropdownMenu on `surface-3`; used for the timeline's Tracks and Follow menus and the panel `…` menus |
 
 Library-specific pieces live in `src/features/library/`: `MovieCard`, `MoviePoster` (TMDB art, or
 generated key art from the movie's dominant emotions), `EmotionMix` (stacked share bar + legend),
 `StatusBadge`, `AnalyzeDialog`.
+
+Screening Room pieces:
+- `src/features/player/`: the player, its controls and the overlay registry.
+- `src/features/timeline/`: the engine, the track registry and the track types `segments · lanes ·
+  markers · line · area · stream · waveform · filmstrip`.
+- `src/features/screening-room/`: the rail and dock, the panel registry and the panels.
+
+Later prompts add tracks with `registerTrack()`, rail panels with `registerPanel()` and video
+overlays with `registerOverlay()`. They do not edit the page.
 
 ## 9. Themes
 

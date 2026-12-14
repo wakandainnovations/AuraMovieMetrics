@@ -9,6 +9,7 @@ import {
 import { AppShell } from '@/components/shell/app-shell';
 import { AnalysisPage, MovieAnalysisPage } from '@/features/analysis/analysis-pages';
 import { validateMonitorSearch } from '@/features/analysis/search';
+import { ScreeningPage } from '@/features/screening-room/screening-page';
 import { LibraryPage } from '@/features/library/library-page';
 import { validateLibrarySearch } from '@/features/library/search';
 import { HealthPage } from '@/pages/HealthPage';
@@ -19,7 +20,6 @@ import {
   NotFoundPage,
   ReportPage,
   ScenesPage,
-  ScreeningPage,
   SettingsPage,
   SongsPage,
   StudioPage,
@@ -103,6 +103,15 @@ export const routeTree = rootRoute.addChildren([
   route('/validation', 'Validation', ValidationPage),
   settingsRoute,
   route('/settings/health', 'System health', HealthPage),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/dev/timeline',
+    component: lazyRouteComponent(
+      () => import('@/pages/dev-timeline/dev-timeline-page'),
+      'DevTimelinePage',
+    ),
+    staticData: { crumb: 'Timeline lab' },
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/dev/ui',

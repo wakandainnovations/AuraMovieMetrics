@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, Kbd, MOD } from '@/components/ui';
 import { NAV_ITEMS } from '@/app/nav';
+import { SCREENING_SHORTCUTS } from '@/features/screening-room/shortcuts';
 import { useUiStore } from '@/lib/store';
 
 const GROUPS: { title: string; items: [string[], string][] }[] = [
@@ -14,19 +15,7 @@ const GROUPS: { title: string; items: [string[], string][] }[] = [
     ],
   },
   { title: 'Go to', items: NAV_ITEMS.map((n) => [['G', n.goKey.toUpperCase()], n.label]) },
-  {
-    title: 'Screening Room (P04)',
-    items: [
-      [['Space'], 'Play / pause'],
-      [['J', 'K', 'L'], 'Shuttle'],
-      [['←', '→'], 'Previous / next shot'],
-      [['⇧', '←/→'], 'Previous / next scene'],
-      [['[', ']'], 'Timeline zoom'],
-      [['T'], 'Transcript'],
-      [['F'], 'Face overlay'],
-      [['M'], 'Metrics rail'],
-    ],
-  },
+  { title: 'Screening Room', items: SCREENING_SHORTCUTS },
 ];
 
 export function ShortcutsDialog() {
