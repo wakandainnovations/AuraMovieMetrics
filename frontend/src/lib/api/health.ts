@@ -1,18 +1,4 @@
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-export async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`);
-  return (await res.json()) as T;
-}
+import { getJson } from './client';
 
 export interface Health {
   status: 'ok' | 'degraded';

@@ -3,10 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0B0B0F" />
+    <script>
+      // Apply the saved theme before first paint (no flash). Mirrors lib/store.ts (key "amm-ui").
+      try {
+        var s = JSON.parse(localStorage.getItem('amm-ui') || '{}').state || {};
+        var t = s.theme === 'light' ? 'light' : 'dark';
+        document.documentElement.className = t;
+        if (s.motion === 'reduced') document.documentElement.dataset.motion = 'reduced';
+      } catch (e) {}
+    </script>
     <title>AuraMovieMetrics</title>
   </head>
-  <body class="bg-base text-ink antialiased">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

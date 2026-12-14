@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui';
 import { fetchHealth, type Health } from '@/lib/api';
-import { useUiStore } from '@/lib/store';
 
 type Level = 'ok' | 'warn' | 'bad';
 
@@ -61,15 +63,18 @@ export function HealthPage() {
     queryKey: ['health'],
     queryFn: fetchHealth,
   });
-  const showDetails = useUiStore((s) => s.showDetails);
-  const toggleDetails = useUiStore((s) => s.toggleDetails);
+  const [showDetails, setShowDetails] = useState(false);
+  const toggleDetails = () => setShowDetails((v) => !v);
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
-      <p className="text-sm uppercase tracking-[0.2em] text-accent">AuraMovieMetrics</p>
-      <h1 className="mt-2 text-3xl font-semibold">System health</h1>
+    <div className="mx-auto max-w-2xl px-6 py-8 lg:px-10">
+      <PageHeader
+        eyebrow="Settings"
+        title="System health"
+        description="Backend, database, media tools and storage."
+      />
 
-      <section aria-live="polite" className="mt-8 rounded-2xl bg-surface-1 p-6">
+      <section aria-live="polite" className="mt-8 rounded-2xl bg-surface-1 p-6 ring-1 ring-border">
         {isPending && <p className="text-ink-muted">Checking the backend…</p>}
         {error && (
           <p role="alert" className="text-bad">
@@ -85,7 +90,7 @@ export function HealthPage() {
               </span>{' '}
               Status: <strong>{data.status === 'ok' ? 'All systems go' : 'Degraded'}</strong>
             </p>
-            <ul className="mt-4 divide-y divide-surface-2">
+            <ul className="mt-4 divide-y divide-border">
               {rows(data).map((r) => {
                 const l = LEVEL[r.level];
                 return (
@@ -107,26 +112,16 @@ export function HealthPage() {
           </>
         )}
         <div className="mt-6 flex gap-3">
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-            className="rounded-xl bg-accent px-4 py-2 font-medium text-base disabled:opacity-60"
-          >
+          <Button variant="primary" onClick={() => void refetch()} disabled={isFetching}>
             {isFetching ? 'Checking…' : 'Re-check'}
-          </button>
+          </Button>
           {data && (
-            <button
-              type="button"
-              onClick={toggleDetails}
-              aria-expanded={showDetails}
-              className="rounded-xl bg-surface-2 px-4 py-2"
-            >
+            <Button onClick={toggleDetails} aria-expanded={showDetails}>
               {showDetails ? 'Hide' : 'Show'} raw JSON
-            </button>
+            </Button>
           )}
         </div>
       </section>
-    </main>
+    </div>
   );
 }

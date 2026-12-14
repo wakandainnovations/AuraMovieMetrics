@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | P00 | Plan, prompts, tracker | ✅ done | 2026-12-13 | — |
 | P01 | Foundation | ✅ done | 2026-12-14 | 11f948c |
-| P02 | Design system + shell + Library | ⬜ todo | | |
+| P02 | Design system + shell + Library | ✅ done | 2026-12-14 | 9f17f5f |
 | P03 | Orchestrator + Ingest + Analysis Monitor | ⬜ todo | | |
 | P04 | Screening Room v1 (player + timeline) | ⬜ todo | | |
 | P05 | Shots & scenes | ⬜ todo | | |
@@ -62,6 +62,13 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-14 | Frontend dev server on **127.0.0.1:5180** (not Vite's default 5173) | `aura-radix` already runs Vite on 127.0.0.1:5173 |
 | 2026-12-14 | Tailwind 3.4 (JS config) rather than v4 | Matches PLAN §10's `tailwind.config.ts` layout; revisit in P02 if wanted |
 | 2026-12-14 | torch is not a P01 dependency; `device` reports `cpu` + `mps_capable` until an ML prompt adds torch | Keeps the base install light |
+| 2026-12-14 | Stay on Tailwind 3.4; tokens live in TS (`src/design/tokens.ts`, `emotions.ts`) and a Tailwind plugin emits them as CSS variables for `.dark` / `.light` | One source that tests can check for WCAG AA; alpha-capable `rgb(var(--x) / a)` tokens; no reason to migrate to v4 mid-build |
+| 2026-12-14 | Emotion palette re-tuned per theme; `emotions.yaml` gains `color_light` (loader validates it). Joy moved off the UI accent (it was identical) and heroism got a deeper gold | One hex cannot pass on both near-black and paper. Searched + validated (Machado CVD, OKLab ΔE): adjacent pairs in a fixed `EMOTION_STACK_ORDER` ≥ 10.8 under protan/deutan, every color ≥ 3:1 on every surface. All-pairs separation is impossible with 12 hues, so color is always paired with icon + label (DESIGN.md §3) |
+| 2026-12-14 | Library/job API contract defined in `docs/API.md` and served by MSW (dev only, MSW 3 Vite plugin in `worker-only` mode, `apply: 'serve'`) until P03 | Lets the UI be built and tested before the backend endpoints exist; `/api/health` still passes through to the real backend. P03 implements the same contract |
+| 2026-12-14 | Mock seed library uses fictional titles | Never shows a real film next to invented scores |
+| 2026-12-14 | Library filters/sort/view live in URL search params | Shareable, back-button friendly, testable |
+| 2026-12-14 | Playwright runs against the installed Google Chrome (`channel: 'chrome'`); `PW_BUNDLED=1` uses Playwright's Chromium | Avoids a 150 MB browser download; Chrome is already on the machine |
+| 2026-12-14 | ESLint: `_`-prefixed unused vars allowed; fast-refresh rule off in `components/ui` + `lib` (shadcn co-exports); non-null assertions allowed in tests | Conventional; keeps `make lint` at zero warnings |
 
 ## Hand-off notes (latest first)
 
@@ -74,6 +81,68 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P02 — Design system + app shell + Library (2026-12-14)
+- Built:
+  - **Design system "Screening Room"** documented in `docs/DESIGN.md`. Tokens (surfaces, text,
+    accent, status, borders, emotion palette with nuance shades, spacing, radii, shadows, motion,
+    z-layers), a dark default plus a light theme (toggle, persisted, no flash on load). Fonts are
+    self-hosted (Inter, JetBrains Mono, Fraunces display), and reduced motion works via the OS
+    setting or an in-app toggle.
+  - **Component library** in `src/components/ui` (Radix, shadcn-style): Button, IconButton, Input +
+    Field, Select, Tabs, Tooltip, Popover, Dialog, Sheet, Toast/Toaster, Badge, EmotionChip
+    (+ EmotionIcon), ScoreRing, Sparkline, Meter, Skeleton, EmptyState, Kbd, DataTable (sortable,
+    virtualized, keyboard rows), Card, Timecode, Avatar. The gallery at **`/dev/ui`** renders every
+    section in dark + light side by side.
+  - **App shell**: a collapsible left nav (⌘B), a top bar with breadcrumbs (movie titles resolved),
+    the global job indicator (polling, popover with progress/stage/ETA, a toast on completion), a
+    theme toggle, the ⌘K command palette (pages, movies, actions), a `?` shortcuts dialog, "G then
+    X" navigation, N = analyze, / = search, a skip link, and a 404 page. There are route skeletons
+    for every PLAN §9 page: `/library`, `/analysis`, `/movies/:id/{screening,report,scenes,songs,
+    cast,analysis}`, `/compare`, `/studio`, `/validation`, `/settings`, `/settings/health` (the P01
+    health page moved here), and `/dev/ui` (code-split).
+  - **Library**: a poster grid and list (DataTable) toggle, debounced search, status/language/year
+    filters, sort + order, all stored in the URL. Cards show the poster (TMDB, or generated key art
+    from the dominant emotions), title, year, runtime, languages, status, rating ring, verdict and
+    an emotion mix. There are skeleton, empty, error and no-match states, plus the **Analyze new
+    movie** dialog (absolute path, profile fast/standard/deep, language hint, optional TMDB id; with
+    client- and server-side validation mapped onto fields, and a toast with an "Open monitor"
+    action).
+  - **Typed API client** (`src/lib/api`) and **MSW mocks** (`src/mocks`) for the contract in
+    `docs/API.md`.
+  - Backend: `emotions.yaml` has the new colors plus `color_light`, and the loader and tests are
+    updated.
+- Key files: `frontend/src/design/{tokens,emotions}.ts`, `frontend/tailwind.config.ts`,
+  `frontend/src/styles/index.css`, `frontend/src/components/{ui,shell,layout}/`,
+  `frontend/src/features/library/`, `frontend/src/pages/{planned-pages.tsx,dev-ui/}`,
+  `frontend/src/app/{router.tsx,nav.ts}`, `frontend/src/lib/{api/,color.ts,store.ts,theme.tsx}`,
+  `frontend/src/mocks/`, `frontend/e2e/`, `frontend/playwright.config.ts`, `docs/DESIGN.md`,
+  `docs/API.md`.
+- How to run / verify: `make dev`, then http://127.0.0.1:5180 (mocks are on in dev, and the job in
+  the indicator advances live). `make test` (backend 30, frontend 75 Vitest tests: tokens AA,
+  palette contrast/CVD/YAML sync, components, Library integration, shell/palette/shortcuts).
+  `make lint`. `cd frontend && npm run e2e` (5 Playwright smoke tests, starting Vite on :5181) and
+  `npm run screenshots` (writes `docs/screenshots/p02/*.jpg`).
+- Verified 2026-12-14: `make test` green, `make lint` green (0 warnings), `npm run build` OK, and
+  Playwright smoke 5/5 green. The screenshots in **`docs/screenshots/p02/`** were reviewed: Library
+  grid at 1280/1440/1920 × dark/light, list view at 1440 × dark/light, the Analyze dialog, the
+  command palette, and the full `/dev/ui` at 1920. Layout fixes made after review: toolbar fit at
+  1280, list columns fit at 1440, 5/6/8 grid columns at 1280/1440/1920.
+- Deviations from plan: see the 2026-12-14 decisions (palette re-tune + `color_light`, TS tokens,
+  MSW contract, Chrome channel). The Analysis Monitor and movie pages are skeletons, as planned
+  (their prompts are named on each page).
+- Known issues / TODO carried forward:
+  - **P03:** implement `GET/POST /api/movies` and `GET /api/jobs?status=active` per `docs/API.md`,
+    then turn the mocks off (`VITE_API_MOCKS=off` or remove `enableMocks` in `src/main.tsx`). Also
+    add `GET /api/movies/:id` (breadcrumbs currently resolve titles from the cached list).
+  - The main JS bundle is 557 kB (179 kB gzip), above Vite's warning threshold; consider
+    route-level code-splitting in P21.
+  - Portaled overlays (tooltip/popover/dialog) in `/dev/ui` follow the app theme, not the gallery
+    column.
+  - TMDB posters are not wired yet (`poster_url` is always null in the mocks) → P08.
+- Metrics recorded: palette validation (DESIGN.md §3). Worst adjacent CVD ΔE: 11.1 dark / 10.8
+  light. Worst normal ΔE: 19.8. Lowest emotion contrast: 3.89:1 dark (fear), 3.05:1 light (joy).
+  Text tokens ≥ 4.58:1.
 
 ### P01 — Foundation (2026-12-14)
 - Built: Maven skeleton removed (and the IntelliJ `.idea/` files, now gitignored); Python/Node/data/

@@ -1,0 +1,147 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { mockDb } from '@/mocks/node';
+import { renderApp } from '@/test/render';
+
+import { validateAnalyzeForm } from './analyze-validation';
+import { validateLibrarySearch } from './search';
+
+const moviesRegion = () => screen.getByRole('region', { name: 'Movies' });
+
+describe('Library page', () => {
+  it('shows skeletons, then the poster grid with ratings and statuses', async () => {
+    renderApp('/library');
+    expect(await screen.findByText('Loading library…')).toBeInTheDocument();
+    expect(await screen.findByText('14 movies')).toBeInTheDocument();
+    const region = moviesRegion();
+    expect(within(region).getAllByRole('link')).toHaveLength(14);
+    expect(
+      within(region).getByRole('meter', { name: 'Neelakasham overall rating' }),
+    ).toHaveAttribute('aria-valuenow', '91');
+    expect(within(region).getByText('Failed')).toBeInTheDocument();
+    expect(within(region).getByText('Queued')).toBeInTheDocument();
+  });
+
+  it('filters by search text (debounced, in the URL)', async () => {
+    const { router } = renderApp('/library');
+    await screen.findByText('14 movies');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search movies' }), 'vett');
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ q: 'vett' }));
+    await waitFor(() => expect(within(moviesRegion()).getAllByRole('link')).toHaveLength(2));
+  });
+
+  it('reads filters from the URL and offers to clear them', async () => {
+    renderApp('/library?status=analyzed&language=te');
+    expect(await screen.findByText('4 movies match')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]!);
+    expect(await screen.findByText('14 movies')).toBeInTheDocument();
+  });
+
+  it('shows an empty state when nothing matches', async () => {
+    renderApp('/library?q=zzzz');
+    expect(await screen.findByRole('heading', { name: 'No movies match' })).toBeInTheDocument();
+  });
+
+  it('switches to the list view (sortable table)', async () => {
+    const { router } = renderApp('/library');
+    await screen.findByText('14 movies');
+    await userEvent.click(screen.getByRole('radio', { name: 'List' }));
+    const grid = await screen.findByRole('grid', { name: 'Movies' });
+    await userEvent.click(within(grid).getByRole('button', { name: /Rating/ }));
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({
+        view: 'list',
+        sort: 'rating',
+        order: 'asc',
+      }),
+    );
+  });
+
+  it('shows the empty library state', async () => {
+    mockDb.current.movies = [];
+    mockDb.current.jobs = [];
+    renderApp('/library');
+    expect(
+      await screen.findByRole('heading', { name: 'The screening room is empty' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('Analyze new movie dialog', () => {
+  it('validates, maps server errors to fields, then queues the movie', async () => {
+    renderApp('/library');
+    await screen.findByText('14 movies');
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze new movie' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Analyze a movie' });
+    const path = within(dialog).getByLabelText('Movie file');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start analysis' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Enter the full path');
+    expect(path).toHaveAttribute('aria-invalid', 'true');
+    expect(path).toHaveFocus();
+
+    await userEvent.type(path, '/films/notes.txt');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start analysis' }));
+    expect(await within(dialog).findByText('Not a supported video file')).toBeInTheDocument();
+
+    await userEvent.clear(path);
+    await userEvent.type(path, '/Volumes/Films/Sapno.Ka.Safar.2026.mkv');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /Deep/ }));
+    await userEvent.type(within(dialog).getByLabelText(/TMDB id/), '1084736');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start analysis' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByText('Analysis queued')).toBeInTheDocument();
+    const added = mockDb.current.movies[0];
+    expect(added).toMatchObject({
+      title: 'Sapno Ka Safar',
+      year: 2026,
+      analysis_profile: 'deep',
+      tmdb_id: 1084736,
+    });
+    expect(await screen.findByText('15 movies')).toBeInTheDocument();
+  });
+
+  it('validateAnalyzeForm checks absolute paths and TMDB ids', () => {
+    expect(validateAnalyzeForm('', '')).toHaveProperty('source_path');
+    expect(validateAnalyzeForm('films/a.mkv', '')).toHaveProperty('source_path');
+    expect(validateAnalyzeForm('/a.mkv', '12x')).toHaveProperty('tmdb_id');
+    expect(validateAnalyzeForm('/a.mkv', '0')).toHaveProperty('tmdb_id');
+    expect(validateAnalyzeForm('/a.mkv', '42')).toEqual({});
+  });
+});
+
+describe('validateLibrarySearch', () => {
+  it('keeps valid params and drops junk', () => {
+    expect(
+      validateLibrarySearch({
+        q: 'x',
+        status: 'analyzed',
+        language: 'te',
+        year: '2024',
+        sort: 'rating',
+        order: 'asc',
+        view: 'list',
+      }),
+    ).toEqual({
+      q: 'x',
+      status: 'analyzed',
+      language: 'te',
+      year: 2024,
+      sort: 'rating',
+      order: 'asc',
+      view: 'list',
+    });
+    expect(
+      validateLibrarySearch({
+        status: 'nope',
+        year: 'abc',
+        sort: 'x',
+        view: 'tiles',
+        language: '<script>',
+      }),
+    ).toEqual({});
+  });
+});
