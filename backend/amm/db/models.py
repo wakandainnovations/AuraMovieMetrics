@@ -1,0 +1,403 @@
+"""Core tables (PLAN.md §3). JSONB holds evolving detail; dense per-frame series live in parquet
+and are indexed by `metric_series`. Every score column is JSONB so it can carry its inputs and a
+short rationale (explainability rule)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import Mapped, mapped_column
+
+from amm.db.base import Base, TimestampMixin
+from amm.db.types import Embedding
+
+
+def _movie_fk() -> Mapped[int]:
+    return mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+
+
+class Movie(Base, TimestampMixin):
+    __tablename__ = "movies"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    title: Mapped[str] = mapped_column(Text)
+    original_title: Mapped[str | None] = mapped_column(Text)
+    languages: Mapped[list[str]] = mapped_column(ARRAY(String(16)), server_default="{}")
+    year: Mapped[int | None] = mapped_column(Integer)
+    source_path: Mapped[str] = mapped_column(Text)  # read only; never modified
+    file_hash: Mapped[str | None] = mapped_column(String(128), index=True)
+    file_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    duration_s: Mapped[float | None] = mapped_column(Float)
+    fps: Mapped[float | None] = mapped_column(Float)
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    codec_info: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    tmdb_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    status: Mapped[str] = mapped_column(String(32), server_default="new")
+    analysis_profile: Mapped[str] = mapped_column(String(16), server_default="standard")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Job(Base, TimestampMixin):
+    """Postgres-backed queue: workers claim with SELECT … FOR UPDATE SKIP LOCKED."""
+
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(32))  # analyze | rerun_stage | export | studio
+    status: Mapped[str] = mapped_column(String(16), server_default="queued")
+    priority: Mapped[int] = mapped_column(Integer, server_default="0")
+    params: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    worker_id: Mapped[str | None] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    progress: Mapped[float] = mapped_column(Float, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_jobs_status_priority", "status", "priority", "id"),)
+
+
+class StageRun(Base, TimestampMixin):
+    __tablename__ = "stage_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    job_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("jobs.id", ondelete="SET NULL"), index=True
+    )
+    movie_id: Mapped[int] = _movie_fk()
+    stage: Mapped[str] = mapped_column(String(64))
+    stage_version: Mapped[str] = mapped_column(String(32))
+    config_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), server_default="pending")
+    progress: Mapped[float] = mapped_column(Float, server_default="0")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)
+    metrics: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # runtime, memory…
+    outputs: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (Index("ix_stage_runs_movie_stage", "movie_id", "stage"),)
+
+
+class Shot(Base):
+    __tablename__ = "shots"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    idx: Mapped[int] = mapped_column(Integer)
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    keyframes: Mapped[list[float]] = mapped_column(ARRAY(Float), server_default="{}")
+    shot_type: Mapped[str | None] = mapped_column(String(32))
+    camera_motion: Mapped[str | None] = mapped_column(String(32))
+    motion_energy: Mapped[float | None] = mapped_column(Float)
+    brightness: Mapped[float | None] = mapped_column(Float)
+    saturation: Mapped[float | None] = mapped_column(Float)
+    color_palette: Mapped[list[Any]] = mapped_column(server_default="[]")
+    aesthetic_score: Mapped[float | None] = mapped_column(Float)
+    clip_tags: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (UniqueConstraint("movie_id", "idx"),)
+
+
+class Scene(Base):
+    __tablename__ = "scenes"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    idx: Mapped[int] = mapped_column(Integer)
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    shot_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), server_default="{}")
+    location: Mapped[str | None] = mapped_column(Text)
+    time_of_day: Mapped[str | None] = mapped_column(String(32))
+    scene_types: Mapped[list[Any]] = mapped_column(server_default="[]")  # [{type, confidence}]
+    genre_mix: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    summary: Mapped[str | None] = mapped_column(Text)
+    llm_analysis: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    expressed_emotion: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    audience_emotion: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    engagement: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    scores: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    human_feedback: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (UniqueConstraint("movie_id", "idx"),)
+
+
+class Person(Base, TimestampMixin):
+    __tablename__ = "people"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    tmdb_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    name: Mapped[str] = mapped_column(Text, index=True)
+    known_for: Mapped[str | None] = mapped_column(String(64))
+    profile_path: Mapped[str | None] = mapped_column(Text)
+    popularity: Mapped[float | None] = mapped_column(Float)
+    track_record: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+
+class Credit(Base):
+    __tablename__ = "credits"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    person_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("people.id", ondelete="SET NULL"), index=True
+    )
+    raw_name: Mapped[str | None] = mapped_column(Text)  # as read from OCR, before resolution
+    role: Mapped[str] = mapped_column(String(48))
+    character: Mapped[str | None] = mapped_column(Text)
+    billing_order: Mapped[int | None] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(16))  # ocr | tmdb | manual
+    confidence: Mapped[float | None] = mapped_column(Float)
+
+
+class Character(Base):
+    __tablename__ = "characters"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    cluster_id: Mapped[int | None] = mapped_column(Integer)
+    person_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("people.id", ondelete="SET NULL"), index=True
+    )
+    character_name: Mapped[str | None] = mapped_column(Text)
+    screen_time_s: Mapped[float] = mapped_column(Float, server_default="0")
+    is_lead: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    lead_rank: Mapped[int | None] = mapped_column(Integer)
+    first_appearance_s: Mapped[float | None] = mapped_column(Float)
+    stats: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+
+class FaceTrack(Base):
+    __tablename__ = "face_tracks"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    track_id: Mapped[int] = mapped_column(Integer)
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    cluster_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    person_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("people.id", ondelete="SET NULL"), index=True
+    )
+    character_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("characters.id", ondelete="SET NULL")
+    )
+    embedding: Mapped[list[float] | None] = mapped_column(Embedding)
+    bbox_series_path: Mapped[str | None] = mapped_column(Text)
+    quality: Mapped[float | None] = mapped_column(Float)
+
+    __table_args__ = (UniqueConstraint("movie_id", "track_id"),)
+
+
+class Utterance(Base):
+    __tablename__ = "utterances"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    speaker_cluster: Mapped[str | None] = mapped_column(String(32))
+    person_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("people.id", ondelete="SET NULL")
+    )
+    character: Mapped[str | None] = mapped_column(Text)
+    text_original: Mapped[str] = mapped_column(Text)
+    text_en: Mapped[str | None] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(16))
+    words: Mapped[list[Any]] = mapped_column(server_default="[]")
+    speech_emotion: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    prosody: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    text_emotion: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    impact: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (Index("ix_utterances_movie_start", "movie_id", "start_s"),)
+
+
+class Song(Base):
+    __tablename__ = "songs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    title: Mapped[str | None] = mapped_column(Text)
+    singers: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    lyricist: Mapped[str | None] = mapped_column(Text)
+    composer: Mapped[str | None] = mapped_column(Text)
+    song_type: Mapped[str | None] = mapped_column(String(32))
+    audio_features: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    lyrics: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    video_features: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    scores: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+
+class AudioEvent(Base):
+    __tablename__ = "audio_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    label: Mapped[str] = mapped_column(String(64))
+    confidence: Mapped[float] = mapped_column(Float)
+
+    __table_args__ = (Index("ix_audio_events_movie_start", "movie_id", "start_s"),)
+
+
+class BgmCue(Base):
+    __tablename__ = "bgm_cues"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    theme_id: Mapped[int | None] = mapped_column(Integer)
+    associated_character_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("characters.id", ondelete="SET NULL")
+    )
+    theme_role: Mapped[str | None] = mapped_column(String(32))  # hero / villain / romance…
+    energy: Mapped[float | None] = mapped_column(Float)
+    mood: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+
+class MetricSeries(Base, TimestampMixin):
+    __tablename__ = "metric_series"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    series_key: Mapped[str] = mapped_column(String(96))
+    resolution_hz: Mapped[float] = mapped_column(Float)
+    parquet_path: Mapped[str] = mapped_column(Text)
+    stage_version: Mapped[str | None] = mapped_column(String(32))
+    summary: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (UniqueConstraint("movie_id", "series_key"),)
+
+
+class MovieScorecard(Base, TimestampMixin):
+    __tablename__ = "movie_scorecards"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    version: Mapped[str] = mapped_column(String(32))
+    metrics: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    segment_rubrics: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    overall_rating: Mapped[float | None] = mapped_column(Float)
+    rationale: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (UniqueConstraint("movie_id", "version"),)
+
+
+class PredictorFeatures(Base, TimestampMixin):
+    __tablename__ = "predictor_features"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    schema_version: Mapped[str] = mapped_column(String(32))
+    features: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (UniqueConstraint("movie_id", "schema_version"),)
+
+
+class SocialLink(Base, TimestampMixin):
+    """Links a post in a read-only AuraSocialMediaService table to one of our targets."""
+
+    __tablename__ = "social_links"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    source_table: Mapped[str] = mapped_column(String(48))  # x_posts, youtube_comments, …
+    source_post_id: Mapped[str] = mapped_column(String(128))
+    target_type: Mapped[str] = mapped_column(String(16))  # movie|scene|song|character|utterance
+    target_id: Mapped[int | None] = mapped_column(BigInteger)
+    link_method: Mapped[str | None] = mapped_column(String(32))
+    confidence: Mapped[float] = mapped_column(Float)
+    sentiment: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (
+        UniqueConstraint("source_table", "source_post_id", "target_type", "target_id"),
+        Index("ix_social_links_target", "movie_id", "target_type", "target_id"),
+    )
+
+
+class ValidationResult(Base, TimestampMixin):
+    __tablename__ = "validation_results"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    target_type: Mapped[str] = mapped_column(String(16))
+    target_id: Mapped[int | None] = mapped_column(BigInteger)
+    metric: Mapped[str] = mapped_column(String(64))
+    predicted: Mapped[float | None] = mapped_column(Float)
+    observed: Mapped[float | None] = mapped_column(Float)
+    n_posts: Mapped[int] = mapped_column(Integer, server_default="0")
+    details: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    model_version: Mapped[str | None] = mapped_column(String(32))
+
+
+class Annotation(Base, TimestampMixin):
+    """Human corrections; ground truth for calibration."""
+
+    __tablename__ = "annotations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    target_type: Mapped[str] = mapped_column(String(32))
+    target_id: Mapped[int | None] = mapped_column(BigInteger)
+    at_s: Mapped[float | None] = mapped_column(Float)
+    field: Mapped[str] = mapped_column(String(64))
+    verdict: Mapped[str] = mapped_column(String(16))  # confirm | correct
+    old_value: Mapped[dict[str, Any] | None] = mapped_column()
+    new_value: Mapped[dict[str, Any] | None] = mapped_column()
+    note: Mapped[str | None] = mapped_column(Text)
+    author: Mapped[str | None] = mapped_column(String(64))
+
+
+class LlmCall(Base, TimestampMixin):
+    __tablename__ = "llm_calls"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="SET NULL"), index=True
+    )
+    provider: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str] = mapped_column(String(64))
+    purpose: Mapped[str | None] = mapped_column(String(64))
+    prompt_hash: Mapped[str] = mapped_column(String(64), index=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, server_default="0")
+    output_tokens: Mapped[int] = mapped_column(Integer, server_default="0")
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, server_default="0")
+    cost_usd: Mapped[float] = mapped_column(Numeric(12, 6, asdecimal=False), server_default="0")
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    cached: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+ALL_TABLES = sorted(Base.metadata.tables)

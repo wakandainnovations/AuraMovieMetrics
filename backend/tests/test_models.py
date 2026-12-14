@@ -1,0 +1,23 @@
+from __future__ import annotations
+
+from amm.db.models import ALL_TABLES
+from amm.db.types import Embedding
+
+PLAN_TABLES = {
+    "movies", "jobs", "stage_runs", "shots", "scenes", "people", "credits", "face_tracks",
+    "characters", "utterances", "songs", "audio_events", "bgm_cues", "metric_series",
+    "movie_scorecards", "predictor_features", "social_links", "validation_results",
+    "annotations", "llm_calls",
+}  # fmt: skip
+
+
+def test_all_plan_tables_modelled() -> None:
+    assert set(ALL_TABLES) == PLAN_TABLES
+
+
+def test_embedding_parses_both_storage_forms() -> None:
+    e = Embedding()
+    assert e.process_result_value("[0.5,1,-2]", None) == [0.5, 1.0, -2.0]
+    assert e.process_result_value([1, 2], None) == [1.0, 2.0]
+    assert e.process_result_value(None, None) is None
+    assert e.process_bind_param((1, 2), None) == [1.0, 2.0]

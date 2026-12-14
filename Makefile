@@ -1,0 +1,52 @@
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+BACKEND := backend
+FRONTEND := frontend
+UV := uv --directory $(BACKEND)
+
+.PHONY: help setup dev dev-backend dev-frontend test test-backend test-frontend lint fmt migrate doctor
+
+help: ## List targets
+	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[33m%-14s\033[0m %s\n", $$1, $$2}'
+
+setup: ## Install backend (uv, Python 3.11) and frontend (npm) deps; create .env from the example
+	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example: fill in your keys")
+	$(UV) sync
+	cd $(FRONTEND) && npm install
+
+dev: ## Run backend (:8090, reload) and frontend (:5180) together; Ctrl-C stops both
+	@trap 'kill 0' INT TERM EXIT; \
+	  $(UV) run amm serve --reload & \
+	  (cd $(FRONTEND) && npm run dev) & \
+	  wait
+
+dev-backend: ## Backend only
+	$(UV) run amm serve --reload
+
+dev-frontend: ## Frontend only
+	cd $(FRONTEND) && npm run dev
+
+test: test-backend test-frontend ## Run all tests
+
+test-backend:
+	$(UV) run pytest
+
+test-frontend:
+	cd $(FRONTEND) && npm test
+
+lint: ## ruff + mypy (strict) + eslint + tsc + prettier --check
+	$(UV) run ruff check amm tests
+	$(UV) run ruff format --check amm tests
+	$(UV) run mypy amm tests
+	cd $(FRONTEND) && npm run lint
+
+fmt: ## Auto-format everything
+	$(UV) run ruff format amm tests
+	$(UV) run ruff check --fix amm tests
+	cd $(FRONTEND) && npm run fmt
+
+migrate: ## Apply DB migrations (schema movie_metrics in the shared aura DB)
+	$(UV) run amm db upgrade
+
+doctor: ## Check ffmpeg, DB, tokens, MPS, disk
+	$(UV) run amm doctor

@@ -1,0 +1,45 @@
+# Scene types (multi-label, with confidence) and genre mix (PLAN.md §5.3).
+# Bump `version` whenever ids change. Rubrics per type go in rubrics/<id>.yaml (P14).
+version: "1.0.0"
+groups:
+  - {id: lead, label: Lead characters}
+  - {id: structure, label: Structure}
+  - {id: action, label: Action}
+  - {id: music, label: Music}
+  - {id: tone, label: Tone & emotion}
+  - {id: narrative, label: Narrative device}
+scene_types:
+  - {id: hero_intro, label: Hero intro, group: lead}
+  - {id: hero_buildup, label: Hero build-up / elevation, group: lead}
+  - {id: villain_intro, label: Villain intro, group: lead}
+  - {id: villain_buildup, label: Villain build-up, group: lead}
+  - {id: heroine_intro, label: Heroine intro, group: lead}
+  - {id: opening, label: Opening, group: structure}
+  - {id: pre_interval_bang, label: Pre-interval bang, group: structure}
+  - {id: interval_block, label: Interval block, group: structure}
+  - {id: pre_climax, label: Pre-climax, group: structure}
+  - {id: climax, label: Climax, group: structure}
+  - {id: end_credits_tag, label: End-credits tag, group: structure}
+  - {id: transition_filler, label: Transition / filler, group: structure}
+  - {id: fight, label: Fight, group: action}
+  - {id: chase, label: Chase, group: action}
+  - {id: song, label: Song, group: music}
+  - {id: item_number, label: Item number, group: music}
+  - {id: comedy_track, label: Comedy track, group: tone}
+  - {id: romance, label: Romance, group: tone}
+  - {id: family_sentiment, label: Family / sentiment, group: tone}
+  - {id: emotional_breakdown, label: Emotional breakdown, group: tone}
+  - {id: flashback, label: Flashback, group: narrative}
+  - {id: twist_reveal, label: Twist / reveal, group: narrative}
+  - {id: exposition, label: Exposition, group: narrative}
+  - {id: montage, label: Montage, group: narrative}
+genres:
+  - {id: action, label: Action}
+  - {id: drama, label: Drama}
+  - {id: comedy, label: Comedy}
+  - {id: romance, label: Romance}
+  - {id: thriller, label: Thriller}
+  - {id: horror, label: Horror}
+  - {id: family, label: Family}
+  - {id: mythological, label: Mythological}
+  - {id: social_message, label: Social message}

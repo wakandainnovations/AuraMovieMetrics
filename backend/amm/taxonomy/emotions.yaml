@@ -1,0 +1,94 @@
+# Hierarchical emotion taxonomy (PLAN.md §4.1). Families -> nuances.
+# Bump `version` whenever ids change; stages record the taxonomy version they used.
+# scope: both = expressed (on screen) and induced (audience); audience = induced only.
+# valence (-1..1) / arousal (0..1) are family-level priors, refined per reading.
+# color: dark-theme UI color (PLAN.md §9); never the only carrier of meaning.
+version: "1.0.0"
+reading_sources: [face, voice, text, music, visual, llm, fused]
+intensity_range: [0, 100]
+families:
+  - id: joy
+    label: Joy
+    color: "#F5B841"
+    scope: both
+    valence: 0.8
+    arousal: 0.6
+    nuances: [amusement, delight, excitement, elation, bliss, contentment, pride, triumph, relief, playfulness]
+  - id: love
+    label: Love
+    color: "#F0679A"
+    scope: both
+    valence: 0.8
+    arousal: 0.45
+    nuances: [romance, affection, tenderness, longing, devotion, compassion]
+  - id: sadness
+    label: Sadness
+    color: "#5B8DEF"
+    scope: both
+    valence: -0.7
+    arousal: 0.3
+    nuances: [melancholy, grief, heartbreak, loneliness, disappointment, despair, nostalgia]
+  - id: fear
+    label: Fear
+    color: "#9B7BF0"
+    scope: both
+    valence: -0.7
+    arousal: 0.8
+    nuances: [anxiety, nervousness, dread, terror, suspense, panic]
+  - id: anger
+    label: Anger
+    color: "#EF5B5B"
+    scope: both
+    valence: -0.6
+    arousal: 0.85
+    nuances: [irritation, frustration, indignation, rage, vengeance, contempt]
+  - id: surprise
+    label: Surprise
+    color: "#4FD1E0"
+    scope: both
+    valence: 0.1
+    arousal: 0.8
+    nuances: [astonishment, shock, awe, amazement, realization]
+  - id: disgust
+    label: Disgust
+    color: "#A3A84B"
+    scope: both
+    valence: -0.6
+    arousal: 0.5
+    nuances: [aversion, revulsion, moral_disgust]
+  - id: heroism
+    label: Heroism / Elevation
+    description: Indian-cinema "mass" elevation.
+    color: "#E8A317"
+    scope: both
+    valence: 0.85
+    arousal: 0.9
+    nuances: [goosebumps, adulation, swagger, defiance, inspiration, patriotism]
+  - id: tension
+    label: Tension
+    color: "#F08A3C"
+    scope: both
+    valence: -0.2
+    arousal: 0.75
+    nuances: [anticipation, urgency, unease, conflict]
+  - id: calm
+    label: Calm
+    color: "#3FB8A6"
+    scope: both
+    valence: 0.4
+    arousal: 0.15
+    nuances: [serenity, peace, reflection]
+  - id: devotion
+    label: Devotion / Spiritual
+    color: "#D9A6F2"
+    scope: both
+    valence: 0.6
+    arousal: 0.4
+    nuances: [reverence, bhakti, transcendence]
+  - id: boredom
+    label: Boredom
+    color: "#8A8A96"
+    scope: audience
+    valence: -0.3
+    arousal: 0.1
+    nuances: [disengagement, restlessness, confusion]
