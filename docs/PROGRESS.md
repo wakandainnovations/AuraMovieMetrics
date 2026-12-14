@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | P00 | Plan, prompts, tracker | ✅ done | 2026-12-13 | — |
 | P01 | Foundation | ✅ done | 2026-12-14 | 11f948c |
-| P02 | Design system + shell + Library | ✅ done | 2026-12-14 | (pending) |
+| P02 | Design system + shell + Library | ✅ done | 2026-12-14 | 9f17f5f |
 | P03 | Orchestrator + Ingest + Analysis Monitor | ⬜ todo | | |
 | P04 | Screening Room v1 (player + timeline) | ⬜ todo | | |
 | P05 | Shots & scenes | ⬜ todo | | |
