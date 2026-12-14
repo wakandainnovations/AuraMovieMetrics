@@ -1,0 +1,183 @@
+"""Movie submission, rerun and retry: the logic behind POST /api/movies, `amm analyze`, `amm rerun`.
+
+Submitting validates the path (absolute, exists, readable, a real video per ffprobe), fast-hashes it
+for dedup, creates the `movies` row and queues an `analyze` job over every registered stage.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from amm.core.config import Settings
+from amm.db.models import Job, Movie, StageRun
+from amm.pipeline.profiles import PROFILE_NAMES, PipelineConfig
+from amm.pipeline.queue import active_job, create_job
+from amm.pipeline.registry import Registry
+from amm.services.media import (
+    MediaError,
+    NotAVideoError,
+    SourcePathError,
+    assert_video,
+    fast_hash,
+    ffprobe,
+    title_from_path,
+    validate_source_path,
+)
+
+
+class SubmitError(ValueError):
+    """Invalid input; `field` names the request field (for 422 `loc`)."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.message = message
+
+
+class DuplicateMovieError(Exception):
+    def __init__(self, movie: Movie) -> None:
+        super().__init__(f"Already in the library as “{movie.title}” (#{movie.id})")
+        self.movie_id = movie.id
+        self.title = movie.title
+
+
+class ConflictError(Exception):
+    """The request can't be done in the current state (e.g. a job is already active)."""
+
+    def __init__(self, message: str, job_id: int | None = None) -> None:
+        super().__init__(message)
+        self.job_id = job_id
+
+
+@dataclass
+class Submitted:
+    movie: Movie
+    job: Job
+
+
+def submit_movie(
+    session: Session,
+    settings: Settings,
+    registry: Registry,
+    pconfig: PipelineConfig,
+    *,
+    source_path: str,
+    profile: str = "standard",
+    language_hint: str | None = None,
+    tmdb_id: int | None = None,
+) -> Submitted:
+    if profile not in PROFILE_NAMES:
+        raise SubmitError("profile", "Choose fast, standard or deep")
+    try:
+        path = validate_source_path(source_path, settings.amm_data_dir)
+    except SourcePathError as exc:
+        raise SubmitError("source_path", str(exc)) from exc
+    try:
+        assert_video(ffprobe(path, timeout=30))
+    except NotAVideoError as exc:
+        raise SubmitError("source_path", f"Not a video file ({exc})") from exc
+    except MediaError as exc:
+        raise SubmitError("source_path", str(exc)) from exc
+
+    ingest_cfg = pconfig.raw_stage_config("ingest", profile)
+    digest = fast_hash(path, int(ingest_cfg["hash_chunk_bytes"]), int(ingest_cfg["hash_chunks"]))
+    existing = session.scalars(select(Movie).where(Movie.file_hash == digest)).first()
+    if existing is not None:
+        raise DuplicateMovieError(existing)
+
+    title, year = title_from_path(path)
+    movie = Movie(
+        title=title,
+        year=year,
+        source_path=str(path),
+        file_hash=digest,
+        file_size_bytes=path.stat().st_size,
+        languages=[language_hint] if language_hint else [],
+        tmdb_id=tmdb_id,
+        status="queued",
+        analysis_profile=profile,
+        codec_info={},
+    )
+    session.add(movie)
+    try:
+        session.flush()
+    except IntegrityError as exc:  # a concurrent submit of the same file won the race
+        session.rollback()
+        dup = session.scalars(select(Movie).where(Movie.file_hash == digest)).first()
+        if dup is not None:
+            raise DuplicateMovieError(dup) from exc
+        raise
+    job = create_job(session, movie, kind="analyze", stages=registry.names, profile=profile)
+    return Submitted(movie, job)
+
+
+def rerun_stage(
+    session: Session,
+    registry: Registry,
+    movie: Movie,
+    stage: str,
+    *,
+    downstream: bool = False,
+    profile: str | None = None,
+) -> Job:
+    """Force `stage` (and, with downstream, everything that depends on it) to run again.
+    Missing upstream outputs are (re)built too, but only if they are stale."""
+    if stage not in registry:
+        raise SubmitError("stage", f"Unknown stage {stage!r}. Known: {', '.join(registry.names)}")
+    _no_active_job(session, movie)
+    forced = {stage} | (registry.downstream(stage) if downstream else set())
+    plan = registry.plan([stage], downstream=downstream)
+    return create_job(
+        session,
+        movie,
+        kind="rerun_stage",
+        stages=plan,
+        force=registry.order(forced),
+        profile=profile,
+        priority=1,
+    )
+
+
+def retry_job(session: Session, registry: Registry, job: Job) -> Job:
+    """New job with the same plan. Stages that already finished are skipped (resume)."""
+    if job.status not in ("failed", "cancelled"):
+        raise ConflictError(f"Job #{job.id} is {job.status}; only failed or cancelled jobs retry")
+    movie = session.get(Movie, job.movie_id) if job.movie_id else None
+    if movie is None:
+        raise ConflictError("The movie for this job no longer exists")
+    _no_active_job(session, movie)
+    finished = set(
+        session.scalars(
+            select(StageRun.stage).where(StageRun.job_id == job.id, StageRun.status == "done")
+        )
+    )
+    stages = [s for s in job.params.get("stages", []) if s in registry]
+    force = [s for s in job.params.get("force", []) if s in registry and s not in finished]
+    return create_job(
+        session,
+        movie,
+        kind=job.kind,
+        stages=stages,
+        force=force,
+        profile=job.params.get("profile"),
+        priority=job.priority,
+    )
+
+
+def _no_active_job(session: Session, movie: Movie) -> None:
+    current = active_job(session, movie.id)
+    if current is not None:
+        raise ConflictError(
+            f"“{movie.title}” already has job #{current.id} {current.status}; "
+            "wait for it or cancel it first",
+            job_id=current.id,
+        )
+
+
+def source_exists(movie: Movie) -> bool:
+    return Path(movie.source_path).is_file()

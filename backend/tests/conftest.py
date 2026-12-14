@@ -27,3 +27,95 @@ def override_settings(settings: Settings) -> Iterator[Settings]:
     app.dependency_overrides[get_settings] = lambda: settings
     yield settings
     app.dependency_overrides.clear()
+
+
+# --------------------------------------------------------------------------------------------
+# Pipeline / DB fixtures (P03). A throwaway schema migrated to head once per session; tables are
+# truncated between tests. Skipped when Postgres is unreachable.
+# --------------------------------------------------------------------------------------------
+import uuid  # noqa: E402
+
+from sqlalchemy import Engine, text  # noqa: E402
+from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
+
+from amm.pipeline.profiles import PipelineConfig, load_pipeline_config  # noqa: E402
+
+BACKEND = Path(__file__).resolve().parents[1]
+FIXTURES = BACKEND / "tests" / "fixtures"
+
+
+@pytest.fixture(scope="session")
+def pg_schema() -> Iterator[tuple[str, Engine]]:
+    from alembic import command
+    from alembic.config import Config
+
+    from amm.core.db import make_engine
+
+    base = get_settings()
+    if base.sqlalchemy_url is None:
+        pytest.skip("no AURA_DB_URL")
+    schema = f"amm_test_{uuid.uuid4().hex[:8]}"
+    engine = make_engine(base, schema=schema)
+    try:
+        with engine.connect() as c:
+            c.execute(text("SELECT 1"))
+    except Exception:
+        pytest.skip("database unreachable")
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.cmd_opts = type("o", (), {"x": [f"schema={schema}"]})()
+    command.upgrade(cfg, "head")
+    yield schema, engine
+    with engine.begin() as c:
+        c.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+    engine.dispose()
+
+
+@pytest.fixture
+def sf(pg_schema: tuple[str, Engine]) -> Iterator[sessionmaker[Session]]:
+    _, engine = pg_schema
+    with engine.begin() as c:
+        c.execute(text("TRUNCATE movies, jobs, stage_runs, job_events RESTART IDENTITY CASCADE"))
+    yield sessionmaker(bind=engine, expire_on_commit=False)
+
+
+@pytest.fixture
+def pipe_settings(tmp_path: Path, pg_schema: tuple[str, Engine]) -> Settings:
+    """Real DB URL (from .env / AuraPredictor fallback), test schema, temp data dir."""
+    base = get_settings()
+    return Settings(
+        _env_file=None,
+        amm_data_dir=tmp_path / "data",
+        amm_aura_predictor_secrets=tmp_path / "missing.properties",
+        aura_db_url=base.aura_db_url,
+        amm_db_schema=pg_schema[0],
+    )
+
+
+@pytest.fixture(scope="session")
+def fast_pconfig() -> PipelineConfig:
+    """The real profiles.yaml with test-speed timings (heartbeat, backoff)."""
+    cfg = load_pipeline_config()
+    p = cfg.data.pipeline
+    cfg.data.pipeline = p.model_copy(
+        update={
+            "heartbeat_s": 0.2,
+            "stale_after_s": 3.0,
+            "poll_s": 0.05,
+            "progress_flush_s": 0.0,
+            "memory_sample_s": 0.05,
+            "retry": p.retry.model_copy(update={"backoff_base_s": 0.01, "backoff_max_s": 0.05}),
+        }
+    )
+    return cfg
+
+
+@pytest.fixture(scope="session")
+def clips() -> Path:
+    """Synthetic clips (generated once; see tests/fixtures/make_clips.py)."""
+    import shutil
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not installed")
+    from tests.fixtures.make_clips import generate
+
+    return generate()

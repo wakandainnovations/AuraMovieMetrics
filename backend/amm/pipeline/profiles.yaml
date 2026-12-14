@@ -1,0 +1,67 @@
+# Pipeline settings and analysis profiles (fast / standard / deep).
+#
+# `stages` holds every stage's config (the single source of values: the pydantic models in
+# amm/stages/* only define the schema). A profile overrides any subset of it. Changing a value
+# changes that stage's config_hash, so the next analysis re-runs that stage and everything
+# downstream of it, and skips the rest.
+version: 1
+
+pipeline:
+  heartbeat_s: 2.0            # worker → jobs.heartbeat_at
+  stale_after_s: 30.0         # a running job whose heartbeat is older is re-queued (resume)
+  poll_s: 1.0                 # idle worker poll interval
+  progress_flush_s: 0.5       # min interval between progress writes to the DB
+  memory_sample_s: 0.5        # peak-RSS sampler (worker + child processes)
+  retry:
+    max_attempts: 3
+    backoff_base_s: 2.0       # 2 s, 4 s, 8 s … capped
+    backoff_max_s: 60.0
+  # Relative cost of each stage, for overall progress and the ETA before a stage has history.
+  weights:
+    ingest: 1
+    proxy: 12
+    audio: 2
+    thumbnails: 2
+    waveform: 1
+
+stages:
+  ingest:
+    hash_chunk_bytes: 1048576
+    hash_chunks: 16
+    extract_subtitles: true
+  proxy:
+    height: 720               # never upscaled; even dimensions
+    max_fps: 60
+    keyframe_interval_s: 1.0  # precise seeking in the browser
+    encoder: auto             # auto (videotoolbox when it works, else libx264) | videotoolbox | libx264
+    x264_crf: 23
+    x264_preset: veryfast
+    videotoolbox_quality: 62  # -q:v (1–100), constant-quality mode on Apple Silicon
+    audio_bitrate: 160k
+    audio_channels: 2
+  audio:
+    mono_sample_rate: 16000   # ASR / speech models
+    stereo_sample_rate: 44100 # music / separation models
+  thumbnails:
+    interval_s: 2.0           # one thumbnail every 2 s
+    width: 160
+    columns: 10
+    rows: 10
+    jpeg_qscale: 5            # 2 (best) … 31
+  waveform:
+    levels:                   # peaks JSON (audiowaveform v2 format), one file per level
+      - {file: waveform.json, peaks_per_s: 50}
+      - {file: waveform_overview.json, peaks_per_s: 2}
+
+profiles:
+  fast:
+    description: Sampled frames, core emotions, no stems
+    stages:
+      proxy: {x264_crf: 26, videotoolbox_quality: 55}
+  standard:
+    description: Full pipeline at default density
+    stages: {}
+  deep:
+    description: Every frame, stems, LLM per scene
+    stages:
+      proxy: {height: 1080, x264_crf: 20, x264_preset: medium, videotoolbox_quality: 68}

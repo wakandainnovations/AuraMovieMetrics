@@ -4,7 +4,7 @@ BACKEND := backend
 FRONTEND := frontend
 UV := uv --directory $(BACKEND)
 
-.PHONY: help setup dev dev-backend dev-frontend test test-backend test-frontend lint fmt migrate doctor
+.PHONY: help setup dev dev-backend dev-frontend worker fixtures test test-backend test-frontend lint fmt migrate doctor
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[33m%-14s\033[0m %s\n", $$1, $$2}'
@@ -14,17 +14,25 @@ setup: ## Install backend (uv, Python 3.11) and frontend (npm) deps; create .env
 	$(UV) sync
 	cd $(FRONTEND) && npm install
 
-dev: ## Run backend (:8090, reload) and frontend (:5180) together; Ctrl-C stops both
+dev: ## Run backend (:8090, reload), one pipeline worker and frontend (:5180); Ctrl-C stops all
 	@trap 'kill 0' INT TERM EXIT; \
 	  $(UV) run amm serve --reload & \
+	  $(UV) run amm worker & \
 	  (cd $(FRONTEND) && npm run dev) & \
 	  wait
 
 dev-backend: ## Backend only
 	$(UV) run amm serve --reload
 
-dev-frontend: ## Frontend only
+dev-frontend: ## Frontend only (VITE_API_MOCKS=on for the offline mock API)
 	cd $(FRONTEND) && npm run dev
+
+worker: ## A pipeline worker (run more for parallelism; Ctrl-C re-queues its job to resume)
+	$(UV) run amm worker
+
+fixtures: ## Generate synthetic test clips + fetch the CC-BY test clip (add ARGS=--full for the film)
+	$(UV) run python tests/fixtures/make_clips.py
+	scripts/fetch_test_media.sh $(ARGS)
 
 test: test-backend test-frontend ## Run all tests
 

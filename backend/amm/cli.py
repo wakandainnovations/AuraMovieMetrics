@@ -1,4 +1,4 @@
-"""`amm` command line: serve, worker, db upgrade, doctor."""
+"""`amm` command line: serve, worker, analyze, rerun, cancel, jobs, db upgrade, doctor."""
 
 from __future__ import annotations
 
@@ -41,10 +41,147 @@ def serve(
 
 
 @app.command()
-def worker() -> None:
-    """Run a pipeline worker (stub until P03 adds the orchestrator)."""
-    configure_logging(get_settings())
-    console.print("[yellow]worker:[/] the job queue arrives in P03; nothing to do yet.")
+def worker(
+    once: bool = typer.Option(False, help="Run at most one queued job, then exit."),
+) -> None:
+    """Run a pipeline worker: claims queued jobs (SKIP LOCKED) and resumes orphaned ones.
+
+    Start several for parallelism; gpu-heavy stages still run one at a time. Ctrl-C re-queues
+    the current job so the next worker resumes it.
+    """
+    from amm.core.db import _session_factory
+    from amm.pipeline import default_registry
+    from amm.pipeline.profiles import get_pipeline_config
+    from amm.pipeline.worker import Worker
+
+    settings = get_settings()
+    configure_logging(settings)
+    registry, pconfig = default_registry(), get_pipeline_config()
+    pconfig.validate(registry)
+    w = Worker(_session_factory(), settings, registry, pconfig)
+    w.install_signal_handlers()
+    console.print(
+        f"[green]worker[/] {w.worker_id} · stages: {' → '.join(registry.names)} · "
+        f"data dir {settings.amm_data_dir}"
+    )
+    w.run_forever(once=once)
+
+
+@app.command()
+def analyze(
+    path: str = typer.Argument(..., help="Absolute path to the movie file (read only)."),
+    profile: str = typer.Option("standard", help="fast | standard | deep"),
+    language: str | None = typer.Option(None, help="Language hint, ISO 639-1 (e.g. te)."),
+) -> None:
+    """Add a movie and queue its analysis (same rules as the UI's Analyze dialog)."""
+    from amm.core.db import session_scope
+    from amm.pipeline import default_registry
+    from amm.pipeline.profiles import get_pipeline_config
+    from amm.services import movies as svc
+
+    settings = get_settings()
+    with session_scope() as s:
+        try:
+            sub = svc.submit_movie(
+                s,
+                settings,
+                default_registry(),
+                get_pipeline_config(),
+                source_path=path,
+                profile=profile,
+                language_hint=language,
+            )
+        except svc.SubmitError as exc:
+            console.print(f"[red]✗[/] {exc.field}: {exc.message}")
+            raise typer.Exit(2) from None
+        except svc.DuplicateMovieError as exc:
+            console.print(f"[yellow]![/] {exc}")
+            raise typer.Exit(3) from None
+        console.print(
+            f"[green]✓[/] movie #{sub.movie.id} “{sub.movie.title}” queued as job #{sub.job.id}"
+        )
+
+
+@app.command()
+def rerun(
+    movie: int = typer.Option(..., "--movie", help="Movie id."),
+    stage: str = typer.Option(..., "--stage", help="Stage name (see `amm jobs --stages`)."),
+    downstream: bool = typer.Option(False, "--downstream", help="Also re-run dependents."),
+) -> None:
+    """Force a stage to run again (and its dependents with --downstream)."""
+    from amm.core.db import session_scope
+    from amm.db.models import Movie
+    from amm.pipeline import default_registry
+    from amm.services import movies as svc
+
+    with session_scope() as s:
+        m = s.get(Movie, movie)
+        if m is None:
+            console.print(f"[red]✗[/] movie {movie} not found")
+            raise typer.Exit(2)
+        try:
+            job = svc.rerun_stage(s, default_registry(), m, stage, downstream=downstream)
+        except (svc.SubmitError, svc.ConflictError) as exc:
+            console.print(f"[red]✗[/] {exc}")
+            raise typer.Exit(2) from None
+        console.print(
+            f"[green]✓[/] job #{job.id} queued: {', '.join(job.params['stages'])} "
+            f"(forced: {', '.join(job.params['force'])})"
+        )
+
+
+@app.command()
+def cancel(job: int = typer.Argument(..., help="Job id.")) -> None:
+    """Cancel a queued or running job."""
+    from amm.core.db import session_scope
+    from amm.db.models import Job
+    from amm.pipeline.queue import request_cancel
+
+    with session_scope() as s:
+        j = s.get(Job, job)
+        if j is None:
+            console.print(f"[red]✗[/] job {job} not found")
+            raise typer.Exit(2)
+        request_cancel(s, j)
+        console.print(
+            f"job #{j.id}: {j.status}" + (" (cancel requested)" if j.status == "running" else "")
+        )
+
+
+@app.command()
+def jobs(
+    all_: bool = typer.Option(False, "--all", help="Include finished jobs."),
+    stages: bool = typer.Option(False, "--stages", help="List the registered stages instead."),
+) -> None:
+    """List active jobs (or --all recent ones)."""
+    from amm.core.db import session_scope
+    from amm.pipeline import default_registry
+    from amm.pipeline.profiles import get_pipeline_config
+    from amm.services.jobs import active_summaries
+
+    if stages:
+        reg = default_registry()
+        for n in reg.names:
+            c = reg.get(n)
+            deps = ", ".join(c.depends_on) or "—"
+            console.print(f"[bold]{n}[/] v{c.version} ({c.resource}) ← {deps}: {c.description}")
+        return
+    with session_scope() as s:
+        items = active_summaries(s, get_pipeline_config(), status="all" if all_ else "active")
+    table = Table(box=None)
+    for col in ("job", "movie", "kind", "status", "stage", "progress", "eta"):
+        table.add_column(col)
+    for j in items:
+        table.add_row(
+            str(j["id"]),
+            j["movie_title"] or "—",
+            j["kind"],
+            j["status"],
+            j["stage"] or "—",
+            f"{j['progress'] * 100:.0f}%",
+            f"{j['eta_s']}s" if j["eta_s"] is not None else "—",
+        )
+    console.print(table if items else "no jobs")
 
 
 @db_app.command("upgrade")

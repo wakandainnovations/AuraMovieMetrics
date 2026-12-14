@@ -46,7 +46,7 @@ const PROFILES: {
   },
 ];
 
-type Errors = AnalyzeErrors;
+type Errors = AnalyzeErrors & { duplicateOf?: number };
 
 function fromApi(detail: unknown): Errors {
   if (!Array.isArray(detail))
@@ -101,18 +101,23 @@ function AnalyzeForm({ onDone }: { onDone: () => void }) {
     try {
       const res = await mutation.mutateAsync(body);
       onDone();
+      void navigate({
+        to: '/movies/$movieId/analysis',
+        params: { movieId: String(res.movie.id) },
+      });
       toast.success('Analysis queued', {
         description: `${res.movie.title} · ${profile} profile`,
-        action: {
-          label: 'Open monitor',
-          onClick: () =>
-            void navigate({
-              to: '/movies/$movieId/analysis',
-              params: { movieId: String(res.movie.id) },
-            }),
-        },
       });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        const movieId = Number(err.body?.movie_id);
+        setErrors({
+          source_path: err.message,
+          ...(Number.isFinite(movieId) ? { duplicateOf: movieId } : {}),
+        });
+        document.getElementById(`${id}-source_path`)?.focus();
+        return;
+      }
       const errs =
         err instanceof ApiError
           ? fromApi(err.detail ?? err.message)
@@ -145,6 +150,27 @@ function AnalyzeForm({ onDone }: { onDone: () => void }) {
           autoFocus
         />
       </Field>
+
+      {errors.duplicateOf != null && (
+        <div className="-mt-3 flex items-center gap-2 text-sm">
+          <span className="text-ink-muted">
+            Same file content (fast hash), so it was not added twice.
+          </span>
+          <Button
+            type="button"
+            variant="link"
+            onClick={() => {
+              onDone();
+              void navigate({
+                to: '/movies/$movieId/analysis',
+                params: { movieId: String(errors.duplicateOf) },
+              });
+            }}
+          >
+            Open it
+          </Button>
+        </div>
+      )}
 
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium text-ink">Analysis profile</legend>

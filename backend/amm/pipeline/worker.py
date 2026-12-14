@@ -1,0 +1,84 @@
+"""`amm worker`: poll the queue, run one job at a time, resume orphaned jobs.
+
+Run several workers for parallelism (each takes its own job); gpu-heavy stages still serialize
+through the GPU slot. Ctrl-C / SIGTERM stops the current stage, re-queues the job (it resumes on the
+next worker), and exits. A second Ctrl-C exits immediately.
+"""
+
+from __future__ import annotations
+
+import logging
+import signal
+import threading
+from types import FrameType
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from amm.core.config import Settings
+from amm.pipeline.profiles import PipelineConfig
+from amm.pipeline.queue import claim_next_job, requeue_orphans, worker_identity
+from amm.pipeline.registry import Registry
+from amm.pipeline.runner import JobRunner
+
+log = logging.getLogger(__name__)
+
+
+class Worker:
+    def __init__(
+        self,
+        sf: sessionmaker[Session],
+        settings: Settings,
+        registry: Registry,
+        pconfig: PipelineConfig,
+        worker_id: str | None = None,
+    ) -> None:
+        self.sf = sf
+        self.settings = settings
+        self.registry = registry
+        self.pconfig = pconfig
+        self.worker_id = worker_id or worker_identity()
+        self.shutdown = threading.Event()
+        self.runner = JobRunner(sf, settings, registry, pconfig, self.worker_id, self.shutdown)
+
+    def run_once(self) -> int | None:
+        """Recover orphans, then claim and run at most one job. Returns the job id run."""
+        recovered = requeue_orphans(self.sf, self.pconfig.settings.stale_after_s)
+        if recovered:
+            log.warning("re-queued orphaned job(s) %s; resuming", recovered)
+        job_id = claim_next_job(self.sf, self.worker_id)
+        if job_id is None:
+            return None
+        log.info("worker %s: running job %s", self.worker_id, job_id)
+        status = self.runner.run_job(job_id)
+        log.info("worker %s: job %s → %s", self.worker_id, job_id, status)
+        return job_id
+
+    def run_forever(self, *, once: bool = False) -> None:
+        log.info(
+            "worker %s ready (%d stages: %s)",
+            self.worker_id,
+            len(self.registry),
+            ", ".join(self.registry.names),
+        )
+        while not self.shutdown.is_set():
+            try:
+                ran = self.run_once()
+            except Exception:
+                log.exception("worker loop error; backing off")
+                ran = None
+            if once:
+                return
+            if ran is None:
+                self.shutdown.wait(self.pconfig.settings.poll_s)
+        log.info("worker %s stopped", self.worker_id)
+
+    def install_signal_handlers(self) -> None:
+        def handler(signum: int, _frame: FrameType | None) -> None:
+            if self.shutdown.is_set():
+                log.warning("second signal: exiting now")
+                raise SystemExit(130)
+            log.warning("signal %s: finishing up (the current job is re-queued)", signum)
+            self.shutdown.set()
+
+        signal.signal(signal.SIGINT, handler)
+        signal.signal(signal.SIGTERM, handler)

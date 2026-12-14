@@ -66,6 +66,37 @@
   }
 }
 
+/* Analysis Monitor: flowing dashes on an edge into a running stage, sheen on running progress. */
+@layer components {
+  .dag-flow {
+    stroke-dasharray: 6 6;
+    animation: dag-flow 0.9s linear infinite;
+  }
+  .progress-sheen {
+    background-image: linear-gradient(
+      100deg,
+      transparent 20%,
+      rgb(255 255 255 / 0.35) 50%,
+      transparent 80%
+    );
+    background-size: 200% 100%;
+    animation: progress-sheen 1.6s ease-in-out infinite;
+  }
+}
+@keyframes dag-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+@keyframes progress-sheen {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
 /* Respect reduced motion: kill transitions/animations (ScoreRing etc. also check in JS). */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -14,6 +14,9 @@ dependencies = [
     "typer>=0.13",
     "rich>=13.9",
     "pyyaml>=6.0",
+    "numpy>=2.4.6",
+    "psutil>=7.2.2",
+    "sse-starlette>=3.8.0",
 ]
 
 [dependency-groups]
@@ -24,6 +27,7 @@ dev = [
     "mypy>=1.13",
     "types-pyyaml>=6.0",
     "httpx2>=2.18.1",
+    "types-psutil>=7.2.2.20261206",
 ]
 
 [project.scripts]

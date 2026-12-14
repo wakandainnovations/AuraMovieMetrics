@@ -4,6 +4,8 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly detail?: unknown,
+    /** The whole JSON error body (e.g. `{detail, movie_id}` on a 409 duplicate). */
+    readonly body?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -30,14 +32,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!res.ok) {
-    let detail: unknown;
+    let body: Record<string, unknown> | undefined;
     try {
-      detail = ((await res.json()) as { detail?: unknown }).detail;
+      body = (await res.json()) as Record<string, unknown>;
     } catch {
       /* non-JSON error body */
     }
+    const detail = body?.detail;
     const msg = typeof detail === 'string' ? detail : `${res.status} ${res.statusText}`;
-    throw new ApiError(res.status, msg, detail);
+    throw new ApiError(res.status, msg, detail, body);
   }
   return (await res.json()) as T;
 }

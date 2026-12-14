@@ -3,12 +3,14 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from amm import __version__
-from amm.api import health
+from amm.api import health, jobs, movies
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="AuraMovieMetrics", version=__version__)
     app.include_router(health.router, prefix="/api")
+    app.include_router(movies.router, prefix="/api")
+    app.include_router(jobs.router, prefix="/api")
     return app
 
 

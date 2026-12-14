@@ -20,6 +20,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
@@ -43,7 +44,7 @@ class Movie(Base, TimestampMixin):
     languages: Mapped[list[str]] = mapped_column(ARRAY(String(16)), server_default="{}")
     year: Mapped[int | None] = mapped_column(Integer)
     source_path: Mapped[str] = mapped_column(Text)  # read only; never modified
-    file_hash: Mapped[str | None] = mapped_column(String(128), index=True)
+    file_hash: Mapped[str | None] = mapped_column(String(128))
     file_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     duration_s: Mapped[float | None] = mapped_column(Float)
     fps: Mapped[float | None] = mapped_column(Float)
@@ -55,6 +56,16 @@ class Movie(Base, TimestampMixin):
     analysis_profile: Mapped[str] = mapped_column(String(16), server_default="standard")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    # Dedup: one movie per source file content (fast hash, see amm.services.media.fast_hash).
+    __table_args__ = (
+        Index(
+            "uq_movies_file_hash",
+            "file_hash",
+            unique=True,
+            postgresql_where=text("file_hash IS NOT NULL"),
+        ),
     )
 
 
@@ -78,6 +89,7 @@ class Job(Base, TimestampMixin):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, server_default="false")
 
     __table_args__ = (Index("ix_jobs_status_priority", "status", "priority", "id"),)
 
@@ -93,15 +105,39 @@ class StageRun(Base, TimestampMixin):
     stage: Mapped[str] = mapped_column(String(64))
     stage_version: Mapped[str] = mapped_column(String(32))
     config_hash: Mapped[str] = mapped_column(String(64))
+    # pending | waiting | running | done | skipped | failed | cancelled
     status: Mapped[str] = mapped_column(String(16), server_default="pending")
     progress: Mapped[float] = mapped_column(Float, server_default="0")
+    message: Mapped[str | None] = mapped_column(Text)  # latest progress note
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
     metrics: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # runtime, memory…
     outputs: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
-    __table_args__ = (Index("ix_stage_runs_movie_stage", "movie_id", "stage"),)
+    __table_args__ = (
+        Index("ix_stage_runs_movie_stage", "movie_id", "stage"),
+        UniqueConstraint("job_id", "stage"),
+    )
+
+
+class JobEvent(Base, TimestampMixin):
+    """Append-only job log (log lines + stage transitions), streamed over SSE by id."""
+
+    __tablename__ = "job_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    job_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16))  # log | stage | job
+    level: Mapped[str] = mapped_column(String(8), server_default="info")
+    stage: Mapped[str | None] = mapped_column(String(64))
+    message: Mapped[str] = mapped_column(Text)
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (Index("ix_job_events_job_id_id", "job_id", "id"),)
 
 
 class Shot(Base):

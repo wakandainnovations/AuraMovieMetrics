@@ -5,20 +5,171 @@ import type {
   AnalyzeRequest,
   FieldError,
   Job,
+  JobDetail,
+  JobEvent,
+  MovieDetail,
   MovieList,
   MovieListParams,
   MovieSummary,
+  StageState,
 } from '@/lib/api/types';
 import { ANALYSIS_PROFILES, MOVIE_SORTS, MOVIE_STATUSES } from '@/lib/api/types';
 
 import { seedMovies } from './data';
 
-const STAGES = ['ingest', 'shots', 'audio', 'asr', 'faces', 'emotion', 'scenes', 'audience'];
+/** Mirrors the backend DAG (amm/stages) and profiles.yaml weights. */
+const STAGE_DEFS: Pick<StageState, 'name' | 'label' | 'description' | 'resource' | 'depends_on'>[] =
+  [
+    { name: 'ingest', label: 'Ingest', description: 'Validate, hash, probe', resource: 'io', depends_on: [] },
+    { name: 'proxy', label: 'Proxy', description: 'Browser-safe H.264/AAC MP4', resource: 'cpu', depends_on: ['ingest'] },
+    { name: 'audio', label: 'Audio', description: '16 kHz mono + 44.1 kHz stereo WAV', resource: 'io', depends_on: ['ingest'] },
+    { name: 'thumbnails', label: 'Thumbnails', description: 'Sprite sheets + WebVTT', resource: 'cpu', depends_on: ['proxy'] },
+    { name: 'waveform', label: 'Waveform', description: 'Peaks JSON', resource: 'cpu', depends_on: ['audio'] },
+  ]; // prettier-ignore
+const WEIGHTS: Record<string, number> = {
+  ingest: 1,
+  proxy: 12,
+  audio: 2,
+  thumbnails: 2,
+  waveform: 1,
+};
+const STAGES = STAGE_DEFS.map((d) => d.name);
 /** Mock analysis speed: a whole "analysis" takes this long, so the UI visibly moves. */
 const MOCK_JOB_MS = 90_000;
 
 interface MockJob extends Job {
   startedAt: number;
+  finishedAt?: number;
+  profile: MovieSummary['analysis_profile'];
+  cancel_requested: boolean;
+  stages: string[];
+  force: string[];
+  logs: JobEvent[];
+  logged: Set<string>;
+}
+
+let eventSeq = 1;
+function log(job: MockJob, message: string, extra: Partial<JobEvent> = {}) {
+  job.logs.push({
+    id: eventSeq++,
+    ts: new Date().toISOString(),
+    kind: 'log',
+    level: 'info',
+    stage: null,
+    message,
+    data: {},
+    ...extra,
+  });
+}
+
+function newJob(
+  db: MockDb,
+  movie: MovieSummary,
+  kind: Job['kind'],
+  stages = STAGES,
+  force: string[] = [],
+): MockJob {
+  const job: MockJob = {
+    id: Math.max(100, ...db.jobs.map((j) => j.id)) + 1,
+    movie_id: movie.id,
+    movie_title: movie.title,
+    kind,
+    status: 'queued',
+    progress: 0,
+    stage: null,
+    eta_s: null,
+    error: null,
+    created_at: new Date().toISOString(),
+    startedAt: Date.now(),
+    profile: movie.analysis_profile,
+    cancel_requested: false,
+    stages,
+    force,
+    logs: [],
+    logged: new Set(),
+  };
+  log(job, `Queued ${kind} (${job.profile} profile): ${stages.join(', ')}`, { kind: 'job' });
+  return job;
+}
+
+/** Stage states derived from overall progress (stages run in order, weighted like the backend). */
+function stageStates(job: MockJob): StageState[] {
+  const total = job.stages.reduce((a, s) => a + (WEIGHTS[s] ?? 1), 0);
+  let acc = 0;
+  const at = job.progress * total;
+  return job.stages.map((name) => {
+    const def = STAGE_DEFS.find((d) => d.name === name) ?? {
+      name,
+      label: name,
+      description: '',
+      resource: 'cpu' as const,
+      depends_on: [],
+    };
+    const w = WEIGHTS[name] ?? 1;
+    const local = Math.max(0, Math.min(1, (at - acc) / w));
+    acc += w;
+    let status: StageState['status'] = 'pending';
+    if (job.status === 'done' || local >= 1) status = 'done';
+    else if (local > 0 || (job.status === 'running' && at === acc - w))
+      status =
+        job.status === 'running' ? 'running' : job.status === 'failed' ? 'failed' : 'cancelled';
+    else if (job.status === 'cancelled') status = 'cancelled';
+    const runtime = status === 'done' ? (w / total) * (MOCK_JOB_MS / 1000) : null;
+    return {
+      ...def,
+      version: '1',
+      status,
+      progress: status === 'done' ? 1 : local,
+      message: status === 'running' ? 'working…' : null,
+      attempts: status === 'pending' ? 0 : 1,
+      forced: job.force.includes(name),
+      started_at: status === 'pending' ? null : new Date(job.startedAt).toISOString(),
+      finished_at: status === 'done' ? new Date().toISOString() : null,
+      runtime_s: runtime,
+      peak_rss_mb: status === 'pending' ? null : 180 + w * 20,
+      eta_s:
+        status === 'running' ? Math.round(((1 - local) * w * MOCK_JOB_MS) / total / 1000) : null,
+      error: status === 'failed' ? 'mock failure' : null,
+      metrics: {},
+      outputs: {},
+    } satisfies StageState;
+  });
+}
+
+function publicJob(j: MockJob): Job {
+  return {
+    id: j.id,
+    movie_id: j.movie_id,
+    movie_title: j.movie_title,
+    kind: j.kind,
+    status: j.status,
+    progress: j.progress,
+    stage: j.stage,
+    eta_s: j.eta_s,
+    error: j.error,
+    created_at: j.created_at,
+  };
+}
+
+function jobDetail(j: MockJob, db: MockDb): JobDetail {
+  const movie = db.movies.find((m) => m.id === j.movie_id);
+  return {
+    ...publicJob(j),
+    profile: j.profile,
+    params: { profile: j.profile, stages: j.stages, force: j.force },
+    attempts: j.status === 'queued' ? 0 : 1,
+    worker_id: j.status === 'running' ? 'mock:1' : null,
+    cancel_requested: j.cancel_requested,
+    started_at: j.status === 'queued' ? null : new Date(j.startedAt).toISOString(),
+    finished_at: j.finishedAt ? new Date(j.finishedAt).toISOString() : null,
+    heartbeat_at: null,
+    movie_duration_s: movie?.duration_s ?? null,
+    stages: stageStates(j),
+    edges: STAGE_DEFS.flatMap((d) =>
+      d.depends_on.filter((x) => j.stages.includes(x)).map((x) => [x, d.name] as [string, string]),
+    ).filter(([, to]) => j.stages.includes(to)),
+    last_event_id: j.logs.at(-1)?.id ?? 0,
+  };
 }
 
 export interface MockDb {
@@ -29,22 +180,24 @@ export interface MockDb {
 
 export function createDb(opts: { latencyMs?: number } = {}): MockDb {
   const movies = seedMovies();
-  const jobs: MockJob[] = movies
-    .filter((m) => m.status === 'analyzing' || m.status === 'queued')
-    .map((m, i) => ({
-      id: 100 + i,
-      movie_id: m.id,
-      movie_title: m.title,
-      kind: 'analyze',
-      status: m.status === 'analyzing' ? 'running' : 'queued',
-      progress: m.progress ?? 0,
-      stage: null,
-      eta_s: null,
-      error: null,
-      created_at: m.created_at,
-      startedAt: Date.now() - (m.progress ?? 0) * MOCK_JOB_MS,
-    }));
-  return { movies, jobs, latencyMs: opts.latencyMs ?? 350 };
+  const db: MockDb = { movies, jobs: [], latencyMs: opts.latencyMs ?? 350 };
+  for (const m of movies.filter((x) => ['analyzing', 'queued', 'failed'].includes(x.status))) {
+    const j = newJob(db, m, 'analyze');
+    j.created_at = m.created_at;
+    if (m.status === 'analyzing') {
+      j.status = 'running';
+      j.progress = m.progress ?? 0;
+      j.startedAt = Date.now() - j.progress * MOCK_JOB_MS;
+    } else if (m.status === 'failed') {
+      j.status = 'failed';
+      j.progress = 0.3;
+      j.error = 'proxy: mock failure';
+      j.finishedAt = Date.now();
+      log(j, 'proxy: attempt 3 failed: mock failure', { level: 'error', stage: 'proxy' });
+    }
+    db.jobs.push(j);
+  }
+  return db;
 }
 
 /** Advance job progress from wall-clock time; one job runs at a time (one GPU-heavy model). */
@@ -60,8 +213,19 @@ function tick(db: MockDb, now = Date.now()) {
   if (!running) return;
   const p = Math.min(1, (now - running.startedAt) / MOCK_JOB_MS);
   running.progress = p;
-  running.stage = STAGES[Math.min(STAGES.length - 1, Math.floor(p * STAGES.length))] ?? null;
+  const states = stageStates(running);
+  running.stage = states.find((st) => st.status === 'running')?.name ?? null;
   running.eta_s = Math.round(((1 - p) * MOCK_JOB_MS) / 1000);
+  for (const st of states)
+    for (const phase of st.status === 'done'
+      ? ['running', 'done']
+      : st.status === 'running'
+        ? ['running']
+        : [])
+      if (!running.logged.has(`${st.name}:${phase}`)) {
+        running.logged.add(`${st.name}:${phase}`);
+        log(running, `${st.name}: ${phase}`, { kind: 'stage', stage: st.name });
+      }
   const movie = db.movies.find((m) => m.id === running.movie_id);
   if (movie) {
     movie.status = p >= 1 ? 'analyzed' : 'analyzing';
@@ -83,6 +247,8 @@ function tick(db: MockDb, now = Date.now()) {
   }
   if (p >= 1) {
     running.status = 'done';
+    running.finishedAt = now;
+    log(running, 'Job complete', { kind: 'job' });
     tick(db, now);
   }
 }
@@ -134,7 +300,7 @@ function parseParams(url: URL): MovieListParams {
 
 const MEDIA_EXT = /\.(mp4|mkv|mov|avi|webm|m4v|ts|m2ts|mpg|mpeg|wmv|flv)$/i;
 
-function validate(body: Partial<AnalyzeRequest>, db: MockDb): FieldError[] {
+function validate(body: Partial<AnalyzeRequest>): FieldError[] {
   const errs: FieldError[] = [];
   const path = body.source_path?.trim() ?? '';
   if (!path.startsWith('/'))
@@ -147,8 +313,6 @@ function validate(body: Partial<AnalyzeRequest>, db: MockDb): FieldError[] {
     errs.push({ loc: ['body', 'profile'], msg: 'Choose fast, standard or deep' });
   if (body.tmdb_id !== undefined && (!Number.isInteger(body.tmdb_id) || body.tmdb_id <= 0))
     errs.push({ loc: ['body', 'tmdb_id'], msg: 'TMDB id must be a positive integer' });
-  if (db.movies.some((m) => m.title.toLowerCase() === titleFromPath(path).toLowerCase()))
-    errs.push({ loc: ['body', 'source_path'], msg: 'This movie is already in the library' });
   return errs;
 }
 
@@ -185,8 +349,16 @@ export function createHandlers(db: MockDb) {
     http.post('/api/movies', async ({ request }) => {
       await delay(db.latencyMs);
       const body = (await request.json()) as Partial<AnalyzeRequest>;
-      const errs = validate(body, db);
+      const errs = validate(body);
       if (errs.length) return HttpResponse.json({ detail: errs }, { status: 422 });
+      const dup = db.movies.find(
+        (m) => m.title.toLowerCase() === titleFromPath(body.source_path ?? '').toLowerCase(),
+      );
+      if (dup)
+        return HttpResponse.json(
+          { detail: `Already in the library as “${dup.title}” (#${dup.id})`, movie_id: dup.id },
+          { status: 409 },
+        );
       const now = new Date().toISOString();
       const id = Math.max(0, ...db.movies.map((m) => m.id)) + 1;
       const path = (body.source_path ?? '').trim();
@@ -209,33 +381,145 @@ export function createHandlers(db: MockDb) {
         created_at: now,
         updated_at: now,
       };
-      const job: MockJob = {
-        id: Math.max(100, ...db.jobs.map((j) => j.id)) + 1,
-        movie_id: id,
-        movie_title: movie.title,
-        kind: 'analyze',
-        status: 'queued',
-        progress: 0,
-        stage: null,
-        eta_s: null,
-        error: null,
-        created_at: now,
-        startedAt: Date.now(),
-      };
       db.movies.unshift(movie);
+      const job = newJob(db, movie, 'analyze');
       db.jobs.push(job);
       tick(db);
-      const { startedAt: _s, ...publicJob } = job;
-      return HttpResponse.json({ movie, job: publicJob }, { status: 201 });
+      return HttpResponse.json({ movie, job: publicJob(job) }, { status: 201 });
     }),
 
-    http.get('/api/jobs', async () => {
+    http.get('/api/jobs', async ({ request }) => {
       await delay(Math.min(db.latencyMs, 150));
       tick(db);
+      const url = new URL(request.url);
+      const status = url.searchParams.get('status') ?? 'active';
+      const movieId = Number(url.searchParams.get('movie_id')) || null;
       const items = db.jobs
-        .filter((j) => j.status === 'queued' || j.status === 'running')
-        .map(({ startedAt: _s, ...j }) => j);
+        .filter((j) =>
+          status === 'active'
+            ? j.status === 'queued' || j.status === 'running'
+            : status === 'all' || j.status === status,
+        )
+        .filter((j) => movieId == null || j.movie_id === movieId)
+        .sort((a, b) =>
+          status === 'active'
+            ? Number(b.status === 'running') - Number(a.status === 'running')
+            : b.id - a.id,
+        )
+        .map(publicJob);
       return HttpResponse.json({ items });
+    }),
+
+    http.get('/api/jobs/:id', async ({ params }) => {
+      await delay(Math.min(db.latencyMs, 150));
+      tick(db);
+      const j = db.jobs.find((x) => x.id === Number(params.id));
+      if (!j) return HttpResponse.json({ detail: 'Job not found' }, { status: 404 });
+      return HttpResponse.json(jobDetail(j, db));
+    }),
+
+    http.get('/api/jobs/:id/logs', ({ params, request }) => {
+      const j = db.jobs.find((x) => x.id === Number(params.id));
+      if (!j) return HttpResponse.json({ detail: 'Job not found' }, { status: 404 });
+      const after = Number(new URL(request.url).searchParams.get('after') ?? 0);
+      const items = j.logs.filter((e) => e.id > after);
+      return HttpResponse.json({ items, last_id: items.at(-1)?.id ?? after });
+    }),
+
+    // No SSE in the mock: the client falls back to polling the two endpoints above.
+    http.get('/api/jobs/:id/events', () => new HttpResponse(null, { status: 503 })),
+
+    http.post('/api/jobs/:id/cancel', ({ params }) => {
+      const j = db.jobs.find((x) => x.id === Number(params.id));
+      if (!j) return HttpResponse.json({ detail: 'Job not found' }, { status: 404 });
+      if (j.status === 'queued' || j.status === 'running') {
+        j.cancel_requested = true;
+        j.status = 'cancelled';
+        j.finishedAt = Date.now();
+        log(j, 'Job cancelled', { kind: 'job', level: 'warning' });
+        const m = db.movies.find((x) => x.id === j.movie_id);
+        if (m) {
+          m.status = 'new';
+          m.progress = null;
+        }
+      }
+      return HttpResponse.json(publicJob(j));
+    }),
+
+    http.post('/api/jobs/:id/retry', ({ params }) => {
+      const j = db.jobs.find((x) => x.id === Number(params.id));
+      const m = db.movies.find((x) => x.id === j?.movie_id);
+      if (!j || !m) return HttpResponse.json({ detail: 'Job not found' }, { status: 404 });
+      if (j.status !== 'failed' && j.status !== 'cancelled')
+        return HttpResponse.json({ detail: `Job #${j.id} is ${j.status}` }, { status: 409 });
+      const nj = newJob(db, m, j.kind, j.stages, j.force);
+      db.jobs.push(nj);
+      m.status = 'queued';
+      return HttpResponse.json(publicJob(nj), { status: 201 });
+    }),
+
+    http.post('/api/movies/:id/rerun', async ({ params, request }) => {
+      const m = db.movies.find((x) => x.id === Number(params.id));
+      if (!m) return HttpResponse.json({ detail: 'Movie not found' }, { status: 404 });
+      const body = (await request.json()) as { stage: string; downstream?: boolean };
+      const active = db.jobs.find(
+        (j) => j.movie_id === m.id && (j.status === 'queued' || j.status === 'running'),
+      );
+      if (active)
+        return HttpResponse.json(
+          {
+            detail: `“${m.title}” already has job #${active.id} ${active.status}`,
+            job_id: active.id,
+          },
+          { status: 409 },
+        );
+      const down = (name: string): string[] =>
+        STAGE_DEFS.filter((d) => d.depends_on.includes(name)).flatMap((d) => [
+          d.name,
+          ...down(d.name),
+        ]);
+      const up = (name: string): string[] =>
+        (STAGE_DEFS.find((d) => d.name === name)?.depends_on ?? []).flatMap((d) => [...up(d), d]);
+      const forced = [body.stage, ...(body.downstream ? down(body.stage) : [])];
+      const plan = STAGES.filter(
+        (s) => forced.includes(s) || forced.some((f) => up(f).includes(s)),
+      );
+      const nj = newJob(db, m, 'rerun_stage', plan, forced);
+      db.jobs.push(nj);
+      return HttpResponse.json(publicJob(nj), { status: 201 });
+    }),
+
+    http.get('/api/movies/:id', ({ params }) => {
+      const m = db.movies.find((x) => x.id === Number(params.id));
+      if (!m) return HttpResponse.json({ detail: 'Movie not found' }, { status: 404 });
+      const jobs = db.jobs
+        .filter((j) => j.movie_id === m.id)
+        .sort((a, b) => b.id - a.id)
+        .map(publicJob);
+      const detail: MovieDetail = {
+        ...m,
+        source_path: `/Volumes/Films/${m.title.replace(/ /g, '.')}.mkv`,
+        source_available: true,
+        file_size_bytes: null,
+        fps: null,
+        width: null,
+        height: null,
+        codec_info: {},
+        jobs,
+        latest_job_id: jobs[0]?.id ?? null,
+        stages: {},
+        media: {
+          proxy: null,
+          proxy_info: null,
+          thumbnails_vtt: null,
+          thumbnails: null,
+          waveform: [],
+          audio: { mono_16k: null, stereo_44k: null },
+          subtitles: [],
+          chapters: [],
+        },
+      };
+      return HttpResponse.json(detail);
     }),
   ];
 }

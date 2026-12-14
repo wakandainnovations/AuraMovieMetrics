@@ -7,14 +7,14 @@ import {
 } from '@tanstack/react-router';
 
 import { AppShell } from '@/components/shell/app-shell';
+import { AnalysisPage, MovieAnalysisPage } from '@/features/analysis/analysis-pages';
+import { validateMonitorSearch } from '@/features/analysis/search';
 import { LibraryPage } from '@/features/library/library-page';
 import { validateLibrarySearch } from '@/features/library/search';
 import { HealthPage } from '@/pages/HealthPage';
 import {
-  AnalysisIndexPage,
   CastPage,
   ComparePage,
-  MovieAnalysisPage,
   MovieLayout,
   NotFoundPage,
   ReportPage,
@@ -76,7 +76,13 @@ const settingsRoute = route('/settings', 'Settings', SettingsPage);
 export const routeTree = rootRoute.addChildren([
   indexRoute,
   libraryRoute,
-  route('/analysis', 'Analysis', AnalysisIndexPage),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/analysis',
+    component: AnalysisPage,
+    validateSearch: validateMonitorSearch,
+    staticData: { crumb: 'Analysis' },
+  }),
   movieRoute.addChildren([
     movieIndex,
     movieChild('/screening', 'Screening Room', ScreeningPage),
@@ -84,7 +90,13 @@ export const routeTree = rootRoute.addChildren([
     movieChild('/scenes', 'Scenes', ScenesPage),
     movieChild('/songs', 'Songs', SongsPage),
     movieChild('/cast', 'Cast & Crew', CastPage),
-    movieChild('/analysis', 'Analysis', MovieAnalysisPage),
+    createRoute({
+      getParentRoute: () => movieRoute,
+      path: '/analysis',
+      component: MovieAnalysisPage,
+      validateSearch: validateMonitorSearch,
+      staticData: { crumb: 'Analysis' },
+    }),
   ]),
   route('/compare', 'Compare', ComparePage),
   route('/studio', 'Director Studio', StudioPage),
