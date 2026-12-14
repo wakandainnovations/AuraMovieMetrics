@@ -3,10 +3,10 @@
 Base path `/api` (FastAPI on :8090, proxied by Vite in dev). JSON everywhere. Errors use FastAPI's
 shape: `{"detail": "message"}` or, for validation (422), `{"detail": [{"loc": [...], "msg": "..."}]}`.
 
-Status: **`/api/health` is live (P01).** The Library and job endpoints below were defined in P02 and
-are served by the **MSW mock** (`frontend/src/mocks/handlers.ts`, enabled in `npm run dev`).
-**P03 implements them in FastAPI**, then sets `VITE_API_MOCKS=off` (or removes the mock bootstrap in
-`src/main.tsx`). Types: `frontend/src/lib/api/types.ts`.
+Status: **everything below is live in FastAPI (P03)**: `backend/amm/api/{movies,jobs}.py`. The
+MSW mock (`frontend/src/mocks/handlers.ts`) mirrors the same contract for offline UI work and
+tests. It is **off by default** and turned on with `VITE_API_MOCKS=on` (Vitest and the Playwright
+smoke tests always use it). Types: `frontend/src/lib/api/types.ts`.
 
 ## GET /api/health (P01)
 
@@ -59,15 +59,58 @@ languages), `year`, `sort` (`recent` (default) | `title` | `year` | `rating` | `
 `language_hint` and `tmdb_id` are optional. Server rules (the mock implements them too):
 `source_path` must be absolute, must exist and must be a video file. It is opened **read only**
 and is never modified or moved. `profile` ∈ fast/standard/deep, and `tmdb_id` is a positive
-integer. Errors are 422 with `loc: ["body", "<field>"]`. A duplicate gives a 422 on `source_path`
-(P03 may use 409 with `{detail, movie_id}`; the UI shows `detail` in either case).
+integer. Errors are 422 with `loc: ["body", "<field>"]` (e.g. "File not found", "That is a
+folder…", "No video stream…"). The server also runs ffprobe, so a renamed `.txt` or a still image is
+rejected.
 
-`201` → `{ "movie": MovieSummary, "job": Job }`. The movie starts as `queued`.
+**Dedup:** the server computes a fast hash (`fh1:<size>:<sha256 of 16 × 1 MiB sampled chunks>`). If
+another movie has the same hash, it returns **409** `{ "detail": "Already in the library as …",
+"movie_id": 7 }`. The match is on content, not path, so a renamed copy is a duplicate too. The UI
+shows `detail` under the field with an "Open it" link.
 
-## GET /api/jobs?status=active
+`201` → `{ "movie": MovieSummary, "job": Job }`. The movie starts as `queued`, and the job runs
+every registered stage with the chosen profile.
 
-`{ "items": [Job] }` for queued and running jobs. The global job indicator polls it every 2 s while
-anything is active and every 15 s otherwise.
+## GET /api/movies/{id}
+
+A `MovieSummary` plus `source_path`, `source_available` (whether the file is still there),
+`file_size_bytes`, `fps`, `width`, `height`, `codec_info` (ffprobe summary), `jobs: [Job]` (newest
+first), `latest_job_id`, `stages: {name: {done: bool}}` (whether each stage has a finished run)
+and `media`:
+
+```json
+{ "proxy": "/api/movies/1/media/proxy.mp4",
+  "proxy_info": { "width": 1688, "height": 720, "fps": 24.0, "encoder": "h264_videotoolbox", "bytes": 526448246 },
+  "thumbnails_vtt": "/api/movies/1/media/sprites/thumbs.vtt",
+  "thumbnails": { "count": 444, "interval_s": 2.0, "tile_width": 160, "tile_height": 68 },
+  "waveform": [{ "file": "waveform.json", "url": "…", "length": 44402, "peaks_per_s": 50, "samples_per_pixel": 320 },
+               { "file": "waveform_overview.json", "url": "…", "length": 1777, "peaks_per_s": 2, "samples_per_pixel": 8000 }],
+  "audio": { "mono_16k": "…/audio/mix_16k.wav", "stereo_44k": "…/audio/mix_44k_stereo.wav" },
+  "subtitles": [{ "language": "eng", "title": null, "kind": "text", "default": false, "forced": false, "url": "…/subtitles/01_eng.vtt" }],
+  "chapters": [{ "start_s": 0.0, "end_s": 103.125, "title": "Chapter 01" }] }
+```
+
+Any field is `null` (or an empty list) until its stage has finished.
+
+## GET|HEAD /api/movies/{id}/media/{path}
+
+Serves generated artifacts from `$AMM_DATA_DIR/<id>/` with **HTTP Range** (`206`, suffix ranges
+`bytes=-N`, `416` when the range is out of bounds) and `Cache-Control: no-cache`. Path safety: dot
+segments, dotfiles (`.checkpoints`, partials), absolute paths and symlinks that escape the movie
+dir all give 404. The source movie is never served.
+
+## POST /api/movies/{id}/rerun
+
+`{ "stage": "proxy", "downstream": true }` → `201 Job` (kind `rerun_stage`, priority over new
+analyses). The named stage, plus everything downstream when `downstream` is true, runs even if
+it is up to date. Upstream stages run only if they are stale. If the movie already has an active
+job the response is `409 { detail, job_id }`. An unknown stage gives `422`.
+
+## GET /api/jobs?status=active|all|queued|running|done|failed|cancelled&movie_id=&limit=
+
+`{ "items": [Job] }`. `active` (the default) means queued plus running, running first. Other
+values return newest first. The global job indicator polls `active` every 2 s while anything is
+active and every 15 s otherwise.
 
 ### Job
 
@@ -75,5 +118,45 @@ anything is active and every 15 s otherwise.
 queued|running|done|failed|cancelled, progress: 0–1, stage: str|null, eta_s: int|null, error:
 str|null, created_at }`
 
-Mock behavior: one job runs at a time (the one-heavy-model rule), and a mock analysis takes 90 s,
-passing through `ingest → shots → audio → asr → faces → emotion → scenes → audience`.
+`progress` is weighted by stage (`profiles.yaml → pipeline.weights`; the proxy dominates).
+`eta_s` comes from the running stage's progress rate, or from the median past realtime factor
+before progress starts, plus the pending stages' historical cost.
+
+## GET /api/jobs/{id} → JobDetail
+
+A `Job` plus `profile`, `params`, `attempts` (1 + resumes), `worker_id`, `cancel_requested`,
+`started_at`, `finished_at`, `heartbeat_at`, `movie_duration_s`, `last_event_id`, `edges:
+[[from, to]]` and `stages: [StageState]`:
+
+`{ name, label, description, resource: gpu-heavy|cpu|io, depends_on, version, status:
+pending|running|done|skipped|failed|cancelled, progress, message, attempts, forced, started_at,
+finished_at, runtime_s, peak_rss_mb, eta_s, error, metrics, outputs }`
+
+`skipped` means the outputs were already up to date: same stage version, same config hash
+(the effective profile config plus the upstream fingerprints) and the files are present.
+
+## GET /api/jobs/{id}/logs?after=<event id>&limit=500
+
+`{ "items": [JobEvent], "last_id": 42 }`, where a JobEvent is `{ id, ts, kind: log|stage|job,
+level: debug|info|warning|error, stage, message, data }`.
+
+## GET /api/jobs/{id}/events (Server-Sent Events)
+
+- `event: snapshot`: a JobDetail, sent on connect and whenever anything changes (polled every
+  0.5 s server-side).
+- `event: log`: a JobEvent, with `id:` set so the browser's automatic reconnect resumes after
+  `Last-Event-ID` (no duplicates, no gaps).
+- `event: end`: the job is terminal; the stream closes after a final snapshot.
+- Pings every 15 s. The UI falls back to polling the two endpoints above if EventSource fails.
+
+## POST /api/jobs/{id}/cancel · POST /api/jobs/{id}/retry
+
+`cancel` → `Job`. A queued job is cancelled at once. For a running job, `cancel_requested` is set,
+and the worker stops the stage (terminating ffmpeg) within about 1 s. `retry` (only for
+failed/cancelled jobs) → `201 Job`: a new job with the same plan, where finished stages are skipped.
+If the job is still active, `409`.
+
+## GET /api/pipeline
+
+`{ stages: [{ name, label, description, resource, depends_on, version, weight }], edges: [[from, to]],
+profiles: {name: description} }`: the registered DAG.

@@ -4,19 +4,9 @@ import { Component, HeartPulse } from 'lucide-react';
 import { MOVIE_TABS } from '@/app/nav';
 import { PlannedPage } from '@/components/layout/planned-page';
 import { Card, CardBody, CardDescription, CardTitle } from '@/components/ui';
-import { useMovieTitle } from '@/lib/api';
+import { useMovie, useMovieTitle } from '@/lib/api';
 
 /* Route skeletons for every page in PLAN.md §9. Each names the prompt that builds it. */
-
-export const AnalysisIndexPage = () => (
-  <PlannedPage
-    eyebrow="Analysis"
-    title="Analysis Monitor"
-    description="Live stage DAG with progress, ETA, logs and per-stage previews. Resume, retry or re-run any stage."
-    prompt="P03"
-    layout="monitor"
-  />
-);
 
 export const ComparePage = () => (
   <PlannedPage
@@ -88,7 +78,8 @@ const movieRoute = getRouteApi('/movies/$movieId');
 /** Layout for /movies/:id/* with the movie's section tabs. */
 export function MovieLayout() {
   const { movieId } = movieRoute.useParams();
-  const title = useMovieTitle(movieId);
+  const cached = useMovieTitle(movieId);
+  const title = useMovie(Number(movieId)).data?.title ?? cached;
   return (
     <div>
       <div className="border-b border-border bg-surface-1/60 px-6 lg:px-10">
@@ -160,16 +151,6 @@ export const CastPage = () => (
     layout="cards"
   />
 );
-export const MovieAnalysisPage = () => (
-  <PlannedPage
-    eyebrow="Analysis"
-    title="Analysis Monitor"
-    description="This movie's stage DAG, logs and per-stage previews."
-    prompt="P03"
-    layout="monitor"
-  />
-);
-
 export function NotFoundPage() {
   return (
     <div className="mx-auto max-w-lg px-6 py-24 text-center">

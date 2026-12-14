@@ -71,7 +71,7 @@ describe('Library page', () => {
 
 describe('Analyze new movie dialog', () => {
   it('validates, maps server errors to fields, then queues the movie', async () => {
-    renderApp('/library');
+    const rendered = renderApp('/library');
     await screen.findByText('14 movies');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze new movie' }));
     const dialog = await screen.findByRole('dialog', { name: 'Analyze a movie' });
@@ -101,7 +101,30 @@ describe('Analyze new movie dialog', () => {
       analysis_profile: 'deep',
       tmdb_id: 1084736,
     });
-    expect(await screen.findByText('15 movies')).toBeInTheDocument();
+    // straight to the new movie's Analysis Monitor
+    const { router } = rendered;
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/movies/${added!.id}/analysis`),
+    );
+    expect(await screen.findByRole('list', { name: 'Pipeline stages' })).toBeInTheDocument();
+    expect(mockDb.current.movies).toHaveLength(15);
+  });
+
+  it('a duplicate file shows the existing movie with a link to it', async () => {
+    const { router } = renderApp('/library');
+    await screen.findByText('14 movies');
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze new movie' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Analyze a movie' });
+    await userEvent.type(
+      within(dialog).getByLabelText('Movie file'),
+      '/films/Neelakasham.2024.mkv',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start analysis' }));
+    expect(
+      await within(dialog).findByText(/Already in the library as “Neelakasham”/),
+    ).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Open it' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/movies/2/analysis'));
   });
 
   it('validateAnalyzeForm checks absolute paths and TMDB ids', () => {

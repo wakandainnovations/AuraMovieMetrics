@@ -5,9 +5,9 @@ import { App } from './app/App';
 import './styles/index.css';
 
 async function enableMocks() {
-  // Dev-only mock API for the endpoints P03 has not built yet (docs/API.md). Disable with
-  // VITE_API_MOCKS=off once the backend serves /api/movies and /api/jobs.
-  if (!import.meta.env.DEV || import.meta.env.VITE_API_MOCKS === 'off') return;
+  // The real backend serves the whole API since P03. The MSW mock (docs/API.md contract, an
+  // in-memory fictional library) is still available for offline UI work: VITE_API_MOCKS=on.
+  if (!import.meta.env.DEV || import.meta.env.VITE_API_MOCKS !== 'on') return;
   const { startMockApi } = await import('./mocks/browser');
   await startMockApi();
 }

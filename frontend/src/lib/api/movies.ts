@@ -51,10 +51,12 @@ export function useActiveJobs() {
   });
 }
 
-/** Look up a movie title from any cached Library query (P03 adds GET /api/movies/:id). */
+/** Look up a movie title from the cached movie detail or any cached Library query. */
 export function useMovieTitle(id: string | undefined): string | undefined {
   const qc = useQueryClient();
   if (!id) return undefined;
+  const detail = qc.getQueryData<{ title: string }>(['movies', 'detail', Number(id)]);
+  if (detail) return detail.title;
   for (const [, data] of qc.getQueriesData<MovieList>({ queryKey: ['movies', 'list'] })) {
     const m = data?.items.find((x) => String(x.id) === id);
     if (m) return m.title;

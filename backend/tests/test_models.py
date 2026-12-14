@@ -9,10 +9,11 @@ PLAN_TABLES = {
     "movie_scorecards", "predictor_features", "social_links", "validation_results",
     "annotations", "llm_calls",
 }  # fmt: skip
+PIPELINE_TABLES = {"job_events"}  # P03: append-only job log streamed over SSE
 
 
 def test_all_plan_tables_modelled() -> None:
-    assert set(ALL_TABLES) == PLAN_TABLES
+    assert set(ALL_TABLES) == PLAN_TABLES | PIPELINE_TABLES
 
 
 def test_embedding_parses_both_storage_forms() -> None:

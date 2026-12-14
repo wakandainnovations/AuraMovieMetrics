@@ -11,7 +11,7 @@
 | P00 | Plan, prompts, tracker | ✅ done | 2026-12-13 | — |
 | P01 | Foundation | ✅ done | 2026-12-14 | 11f948c |
 | P02 | Design system + shell + Library | ✅ done | 2026-12-14 | 9f17f5f |
-| P03 | Orchestrator + Ingest + Analysis Monitor | ⬜ todo | | |
+| P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
 | P04 | Screening Room v1 (player + timeline) | ⬜ todo | | |
 | P05 | Shots & scenes | ⬜ todo | | |
 | P06 | Audio analysis | ⬜ todo | | |
@@ -69,6 +69,16 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-14 | Library filters/sort/view live in URL search params | Shareable, back-button friendly, testable |
 | 2026-12-14 | Playwright runs against the installed Google Chrome (`channel: 'chrome'`); `PW_BUNDLED=1` uses Playwright's Chromium | Avoids a 150 MB browser download; Chrome is already on the machine |
 | 2026-12-14 | ESLint: `_`-prefixed unused vars allowed; fast-refresh rule off in `components/ui` + `lib` (shadcn co-exports); non-null assertions allowed in tests | Conventional; keeps `make lint` at zero warnings |
+| 2026-12-15 | The prompt's single "Ingest stage" is split into 5 versioned stages: `ingest` (validate, fast hash, ffprobe, subtitles/chapters) → `proxy` → `thumbnails`, and `ingest` → `audio` → `waveform` | Each output can be skipped, rerun and resumed on its own (e.g. a proxy setting change doesn't redo the WAVs), and the DAG has real parallel branches for the monitor |
+| 2026-12-15 | Queue = `jobs` rows claimed with `FOR UPDATE SKIP LOCKED` (one active job per movie) + per-job heartbeat; a job whose worker pid is dead (same host) or whose heartbeat is older than `stale_after_s` is re-queued and resumes | No Redis; a crashed worker never strands a job |
+| 2026-12-15 | "One gpu-heavy stage at a time" = a Postgres advisory lock (`crc32("amm:gpu-heavy:<schema>")`) held for the stage's run | Works across any number of worker processes; released automatically if a worker dies |
+| 2026-12-15 | Skip rule: stage fingerprint = sha256(name, version, effective profile config, upstream fingerprints); skip when a done run has the same fingerprint and `outputs_ok` | A version bump or config change upstream cascades downstream automatically |
+| 2026-12-15 | New table `job_events` (migration 0002) for the log/stage/job event stream; `stage_runs` gains `message`/`attempts` and a unique `(job_id, stage)`; `jobs.cancel_requested`; `movies.file_hash` becomes a unique partial index | SSE resume by event id; per-stage retries; dedup enforced by the DB |
+| 2026-12-15 | Resume granularity is the stage (with in-stage checkpoints where a stage has sub-steps); an interrupted proxy encode restarts that encode | Chunked/segmented encoding adds complexity for a ~1 min step (14.8 min film at 13.7× realtime); revisit if long films make it painful |
+| 2026-12-15 | Proxy = h264_videotoolbox (`-q:v`, profile-configurable) with libx264 CRF fallback; keyframe forced every 1 s; display-aspect-corrected, never upscaled, tv range + yuv420p | Hardware encoding is ~14× realtime on the M3 Pro; full-range MJPEG sources otherwise produce a yuvj420p file some browsers reject |
+| 2026-12-15 | MSW mocks are **off by default** in `npm run dev` (opt-in `VITE_API_MOCKS=on`); Vitest and Playwright smoke still run on the mock | The real API now exists; UI tests stay fast and backend-free |
+| 2026-12-15 | Test media: synthetic ffmpeg clips (generated) + Blender's *Sintel* (CC BY 3.0) downloaded by `scripts/fetch_test_media.sh` (trailer by default, the 1.18 GB film with `--full`) | Real-world container/subtitle/chapter variety with a redistributable license; never the user's personal files |
+| 2026-12-15 | `amm worker --once` returns after one claim attempt even when the queue is empty | Makes the CLI testable and scriptable (cron/CI) |
 
 ## Hand-off notes (latest first)
 
@@ -81,6 +91,87 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P03 — Pipeline orchestrator + Ingest + Analysis Monitor (2026-12-15)
+- Built:
+  - **Orchestrator** (`backend/amm/pipeline/`): `Stage` base class (name, version, depends_on,
+    pydantic config model, resource `gpu-heavy|cpu|io`, `run(ctx)` with progress/log/cancel,
+    checkpoints, atomic outputs, safe paths that can never be the source file), DAG `Registry`,
+    `profiles.yaml` (fast/standard/deep + pipeline settings: heartbeat, staleness, retry backoff,
+    stage weights), Postgres queue (`SKIP LOCKED`, one active job per movie), `JobRunner` (skip
+    when fingerprint unchanged, retries with exponential backoff, non-retryable errors, cancel
+    within ~1 s incl. killing ffmpeg, graceful SIGINT/SIGTERM re-queue, crash resume with orphan
+    reaping + stale-partial sweep, advisory-lock GPU slot, per-stage runtime/CPU/peak RSS
+    (process + children)/realtime factor), `Worker` + CLI `amm worker [--once]`,
+    `amm analyze`, `amm rerun --movie X --stage Y [--downstream]`, `amm cancel`, `amm jobs`.
+  - **Stages** (`backend/amm/stages/`): `ingest` (validate, read-only checks, fast hash, ffprobe →
+    `probe.json`, text subtitles → WebVTT + original, bitmap subs → .mks, chapters, hash-mismatch
+    detection), `proxy` (H.264/AAC MP4, faststart, 1 s keyframes, 720p standard / 1080p deep,
+    videotoolbox or x264), `audio` (16 kHz mono + 44.1 kHz stereo WAV), `thumbnails` (sprite sheets,
+    1 thumb / 2 s, 10×10 tiles + `thumbs.vtt` with `#xywh`), `waveform` (audiowaveform-v2 JSON at
+    50 and 2 peaks/s, numpy).
+  - **API**: `POST/GET /api/movies`, `GET /api/movies/{id}` (+ `media` links), Range-enabled media
+    endpoint confined to `AMM_DATA_DIR`, `POST /api/movies/{id}/rerun`, `GET /api/jobs[/{id}]`,
+    `/logs`, SSE `/events` (snapshot/log/end, Last-Event-ID resume), cancel, retry,
+    `GET /api/pipeline`. Contract in `docs/API.md`.
+  - **Frontend**: Analyze dialog on the real API (409 duplicate → message + "Open it"; success →
+    the movie's monitor), **Analysis Monitor** at `/analysis` (jobs rail + `?job=`) and
+    `/movies/:id/analysis`: animated stage DAG (pending/running/done/skipped/failed/cancelled, flow
+    animation, reduced-motion aware), overall progress + ETA + elapsed + live/polling indicator,
+    per-stage bars with runtime/peak/tries/ETA, rerun menu (this stage / + downstream), two-step
+    cancel, retry, rerun all, live log console (level filter, stage filter by selecting a node,
+    follow/jump to latest), results preview (proxy player with subtitle tracks, thumbnails,
+    chapters, waveform). Job indicator items link to the monitor. MSW mock mirrors all of it.
+  - **Fixtures**: `backend/tests/fixtures/make_clips.py` (mkv/avi/mov/webm/silent + rejects),
+    `scripts/fetch_test_media.sh` (Sintel CC BY 3.0, license in `backend/tests/fixtures/README.md`),
+    `make fixtures`, `make worker`; `make dev` now also starts a worker.
+- Key files: `backend/amm/pipeline/{stage,registry,profiles,profiles.yaml,queue,runner,worker}.py`,
+  `backend/amm/stages/*.py`, `backend/amm/services/{media,movies,jobs}.py`,
+  `backend/amm/core/storage.py`, `backend/amm/api/{movies,jobs,deps}.py`,
+  `backend/amm/db/migrations/versions/0002_pipeline_queue.py`,
+  `backend/tests/{test_orchestrator,test_ingest,test_api_pipeline,test_pipeline_units}.py`,
+  `frontend/src/features/analysis/*`, `frontend/src/lib/api/jobs.ts`, `frontend/src/mocks/handlers.ts`.
+- How to run / verify: `make migrate` (→ 0002), `make fixtures` (add `ARGS=--full` for the film),
+  `make dev` (API + worker + UI), open http://127.0.0.1:5180 → Analyze new movie → absolute path.
+  `make test`, `make lint`, `cd frontend && npm run e2e` (stop `make dev` first: Vite 8 allows one
+  dev server per project).
+- Verified 2026-12-15: `make lint` clean (ruff, format, mypy strict 54 files, eslint 0 warnings,
+  tsc, prettier); backend **90** tests (orchestrator semantics: full run, skip, version bump,
+  config change, missing outputs, retry, exhausted, non-retryable, cancel running/queued, crash +
+  resume from checkpoint, stale heartbeat, graceful shutdown, SKIP LOCKED, one job per movie, GPU
+  exclusivity, rerun ± downstream; ingest on mkv/avi/mov/webm/mp4 + rejects + dedup + hash
+  mismatch + the real CC clip; API incl. Range/traversal/SSE); frontend **83** Vitest, Playwright
+  smoke 5/5, `npm run build` OK.
+- **Acceptance run (real UI, real worker), Sintel 1080p MKV (1.18 GB, 14:48, 10 subtitle
+  tracks, 8 chapters), standard profile:**
+  - Submitted from the Library dialog → redirected to the live monitor (SSE "Live").
+  - `kill -9` of the worker mid-proxy (48%): job stayed `running`; restarting `amm worker`
+    detected the dead pid, re-queued and resumed (attempt 2): ingest kept, the orphaned ffmpeg
+    (still encoding) killed, proxy restarted, job **done**. Found + fixed: the killed encode left
+    a `.proxy.*.partial.mp4`; resumes now sweep stale partials (regression test added).
+  - Re-submitting the same path → 409 "Already in the library as “Sintel” (#1)" + "Open it".
+  - Proxy plays in Chrome (seek to 5:00, 3 s of playback, 75 frames decoded, 10 subtitle
+    tracks). Screenshot: `docs/screenshots/p03/analysis-monitor-sintel.jpg` (Sintel © Blender
+    Foundation, CC BY 3.0).
+  - Source file md5 unchanged after the run (`89b52d27…250f`).
+- Deviations from plan: see the 2026-12-15 decisions (5 stages, job_events, advisory-lock GPU slot,
+  stage-level resume for the proxy, mocks opt-in, `--once`).
+- Known issues / TODO carried forward:
+  - The proxy is large: 502 MB for 14:48 (~4.5 Mbit/s at 1688×720, videotoolbox q 62). Fine
+    locally; lower `videotoolbox_quality` in `profiles.yaml` if disk gets tight (a 2.5 h film ≈
+    5 GB proxy + 1.8 GB WAVs).
+  - Interrupted proxy encodes restart from 0 (see decisions).
+  - Orphan detection by pid only works on the same host; other hosts rely on the heartbeat
+    timeout (`stale_after_s`, 30 s).
+  - No GPU-heavy stage exists yet; the slot is exercised by tests only (first real one: P06/P07).
+  - In a background browser tab Chrome defers media loading, so automated checks of the player
+    need a focused or headless browser.
+  - Bundle-size warning from P02 still stands (P21).
+- Metrics recorded (Sintel 1080p, M3 Pro, standard profile): ingest 0.5 s (fast hash of 1.18 GB
+  in 16 sampled chunks; peak 77 MB) · proxy 64.8 s = **13.7× realtime** (h264_videotoolbox,
+  1688×720, peak 275 MB incl. ffmpeg) · audio 2.0 s (two WAVs, 181 MB) · thumbnails 5.8 s (444
+  thumbs on 5 sheets) · waveform 0.02 s (44,402 + 1,777 peaks) · total artifacts 695 MB. Job wall
+  time 1 m 56 s including the kill/restart.
 
 ### P02 — Design system + app shell + Library (2026-12-14)
 - Built:

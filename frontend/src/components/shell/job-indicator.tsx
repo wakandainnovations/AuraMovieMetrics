@@ -60,7 +60,20 @@ export function JobIndicator() {
             {jobs.map((j) => (
               <li key={j.id} className="space-y-2 px-4 py-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className="truncate text-sm font-medium">{j.movie_title ?? `Job #${j.id}`}</p>
+                  {j.movie_id != null ? (
+                    <Link
+                      to="/movies/$movieId/analysis"
+                      params={{ movieId: String(j.movie_id) }}
+                      search={{ job: j.id }}
+                      className="truncate text-sm font-medium underline-offset-4 hover:underline"
+                    >
+                      {j.movie_title ?? `Job #${j.id}`}
+                    </Link>
+                  ) : (
+                    <p className="truncate text-sm font-medium">
+                      {j.movie_title ?? `Job #${j.id}`}
+                    </p>
+                  )}
                   <span className="shrink-0 text-xs text-ink-subtle">
                     {j.status === 'queued' ? 'Queued' : eta(j.eta_s)}
                   </span>

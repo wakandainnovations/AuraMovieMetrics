@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Download real, openly licensed test media into backend/tests/fixtures/downloaded/ (gitignored).
+#
+#   scripts/fetch_test_media.sh          # the tiny clip used by the test suite (~4 MB)
+#   scripts/fetch_test_media.sh --full   # also the full short film for end-to-end runs (~1.1 GB)
+#
+# License (both files): Sintel, © copyright Blender Foundation | durian.blender.org,
+# Creative Commons Attribution 3.0 (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/).
+# See backend/tests/fixtures/README.md.
+set -euo pipefail
+
+DEST="$(cd "$(dirname "$0")/.." && pwd)/backend/tests/fixtures/downloaded"
+mkdir -p "$DEST"
+
+fetch() { # url file expected_hash algo
+  local url=$1 file=$2 want=$3 algo=$4 got
+  if [[ -f "$DEST/$file" ]]; then
+    echo "✓ $file already present"
+  else
+    echo "↓ $file"
+    curl -fL --retry 3 --progress-bar -o "$DEST/$file.part" "$url"
+    mv "$DEST/$file.part" "$DEST/$file"
+  fi
+  if [[ $algo == sha256 ]]; then got=$(shasum -a 256 "$DEST/$file" | cut -d' ' -f1)
+  else got=$(md5 -q "$DEST/$file" 2>/dev/null || md5sum "$DEST/$file" | cut -d' ' -f1); fi
+  if [[ "$got" != "$want" ]]; then
+    echo "✗ $file: $algo mismatch (got $got, want $want); deleting" >&2
+    rm -f "$DEST/$file"
+    exit 1
+  fi
+  echo "✓ $file verified ($algo)"
+}
+
+# Sintel trailer, 480p H.264/AAC, 52 s.
+fetch https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4 \
+  sintel_trailer-480p.mp4 b670602fa00934ca27c4351bb0efe7ea7a07fae57284e44226025eeed7c51254 sha256
+
+if [[ "${1:-}" == "--full" ]]; then
+  # Sintel (2010), 1080p MKV, 14:48, with embedded subtitle tracks. md5 from download.blender.org.
+  fetch https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv \
+    Sintel.2010.1080p.mkv 89b52d27a509629dbbdf22bb69a8250f md5
+fi

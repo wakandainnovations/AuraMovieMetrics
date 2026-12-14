@@ -90,3 +90,105 @@ export interface FieldError {
   loc: (string | number)[];
   msg: string;
 }
+
+// --- P03: pipeline, jobs, movie detail -------------------------------------------------------
+
+export const STAGE_STATUSES = [
+  'pending',
+  'waiting',
+  'running',
+  'done',
+  'skipped',
+  'failed',
+  'cancelled',
+] as const;
+export type StageStatus = (typeof STAGE_STATUSES)[number];
+export type ResourceClass = 'gpu-heavy' | 'cpu' | 'io';
+
+export interface StageState {
+  name: string;
+  label: string;
+  description: string;
+  resource: ResourceClass;
+  depends_on: string[];
+  version: string;
+  status: StageStatus;
+  progress: number;
+  message: string | null;
+  attempts: number;
+  /** Forced to run even if up to date (a rerun). */
+  forced: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  runtime_s: number | null;
+  peak_rss_mb: number | null;
+  eta_s: number | null;
+  error: string | null;
+  metrics: Record<string, unknown>;
+  outputs: Record<string, unknown>;
+}
+
+export interface JobDetail extends Job {
+  profile: AnalysisProfile | null;
+  params: { profile?: string; stages?: string[]; force?: string[] };
+  attempts: number;
+  worker_id: string | null;
+  cancel_requested: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  heartbeat_at: string | null;
+  movie_duration_s: number | null;
+  stages: StageState[];
+  /** [from, to] dependency edges between the job's stages. */
+  edges: [string, string][];
+  last_event_id: number;
+}
+
+export type LogLevel = 'debug' | 'info' | 'warning' | 'error';
+
+export interface JobEvent {
+  id: number;
+  ts: string;
+  kind: 'log' | 'stage' | 'job';
+  level: LogLevel;
+  stage: string | null;
+  message: string;
+  data: Record<string, unknown>;
+}
+
+export interface MovieMedia {
+  proxy: string | null;
+  proxy_info: { width: number; height: number; fps: number; encoder: string; bytes: number } | null;
+  thumbnails_vtt: string | null;
+  thumbnails: { count: number; interval_s: number; tile_width: number; tile_height: number } | null;
+  waveform: { file: string; peaks_per_s: number; length: number; url: string | null }[];
+  audio: { mono_16k: string | null; stereo_44k: string | null };
+  subtitles: {
+    language: string | null;
+    title: string | null;
+    kind: 'text' | 'bitmap' | 'unsupported';
+    default: boolean;
+    forced: boolean;
+    url: string | null;
+  }[];
+  chapters: { start_s: number; end_s: number; title: string | null }[];
+}
+
+export interface MovieDetail extends MovieSummary {
+  source_path: string;
+  source_available: boolean;
+  file_size_bytes: number | null;
+  fps: number | null;
+  width: number | null;
+  height: number | null;
+  codec_info: Record<string, unknown>;
+  jobs: Job[];
+  latest_job_id: number | null;
+  stages: Record<string, { done: boolean }>;
+  media: MovieMedia;
+}
+
+export interface RerunRequest {
+  stage: string;
+  downstream?: boolean;
+}
