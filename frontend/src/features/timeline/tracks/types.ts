@@ -173,8 +173,12 @@ registerTrackType<SegmentsData, SegmentsOptions>({
     }
   },
   hit: (d, _o, t) => {
-    const near = d.items.filter((s) => Math.abs(s.start_s - t) < 1 || (s.start_s <= t && s.end_s > t));
-    return near.length ? near.map((s) => `${s.label ?? s.kind} @ ${formatTimecode(s.start_s)}`).join(' · ') : null;
+    const near = d.items.filter(
+      (s) => Math.abs(s.start_s - t) < 1 || (s.start_s <= t && s.end_s > t),
+    );
+    return near.length
+      ? near.map((s) => `${s.label ?? s.kind} @ ${formatTimecode(s.start_s)}`).join(' · ')
+      : null;
   },
 });
 

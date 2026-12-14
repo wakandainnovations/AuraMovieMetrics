@@ -160,3 +160,56 @@ If the job is still active, `409`.
 
 `{ stages: [{ name, label, description, resource, depends_on, version, weight }], edges: [[from, to]],
 profiles: {name: description} }`: the registered DAG.
+
+## Timeline data (P04)
+
+Both endpoints send a strong `ETag` (the file signature / segment rows plus the query) with
+`Cache-Control: private, no-cache` and `Vary: Accept-Encoding`. `If-None-Match` gives a 304, and
+bodies of 2 KB or more are gzipped when the client accepts it. `422` covers a bad window
+(`to <= from`, outside the film), an unknown kind, or a resolution outside 1–20000.
+
+### GET /api/movies/{id}/series/catalog
+
+`{ movie_id, items: [SeriesCatalogItem] }`. One item per `metric_series` row: `{ key, resolution_hz,
+columns, stage_version, summary }`. `summary` holds `{ n, t_start, t_end, columns, stats: {col: {min,
+max, mean}} }`.
+
+### GET /api/movies/{id}/series?keys=a,b,prefix.*&from=&to=&resolution=1000&columns=
+
+The downsampled windows of dense series (`series/<key>.parquet`: a `t` column + numeric columns).
+`from`/`to` default to the whole film (`start`/`end` are accepted as aliases). `keys` accepts
+`prefix.*` wildcards, and `columns` limits the value columns.
+
+- **Ladder.** `bucket_s = native_dt · 2^level`, where `level` is the smallest k that keeps
+  `span / bucket_s ≤ resolution`. Level 0 returns the native samples.
+- **Alignment.** Buckets are aligned to absolute multiples of `bucket_s`, so the same bucket always
+  has the same bounds. The client caches fixed tiles of 512 buckets.
+
+```
+{ movie_id, from_s, to_s, resolution,
+  series: [{ key, resolution_hz, bucket_s, level, columns,
+             t: [bucket start], count: [samples],
+             values: { col: { min: [], max: [], mean: [] } } }],   // NaN → null
+  missing: ["key with no series yet"] }
+```
+
+Stages write series with `amm.services.series.write_series(session, movie_dir, movie_id, key, t,
+columns, resolution_hz, stage_version)`. It writes the parquet atomically and upserts the
+`metric_series` summary.
+
+### GET /api/movies/{id}/segments?kinds=scene,shot,...&from=&to=&subtitle_track=&limit=20000
+
+Interval data, keyed by kind. Kinds stored in the DB: `shot scene song utterance audio_event bgm_cue
+face_track`. Kinds read from ingest outputs: `chapter subtitle`. A kind with no data (yet) returns an
+empty list.
+
+```
+{ movie_id, from_s, to_s,
+  kinds: { <kind>: { count, truncated, meta: {...},
+                     items: [{ id, kind, start_s, end_s, label, group, data }] } } }
+```
+
+`group` is the lane key: the speaker, person or track. `data` carries kind-specific fields, for
+example `dominant_emotion` and `scene_types` for scenes. For subtitles, `meta` reports `{ track,
+language, tracks: [...] }`. The track used is `subtitle_track` if given, otherwise the default text
+track, otherwise the first text track.

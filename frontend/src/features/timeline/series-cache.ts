@@ -28,7 +28,10 @@ type Entry =
 export interface ResolvedWindow {
   t: number[];
   bucket: number;
-  values: Record<string, { min: (number | null)[]; max: (number | null)[]; mean: (number | null)[] }>;
+  values: Record<
+    string,
+    { min: (number | null)[]; max: (number | null)[]; mean: (number | null)[] }
+  >;
   /** Every tile was available at the requested level. */
   complete: boolean;
 }
@@ -92,7 +95,12 @@ export class SeriesCache {
 
   /** Buckets covering [t0, t1) at `level` (falling back to coarser cached levels per tile). */
   window(h: SeriesHandle, level: number, t0: number, t1: number, maxLevel = 30): ResolvedWindow {
-    const out: ResolvedWindow = { t: [], bucket: h.nativeDt * 2 ** level, values: {}, complete: true };
+    const out: ResolvedWindow = {
+      t: [],
+      bucket: h.nativeDt * 2 ** level,
+      values: {},
+      complete: true,
+    };
     for (const c of h.columns) out.values[c] = { min: [], max: [], mean: [] };
     const tiles = tilesFor(t0, t1, level, h.nativeDt);
     let lastT = -Infinity;
@@ -143,7 +151,12 @@ export class SeriesCache {
 export class ApiSeriesSource implements SeriesSource {
   constructor(private readonly movieId: number) {}
   async fetchTile(key: string, _level: number, from: number, to: number) {
-    const res = await fetchSeries(this.movieId, { keys: [key], from, to, resolution: TILE_BUCKETS });
+    const res = await fetchSeries(this.movieId, {
+      keys: [key],
+      from,
+      to,
+      resolution: TILE_BUCKETS,
+    });
     const w = res.series[0];
     if (!w) throw new Error(`series ${key} missing`);
     return w;

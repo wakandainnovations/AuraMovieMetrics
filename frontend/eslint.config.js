@@ -27,6 +27,20 @@ export default tseslint.config(
     rules: { 'react-refresh/only-export-components': 'off' },
   },
   {
+    // Hot rendering paths (per-pixel / per-sample loops over bounds-checked typed arrays) and
+    // modules that co-export hooks with their components. See PROGRESS decisions (P04).
+    files: ['src/features/timeline/**/*.{ts,tsx}', 'src/features/player/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'off',
+      'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
+    // registries co-export hooks/registration helpers with their components
+    files: ['src/features/screening-room/**/*.{ts,tsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
     files: ['**/*.test.{ts,tsx}', 'e2e/**/*.ts'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },

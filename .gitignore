@@ -51,6 +51,7 @@ npm-debug.log*
 # --- Test fixtures: generated + downloaded media (regenerated / re-fetched by scripts) ---
 backend/tests/fixtures/generated/
 backend/tests/fixtures/downloaded/
+frontend/e2e/media/
 
 # --- IDE / OS ---
 .idea/

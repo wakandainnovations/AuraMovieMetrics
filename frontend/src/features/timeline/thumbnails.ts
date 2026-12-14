@@ -24,7 +24,10 @@ function secs(s: string): number {
   const m = TS.exec(s);
   if (!m) return NaN;
   return (
-    Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]!.padEnd(3, '0')) / 1000
+    Number(m[1] ?? 0) * 3600 +
+    Number(m[2]) * 60 +
+    Number(m[3]) +
+    Number(m[4]!.padEnd(3, '0')) / 1000
   );
 }
 

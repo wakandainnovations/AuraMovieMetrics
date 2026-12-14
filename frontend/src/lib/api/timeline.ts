@@ -83,7 +83,9 @@ export interface SubtitleMeta {
 }
 
 export const fetchSeriesCatalog = (movieId: number) =>
-  getJson<{ movie_id: number; items: SeriesCatalogItem[] }>(`/api/movies/${movieId}/series/catalog`);
+  getJson<{ movie_id: number; items: SeriesCatalogItem[] }>(
+    `/api/movies/${movieId}/series/catalog`,
+  );
 
 export const fetchSeries = (
   movieId: number,

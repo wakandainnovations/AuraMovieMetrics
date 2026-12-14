@@ -77,6 +77,10 @@ export class PlayerController {
     return this.media;
   }
 
+  setBoundaries(shot: number[], scene: number[]): void {
+    this.boundaries = { shot, scene };
+  }
+
   setFps(fps: number | null | undefined) {
     if (fps && fps > 0) this.store.setState({ fps });
   }
@@ -148,8 +152,7 @@ export class PlayerController {
     this.stopShuttle();
     m.playbackRate = this.state.rate;
     const p = m.play();
-    if (p && typeof p.catch === 'function')
-      p.catch(() => this.store.setState({ playing: false }));
+    if (p && typeof p.catch === 'function') p.catch(() => this.store.setState({ playing: false }));
   }
 
   pause(): void {

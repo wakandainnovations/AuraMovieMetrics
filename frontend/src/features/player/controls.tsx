@@ -42,13 +42,21 @@ export interface SubtitleChoice {
 const btn = 'text-white/85 hover:bg-white/15 hover:text-white';
 
 /** Live timecode text, written straight to the DOM on every frame (no React re-render). */
-export function LiveTimecode({ className, frames = true }: { className?: string; frames?: boolean }) {
+export function LiveTimecode({
+  className,
+  frames = true,
+}: {
+  className?: string;
+  frames?: boolean;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   const fps = usePlayerState((s) => s.fps);
   useClockEffect((t) => {
     if (ref.current) ref.current.textContent = formatFrameTimecode(t, frames ? fps : undefined);
   });
-  return <span ref={ref} data-testid="current-timecode" className={cn('tabular font-mono', className)} />;
+  return (
+    <span ref={ref} data-testid="current-timecode" className={cn('tabular font-mono', className)} />
+  );
 }
 
 export function PlayerControls({
@@ -91,10 +99,22 @@ export function PlayerControls({
       >
         {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
       </IconButton>
-      <IconButton label="Previous frame" shortcut="," size="sm" className={btn} onClick={() => player.stepFrames(-1)}>
+      <IconButton
+        label="Previous frame"
+        shortcut=","
+        size="sm"
+        className={btn}
+        onClick={() => player.stepFrames(-1)}
+      >
         <ChevronLeft aria-hidden />
       </IconButton>
-      <IconButton label="Next frame" shortcut="." size="sm" className={btn} onClick={() => player.stepFrames(1)}>
+      <IconButton
+        label="Next frame"
+        shortcut="."
+        size="sm"
+        className={btn}
+        onClick={() => player.stepFrames(1)}
+      >
         <ChevronRight aria-hidden />
       </IconButton>
       <p className="ml-1 text-xs text-white/90">

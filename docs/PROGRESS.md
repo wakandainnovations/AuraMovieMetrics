@@ -12,7 +12,7 @@
 | P01 | Foundation | ✅ done | 2026-12-14 | 11f948c |
 | P02 | Design system + shell + Library | ✅ done | 2026-12-14 | 9f17f5f |
 | P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
-| P04 | Screening Room v1 (player + timeline) | 🟨 in progress | 2026-12-15 | branch `p04-screening-room` (WIP) |
+| P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (COMMIT) |
 | P05 | Shots & scenes | ⬜ todo | | |
 | P06 | Audio analysis | ⬜ todo | | |
 | P07 | ASR / translation / diarization | ⬜ todo | | |
@@ -79,6 +79,16 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-15 | MSW mocks are **off by default** in `npm run dev` (opt-in `VITE_API_MOCKS=on`); Vitest and Playwright smoke still run on the mock | The real API now exists; UI tests stay fast and backend-free |
 | 2026-12-15 | Test media: synthetic ffmpeg clips (generated) + Blender's *Sintel* (CC BY 3.0) downloaded by `scripts/fetch_test_media.sh` (trailer by default, the 1.18 GB film with `--full`) | Real-world container/subtitle/chapter variety with a redistributable license; never the user's personal files |
 | 2026-12-15 | `amm worker --once` returns after one claim attempt even when the queue is empty | Makes the CLI testable and scriptable (cron/CI) |
+| 2026-12-15 | Series API = a power-of-two ladder (`bucket = native_dt·2^level`) with buckets aligned to absolute multiples. The client caches fixed 512-bucket tiles (LRU) and draws from a coarser cached level while a finer tile loads | A pan reuses tiles, so most frames fetch nothing. min/max/mean per bucket keeps peaks visible at any zoom. One format serves every later per-second metric |
+| 2026-12-15 | Timeline responses use a strong ETag + `Cache-Control: private, no-cache`, not `max-age` | Re-running a stage rewrites the parquet or rows. Revalidating costs a 304 and never shows stale metrics |
+| 2026-12-15 | Subtitles and chapters are served as **segments**, parsed on the server from the ingest outputs (`subtitles/*.vtt`, `chapters.json`) | One interval API for every kind. The transcript panel can use subtitles until P07's utterances exist |
+| 2026-12-15 | The playhead is DOM (`transform`) driven by one rAF `PlaybackClock`. Tracks are per-row canvases, redrawn only when stale. React never re-renders per frame. Panels subscribe at a throttled rate (`usePlaybackTime(hz)`) | Meets 60 fps with 12 tracks (measured below). Data changes stay in React and time stays outside it |
+| 2026-12-15 | Seeks land mid-frame (`(n+0.5)/fps`). Reverse J shuttle is emulated with seeks from the clock loop | Browsers' `currentTime` lands ambiguously on frame edges. `<video>` cannot play backwards |
+| 2026-12-15 | Keys: ←/→ fall back to ±5 s and ⇧←/→ to ±30 s until P05 shots and scenes exist. P = metrics follow, W = theater, ⇧F = fullscreen, F = face overlay, M = rail, ⇧M = mute, C = subtitles, T = transcript | The prompt names J/K/L, ←/→ and `[` `]`; the rest follow common NLE conventions while keeping single letters free for the most used toggles |
+| 2026-12-15 | Extension points are registries: `registerTrack` / `registerTrackType`, `registerPanel`, `registerOverlay`. Layouts persist in localStorage (`amm-timeline-<ns>`, `amm-panels`, `amm-screening`) | Later prompts plug in tracks, panels and overlays without editing the page. There are no user accounts yet, so "per user" means per browser |
+| 2026-12-15 | ESLint: `no-non-null-assertion` and the fast-refresh rule are off in `features/timeline/**` and `features/player/**`. Fast refresh is also off in `features/screening-room/**` | The draw loops index typed arrays checked by bounds; `!` there is clearer and faster than guards. Those modules co-export registries with components |
+| 2026-12-15 | The `<video>` element attaches to the controller in an effect, not a ref callback. On unmount the clock is detached and the engine stopped, not destroyed | StrictMode's mount → unmount → mount otherwise left the controller without media. The dev build showed a frozen spinner and seeks that did nothing |
+| 2026-12-15 | E2E for the Screening Room runs on the MSW mock with generated demo media (`e2e/make-demo-media.mjs`: a 9240 s, 160×90 test pattern with sprites and peaks; ~30 s once, cached in gitignored `e2e/media/`). Mock movie #1 points there, and its segments and series are synthetic | Deterministic and offline. No real film in the repo or CI. The real-backend check on Sintel is a manual step, recorded below |
 
 ## Hand-off notes (latest first)
 
@@ -92,42 +102,111 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
 
-### P04 — Screening Room v1 (2026-12-15, IN PROGRESS: stopped at the usage limit)
-- Branch `p04-screening-room` (WIP commit, **not merged**).
-- Done + verified:
-  - **Backend**: `amm/services/series.py` (parquet series format `t` + value columns, power-of-two
-    ladder `bucket = native_dt·2^level` aligned to absolute multiples, min/max/mean downsampling,
-    LRU read cache, `write_series()` + `metric_series` upsert for later stages),
-    `amm/services/segments.py` (generic Segment over shot/scene/song/utterance/audio_event/bgm_cue/
-    face_track + chapter/subtitle from ingest outputs, WebVTT parser), `amm/api/timeline.py`
-    (`GET /movies/{id}/series/catalog`, `/series?keys=a,b,prefix.*&from&to&resolution&columns`,
-    `/segments?kinds=…&from&to&subtitle_track&limit`; typed pydantic schemas; strong ETag + 304,
-    `Cache-Control: private, no-cache`, gzip). `pyarrow` added. `tests/test_timeline.py` (13 tests).
-    Backend: ruff + format + mypy strict clean, full pytest green (103).
-  - **Frontend (typechecks, `tsc -b` clean)**: `features/timeline/math.ts` + `math.test.ts` (20 Vitest
-    tests green: viewport zoom/pan/clamp to 2 s, ticks, interval index, frame snapping, J/K/L shuttle,
-    ladder tiles, waveform mipmap, stream stacking); `lib/api/timeline.ts`; `features/player/`
-    (`media.ts` SyntheticMedia, `clock.ts` single rAF clock with throttled subscribers,
-    `controller.ts` transport/frame-accurate seek/reverse shuttle/boundary jumps, `context.tsx`
-    `usePlaybackTime(hz)`, `overlays.tsx` canvas overlay registry, `subtitle-overlay.tsx`,
-    `controls.tsx`, `player.tsx`, `timecode.ts`); `features/timeline/` (`registry.ts` track types +
-    track defs, `series-cache.ts` tile cache + API/memory sources, `thumbnails.ts`, `layout-store.ts`,
-    `engine.ts`, `ruler.ts`, `tracks/types.ts`, `timeline.tsx`); `components/ui/menu.tsx`;
-    `features/screening-room/prefs.ts`.
-- Left to do:
-  1. Built-in track defs (waveform, filmstrip, subtitles, chapters, shots, scenes, generic series
-     from the catalog) in `features/timeline/tracks/`.
-  2. Right-rail dock system + panels (Current Scene, Emotion, On Screen, Transcript, Lyrics, Audio,
-     Debug) in `features/screening-room/panels/`, each on `usePlaybackTime()` with empty states.
-  3. Screening page (layout, theater, metrics-follow mini player keeping the same <video>,
-     shortcuts: Space J K L , . ←/→ ⇧←/→ [ ] \ < > C W P ⇧F M ⇧M); swap `ScreeningPage` in the router;
-     update the shortcuts dialog + DESIGN.md §7.
-  4. `/dev/timeline` lab (synthetic 3 h film, 12 tracks, fps meter) for the 60 fps check.
-  5. MSW handlers for series/segments + demo media script (`e2e/make-demo-media.mjs`, ffmpeg
-     testsrc 160x90, cached + gitignored; a 15 min clip encodes in ~3 s, 2.5 h in ~30 s).
-  6. Vitest for engine/controller/layout, Playwright test (seek → playhead sync), `make lint`,
-     run on Sintel (movie 1), docs/API.md section, merge.
-- Not run yet: ESLint/Prettier on the new frontend files; the UI has not been opened in a browser.
+### P04 — Screening Room v1 (2026-12-15)
+- **Built:**
+  - **Time-series and segment API.**
+    - Series: `GET /movies/{id}/series/catalog` and `/series?keys=a,b,prefix.*&from&to&resolution&columns`.
+      Data comes from parquet, downsampled to min/max/mean per bucket on an aligned power-of-two
+      ladder, with an LRU read cache.
+    - Segments: `GET /movies/{id}/segments?kinds=…&from&to&subtitle_track&limit` covers shot, scene,
+      song, utterance, audio_event, bgm_cue and face_track from the DB, and chapter and subtitle from
+      the ingest outputs.
+    - Typed pydantic schemas. Strong ETag + 304, `private, no-cache`, gzip.
+    - `write_series()` is the writer that later stages use (atomic parquet + `metric_series` upsert).
+  - **Player.**
+    - Custom controls on the proxy `<video>`, with frame-accurate seek and frame steps.
+    - J/K/L shuttle (2×/4×/8×; reverse is emulated). ←/→ by shot and ⇧←/→ by scene, with time
+      fallbacks.
+    - Rate 0.25–2×, volume/mute, fullscreen, theater, and metrics follow (the same `<video>` floats
+      as a mini player while the rail becomes a panel grid).
+    - Subtitle overlay slot (embedded tracks). Canvas overlay registry (face boxes in P09).
+    - SMPTE timecode `h:mm:ss:ff`.
+  - **Timeline engine** (`features/timeline`).
+    - One rAF clock. A DOM playhead. Per-row canvases redrawn only when stale.
+    - Zoom from the whole film to 2 s with `[` `]`, ⌘/Ctrl + wheel, wheel over the ruler, or pinch.
+      Pan with ⇧ + wheel, a horizontal swipe, or the overview window.
+    - Follow modes page / smooth / off (suspended for 2.5 s after manual interaction).
+    - Click/drag to seek, with a hover thumbnail preview from the sprite sheet.
+    - Track registry types: segments, lanes, markers, line, area, stream, waveform and filmstrip.
+    - Tracks can be reordered (drag, or ↑/↓ on the grip), collapsed, hidden and resized. The layout
+      persists.
+    - The series tile cache (`SeriesCache`) memoizes windows.
+  - **Built-in tracks:**
+    - Scenes, Shots, Chapters, Filmstrip, Waveform (coarse level first, then fine) and Subtitles.
+    - Audio events and Presence (empty until P06/P09, hidden when empty).
+    - A generic track for every catalog series: a stream graph when every column is an emotion
+      family, otherwise an area chart.
+  - **Right rail:**
+    - A dockable panel system: rail or bottom dock, reorder, collapse, hide, and "Add panel".
+    - Panels: Current Scene (falls back to chapters), Emotion, On Screen, Transcript (falls back to
+      subtitles; click to seek; follows playback), Lyrics, Audio (peak meter) and Debug (fps,
+      dropped frames, draw ms, tiles; hidden by default).
+    - Each panel runs on `usePlaybackTime(hz)` and has an empty state that names the prompt which
+      fills it.
+  - **`/dev/timeline` lab:** a synthetic 3 h film with 12 tracks of every type, an fps meter, and
+    a `window.__timelineLab` hook.
+- **Key files:**
+  - Backend: `backend/amm/services/{series,segments}.py`, `backend/amm/api/timeline.py`.
+  - Frontend: `frontend/src/features/{player,timeline,screening-room}/`, `src/lib/api/timeline.ts`,
+    `src/components/ui/menu.tsx`, `src/pages/dev-timeline/`.
+  - Mocks: `src/mocks/timeline.ts` + `handlers.ts`.
+  - E2E: `e2e/{screening,perf}.spec.ts`, `e2e/make-demo-media.mjs`, `e2e/global-setup.ts`.
+  - Docs: `docs/API.md` "Timeline data", `docs/DESIGN.md` §7 (keys) and §8 (Menu, registries).
+- **How to verify:**
+  - `make lint` and `make test`.
+  - `cd frontend && npx playwright test`. The first run generates the demo media (~30 s, then
+    cached; `npm run demo-media -- --force` rebuilds it).
+  - Manually: `amm serve` + `npm run dev`, then open `/movies/1/screening` (Sintel) and `/dev/timeline`.
+  - Screenshots are in `docs/screenshots/p04/`.
+- **Tests:**
+  - Backend: 103 pytest, including 13 for timeline.
+  - Frontend: 117 Vitest, including 20 on timeline math and 14 on player, clock, timecode, layout,
+    series cache and thumbnails.
+  - E2E: 9 Playwright tests. `screening.spec`:
+    - Ruler seek: the playhead is within 1.5 px of `currentTime`, and the seek lands mid-frame.
+    - `,` `.` frame steps and the timecode.
+    - → to the exact shot boundary.
+    - Playback, with the playhead tracking within 2 px.
+    - L L shows 2×.
+    - Zoom 2.6 h → 2.0 s → fit.
+    - Hover preview and ⌘ + wheel zoom.
+    - Hide, collapse and reorder persisting across a reload.
+
+    `perf.spec` checks the 60 fps target (below).
+- **Deviations:**
+  - The "metrics follow" mode is a floating in-page mini player, not the browser's
+    Picture-in-Picture API. The prompt says "picture-in-picture-like". The real PiP window can't
+    host our overlays.
+  - The layout persists per browser (localStorage), since there are no user accounts yet.
+  - The shortcut map extends the prompt's (see Decisions).
+- **Known issues / TODO:**
+  - In metrics-follow mode, the mini player covers the right ~30% of the timeline. It is not
+    draggable yet (a P18 polish item).
+  - Reverse shuttle is seek-driven, so it is choppy on long-GOP media. The proxy's 1 s keyframes
+    keep it usable.
+  - Chrome defers media loading in background tabs. Automated checks must use a foreground page
+    (Playwright does).
+  - The series catalog is empty on real movies until P05+ write series. Shots and scenes are empty
+    until P05, so ←/→ use the ±5 s/±30 s fallbacks.
+  - The bottom dock and the rail share one panel order.
+- **Metrics recorded:**
+  - **Timeline lab, 1920×1080, Chrome, M3 Pro.** 3 h film, 12 tracks, 3076 face tracks, 540k
+    waveform peaks, three 4 Hz series:
+
+    | Mode | fps | Worst frame | Max draw |
+    |---|---|---|---|
+    | Page follow | 60.0 | 16.8 ms, 0 frames over 20 ms | 3.1 ms |
+    | Smooth follow (every row redraws every frame) | 60.0 | 16.8 ms | 2.2 ms |
+
+    A full redraw of all rows at whole-film zoom takes 2.8 ms (median of 20).
+  - **Real Sintel (movie 1).**
+    - The ruler click at 50% seeked to 444.0208 s (frame 10656 mid-frame).
+    - The playhead was at x = 478.10 px against 478.11 px expected.
+    - Played 2 s → +1.96 s.
+    - 444 thumbnails, 26 German subtitle cues and 8 chapters render.
+    - Zoom reached a 3.2 s window in 12 presses of `]`.
+  - **API on Sintel.** Segments: chapter 8, subtitle 26, shot 0. The series catalog is empty
+    (no series stages yet).
 
 ### P03 — Pipeline orchestrator + Ingest + Analysis Monitor (2026-12-15)
 - Built:

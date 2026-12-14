@@ -1,5 +1,5 @@
 import { AlertTriangle, Loader2, Play } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useScreeningPrefs } from '@/features/screening-room/prefs';
 import { cn } from '@/lib/cn';
@@ -42,18 +42,15 @@ export function Player({
   const ready = usePlayerState((s) => s.ready);
   const error = usePlayerState((s) => s.error);
 
-  const attach = useCallback(
-    (el: HTMLVideoElement | null) => {
-      setVideo(el);
-      if (el) {
-        const { volume, muted } = useScreeningPrefs.getState();
-        el.volume = volume;
-        el.muted = muted;
-      }
-      player.attach(el);
-    },
-    [player],
-  );
+  // attach in an effect (not the ref callback) so StrictMode's remount re-attaches the element
+  useEffect(() => {
+    if (!video) return;
+    const { volume, muted } = useScreeningPrefs.getState();
+    player.attach(video);
+    player.setVolume(volume);
+    if (video.muted !== muted) player.toggleMute();
+    return () => player.attach(null);
+  }, [player, video]);
 
   // keep volume/mute in the user's prefs
   useEffect(
@@ -75,11 +72,12 @@ export function Player({
   return (
     <div
       ref={boxRef}
+      data-player-root
       data-playing={playing || undefined}
       className={cn('group/player relative isolate overflow-hidden bg-black', className)}
     >
       <video
-        ref={attach}
+        ref={setVideo}
         src={src}
         preload="auto"
         playsInline

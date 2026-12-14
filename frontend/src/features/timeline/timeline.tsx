@@ -58,7 +58,7 @@ export function useTimelineEngine(player: PlayerController): TimelineEngine {
   const [engine] = useState(() => new TimelineEngine(player.clock, () => player.state.playing));
   useEffect(() => {
     engine.start();
-    return () => engine.destroy();
+    return () => engine.stop();
   }, [engine]);
   useEffect(() => {
     const sync = () => engine.setDuration(player.state.duration);
@@ -119,9 +119,7 @@ export function Timeline({
   const [drag, setDrag] = useState<{ id: string; target: number } | null>(null);
 
   useEffect(() => engine.setTheme(theme), [engine, theme]);
-  useEffect(() => {
-    engine.follow = follow;
-  }, [engine, follow]);
+  useEffect(() => engine.setFollow(follow), [engine, follow]);
   useEffect(() => engine.setScroller(scrollerRef.current), [engine]);
 
   // canvas column width
@@ -259,13 +257,21 @@ export function Timeline({
     }
     // track tooltip
     const tip = tipRef.current;
-    const cell = (target as HTMLElement | null)?.closest?.('[data-track-cell]') as HTMLElement | null;
+    const cell = (target as HTMLElement | null)?.closest?.(
+      '[data-track-cell]',
+    ) as HTMLElement | null;
     const id = cell?.dataset.trackCell;
     const rd = id ? engine.rowData(id) : null;
     const type = rd?.type ? getTrackType(rd.type) : undefined;
     const text =
       cell && rd && type?.hit
-        ? type.hit(rd.data, rd.opts, t, clientY - cell.getBoundingClientRect().top, cell.clientHeight)
+        ? type.hit(
+            rd.data,
+            rd.opts,
+            t,
+            clientY - cell.getBoundingClientRect().top,
+            cell.clientHeight,
+          )
         : null;
     if (tip) {
       if (text) {
@@ -345,7 +351,10 @@ export function Timeline({
       const px = e.deltaMode === 1 ? 16 : 1;
       if (e.ctrlKey || e.metaKey || (overRuler && !horizontal)) {
         e.preventDefault();
-        engine.zoom(Math.exp(e.deltaY * px * (e.ctrlKey && !e.metaKey ? 0.01 : 0.002)), timeAt(e.clientX));
+        engine.zoom(
+          Math.exp(e.deltaY * px * (e.ctrlKey && !e.metaKey ? 0.01 : 0.002)),
+          timeAt(e.clientX),
+        );
       } else if (horizontal) {
         e.preventDefault();
         const d = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
@@ -505,8 +514,10 @@ export function Timeline({
             aria-valuemin={0}
             aria-valuemax={Math.round(engine.duration)}
             onKeyDown={(e) => {
-              if (e.key === 'Home') onSeek(0);
-              else if (e.key === 'End') onSeek(engine.duration);
+              // ←/→ (shot jumps) come from the page shortcuts; Home/End work even without them
+              if (e.key !== 'Home' && e.key !== 'End') return;
+              e.preventDefault();
+              onSeek(e.key === 'Home' ? 0 : engine.duration);
             }}
             className="relative min-w-0 flex-1 cursor-pointer overflow-hidden rounded-sm"
           >
@@ -697,7 +708,8 @@ function TrackRow({
       className={cn(
         'relative flex border-b border-border/70',
         dragging && 'opacity-50',
-        dropBefore && 'before:absolute before:inset-x-0 before:-top-px before:z-raised before:h-0.5 before:bg-accent',
+        dropBefore &&
+          'before:absolute before:inset-x-0 before:-top-px before:z-raised before:h-0.5 before:bg-accent',
       )}
       style={{ height: h }}
     >
@@ -733,7 +745,11 @@ function TrackRow({
           onClick={onToggleCollapsed}
           className="grid size-5 shrink-0 place-items-center rounded text-ink-muted hover:bg-surface-2 hover:text-ink"
         >
-          {collapsed ? <ChevronRight aria-hidden className="size-3.5" /> : <ChevronDown aria-hidden className="size-3.5" />}
+          {collapsed ? (
+            <ChevronRight aria-hidden className="size-3.5" />
+          ) : (
+            <ChevronDown aria-hidden className="size-3.5" />
+          )}
         </button>
         <div className="min-w-0 flex-1 pt-px">
           <p className="flex items-center gap-1.5 truncate text-xs font-medium text-ink">

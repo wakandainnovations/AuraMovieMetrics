@@ -66,13 +66,13 @@ export class TimelineEngine {
     this.unsubClock = this.clock.subscribe((t) => this.onTime(t), 60);
   }
 
-  destroy(): void {
+  /** Stop listening to the clock. Rows/playheads stay registered (their owners remove them), so
+   * a StrictMode remount that calls start() again keeps working. */
+  stop(): void {
     this.unsubClock?.();
     this.unsubClock = null;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    this.rows.clear();
-    this.playheads.clear();
   }
 
   // ------------------------------------------------------------------ view
@@ -100,7 +100,9 @@ export class TimelineEngine {
 
   zoom(factor: number, anchor?: number): void {
     const t = this.lastT;
-    const a = anchor ?? (t >= this.view.start && t <= this.view.end ? t : (this.view.start + this.view.end) / 2);
+    const a =
+      anchor ??
+      (t >= this.view.start && t <= this.view.end ? t : (this.view.start + this.view.end) / 2);
     this.setView(zoomAround(this.view, factor, a, this.duration));
   }
 
@@ -123,6 +125,10 @@ export class TimelineEngine {
     this.width = width;
     this.positionPlayheads(this.lastT);
     this.schedule();
+  }
+
+  setFollow(mode: FollowMode): void {
+    this.follow = mode;
   }
 
   setTheme(theme: Theme): void {

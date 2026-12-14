@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useStore } from 'zustand';
 
 import { PlayerController, type PlayerState } from './controller';
@@ -21,7 +29,8 @@ export function PlayerProvider({
   const [own] = useState(
     () => controller ?? new PlayerController({ fps: fps ?? null, duration: duration ?? null }),
   );
-  useEffect(() => () => own.destroy(), [own]);
+  // the Player detaches its element itself; here only the clock loop is stopped on unmount
+  useEffect(() => () => own.clock.detach(), [own]);
   useEffect(() => own.setFps(fps), [own, fps]);
   return <Ctx.Provider value={own}>{children}</Ctx.Provider>;
 }
@@ -51,7 +60,9 @@ export function usePlaybackTime(hz = 4): number {
 export function useClockEffect(fn: (t: number) => void, hz = 60): void {
   const { clock } = usePlayer();
   const ref = useRef(fn);
-  ref.current = fn;
+  useLayoutEffect(() => {
+    ref.current = fn;
+  });
   useEffect(() => clock.subscribe((t) => ref.current(t), hz), [clock, hz]);
 }
 
@@ -59,7 +70,9 @@ export function useClockEffect(fn: (t: number) => void, hz = 60): void {
 export function usePlaybackDerived<T>(fn: (t: number) => T, hz = 10, deps: unknown[] = []): T {
   const { clock } = usePlayer();
   const ref = useRef(fn);
-  ref.current = fn;
+  useLayoutEffect(() => {
+    ref.current = fn;
+  });
   const [v, setV] = useState(() => fn(clock.now()));
   useEffect(
     () => clock.subscribe((t) => setV(() => ref.current(t)), hz),

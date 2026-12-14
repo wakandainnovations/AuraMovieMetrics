@@ -39,7 +39,9 @@ export function timelineLayoutStore(ns: string): LayoutStore {
           toggleCollapsed: (id) =>
             set((st) => ({ collapsed: { ...st.collapsed, [id]: !st.collapsed[id] } })),
           setHeight: (id, h) =>
-            set((st) => ({ heights: { ...st.heights, [id]: Math.round(Math.min(320, Math.max(20, h))) } })),
+            set((st) => ({
+              heights: { ...st.heights, [id]: Math.round(Math.min(320, Math.max(20, h))) },
+            })),
           reset: () => set({ order: [], hidden: {}, collapsed: {}, heights: {} }),
         }),
         { name: `amm-timeline-${ns}`, version: 1 },
