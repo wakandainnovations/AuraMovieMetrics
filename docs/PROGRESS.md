@@ -12,7 +12,7 @@
 | P01 | Foundation | ✅ done | 2026-12-14 | 11f948c |
 | P02 | Design system + shell + Library | ✅ done | 2026-12-14 | 9f17f5f |
 | P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
-| P04 | Screening Room v1 (player + timeline) | ⬜ todo | | |
+| P04 | Screening Room v1 (player + timeline) | 🟨 in progress | 2026-12-15 | branch `p04-screening-room` (WIP) |
 | P05 | Shots & scenes | ⬜ todo | | |
 | P06 | Audio analysis | ⬜ todo | | |
 | P07 | ASR / translation / diarization | ⬜ todo | | |
@@ -91,6 +91,43 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P04 — Screening Room v1 (2026-12-15, IN PROGRESS: stopped at the usage limit)
+- Branch `p04-screening-room` (WIP commit, **not merged**).
+- Done + verified:
+  - **Backend**: `amm/services/series.py` (parquet series format `t` + value columns, power-of-two
+    ladder `bucket = native_dt·2^level` aligned to absolute multiples, min/max/mean downsampling,
+    LRU read cache, `write_series()` + `metric_series` upsert for later stages),
+    `amm/services/segments.py` (generic Segment over shot/scene/song/utterance/audio_event/bgm_cue/
+    face_track + chapter/subtitle from ingest outputs, WebVTT parser), `amm/api/timeline.py`
+    (`GET /movies/{id}/series/catalog`, `/series?keys=a,b,prefix.*&from&to&resolution&columns`,
+    `/segments?kinds=…&from&to&subtitle_track&limit`; typed pydantic schemas; strong ETag + 304,
+    `Cache-Control: private, no-cache`, gzip). `pyarrow` added. `tests/test_timeline.py` (13 tests).
+    Backend: ruff + format + mypy strict clean, full pytest green (103).
+  - **Frontend (typechecks, `tsc -b` clean)**: `features/timeline/math.ts` + `math.test.ts` (20 Vitest
+    tests green: viewport zoom/pan/clamp to 2 s, ticks, interval index, frame snapping, J/K/L shuttle,
+    ladder tiles, waveform mipmap, stream stacking); `lib/api/timeline.ts`; `features/player/`
+    (`media.ts` SyntheticMedia, `clock.ts` single rAF clock with throttled subscribers,
+    `controller.ts` transport/frame-accurate seek/reverse shuttle/boundary jumps, `context.tsx`
+    `usePlaybackTime(hz)`, `overlays.tsx` canvas overlay registry, `subtitle-overlay.tsx`,
+    `controls.tsx`, `player.tsx`, `timecode.ts`); `features/timeline/` (`registry.ts` track types +
+    track defs, `series-cache.ts` tile cache + API/memory sources, `thumbnails.ts`, `layout-store.ts`,
+    `engine.ts`, `ruler.ts`, `tracks/types.ts`, `timeline.tsx`); `components/ui/menu.tsx`;
+    `features/screening-room/prefs.ts`.
+- Left to do:
+  1. Built-in track defs (waveform, filmstrip, subtitles, chapters, shots, scenes, generic series
+     from the catalog) in `features/timeline/tracks/`.
+  2. Right-rail dock system + panels (Current Scene, Emotion, On Screen, Transcript, Lyrics, Audio,
+     Debug) in `features/screening-room/panels/`, each on `usePlaybackTime()` with empty states.
+  3. Screening page (layout, theater, metrics-follow mini player keeping the same <video>,
+     shortcuts: Space J K L , . ←/→ ⇧←/→ [ ] \ < > C W P ⇧F M ⇧M); swap `ScreeningPage` in the router;
+     update the shortcuts dialog + DESIGN.md §7.
+  4. `/dev/timeline` lab (synthetic 3 h film, 12 tracks, fps meter) for the 60 fps check.
+  5. MSW handlers for series/segments + demo media script (`e2e/make-demo-media.mjs`, ffmpeg
+     testsrc 160x90, cached + gitignored; a 15 min clip encodes in ~3 s, 2.5 h in ~30 s).
+  6. Vitest for engine/controller/layout, Playwright test (seek → playhead sync), `make lint`,
+     run on Sintel (movie 1), docs/API.md section, merge.
+- Not run yet: ESLint/Prettier on the new frontend files; the UI has not been opened in a browser.
 
 ### P03 — Pipeline orchestrator + Ingest + Analysis Monitor (2026-12-15)
 - Built:

@@ -3,3 +3,4 @@ export * from './health';
 export * from './jobs';
 export * from './movies';
 export * from './types';
+export * from './timeline';
