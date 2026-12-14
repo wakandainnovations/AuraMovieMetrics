@@ -9,7 +9,7 @@
 | # | Feature | Status | Date | Commit |
 |---|---|---|---|---|
 | P00 | Plan, prompts, tracker | ✅ done | 2026-12-13 | — |
-| P01 | Foundation | ⚠️ done (ffmpeg not yet installed) | 2026-12-14 | 11f948c |
+| P01 | Foundation | ✅ done | 2026-12-14 | 11f948c |
 | P02 | Design system + shell + Library | ⬜ todo | | |
 | P03 | Orchestrator + Ingest + Analysis Monitor | ⬜ todo | | |
 | P04 | Screening Room v1 (player + timeline) | ⬜ todo | | |
@@ -38,7 +38,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Machine: Apple M3 Pro, 18 GB unified memory, arm64, macOS (Darwin 23.3).
 - Available: Homebrew, `uv`, Node 24, `psql`, Ollama (`/usr/local/bin/ollama`).
   System Python is 3.14, so **pin 3.11 via uv** for ML wheels.
-- **Missing: ffmpeg.** Run `brew install ffmpeg` (P01 doctor checks this).
+- ffmpeg 9.1 installed via Homebrew (2026-12-14, `/opt/homebrew/bin/ffmpeg`).
 - Sibling projects in `../`: AuraPredictor (Python, FastAPI :8082, CatBoost, shared `aura` Postgres,
   `movie_prediction_features`), AuraSocialMediaService (Java; tables `x_posts`,
   `instagram_posts`, `reddit_posts`, `youtube_videos`, `youtube_comments`, `tracked_releases`,
@@ -104,7 +104,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
   secrets fallback, pgvector fallback). Library versions: FastAPI 0.168, SQLAlchemy 2.1.10,
   Alembic 1.20, Pydantic 2.14, Vite 8, TypeScript 6, Vitest 5.
 - Known issues / TODO carried forward:
-  - Run `brew install ffmpeg` (required from P03 on); health turns green after that.
+  - ffmpeg 9.1 installed 2026-12-14 after the P01 commit: `make doctor` passes and `/api/health` is `ok`.
   - Add `ANTHROPIC_API_KEY` and `HF_TOKEN` to `.env` before P07/P13.
   - Optional: `brew install pgvector` + a conversion migration (see decisions).
   - Disk: 71 GB free, and doctor warns below 50 GB. A 2.5 h film with stems and a proxy needs about
