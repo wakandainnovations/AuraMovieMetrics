@@ -5,8 +5,10 @@ Used by the `shots` stage on every analysis sample (default 4 per second):
 * luma / saturation / dark fraction: basic exposure and colour stats,
 * sharpness: variance of the Laplacian (focus; picks the "sharpest" keyframe),
 * text: a classic gradient + morphology text-line detector. It finds the bright, high-contrast,
-  horizontally elongated blobs that credits and title cards are made of. `density` is the fraction
-  of the frame covered by text-line boxes,
+  horizontally elongated blobs that credits and title cards are made of. Boxes that sit mostly on
+  the film's *persistent text* (a channel logo, a watermark or a burned-in subtitle band, found in
+  a large share of frames across the film; see `persistent_text`) are ignored. `density` is the
+  fraction of the frame covered by the remaining boxes,
 * scroll: phase correlation between consecutive samples, which gives the vertical shift of rolling
   credits.
 
@@ -28,6 +30,10 @@ class TextParams:
     max_h_frac: float = 0.12
     min_aspect: float = 1.6
     min_fill: float = 0.35
+    mask_overlap_max: float = 0.5  # a box this much on the persistent-text mask is dropped
+
+
+Box = tuple[float, float, float, float]  # x0, y0, x1, y1 as fractions of the frame
 
 
 @dataclass
@@ -68,8 +74,8 @@ def basic_stats(rgb: np.ndarray, dark_luma: float) -> tuple[float, float, float,
     return luma, luma_std, sat, sharp, dark
 
 
-def text_lines(gray: np.ndarray, p: TextParams) -> tuple[float, int]:
-    """(density, line count) of text-like boxes in a grey frame."""
+def text_boxes(gray: np.ndarray, p: TextParams) -> list[Box]:
+    """Text-like line boxes in a grey frame, as fractions of the frame."""
     g = resize_w(gray, p.work_width)
     h, w = g.shape[:2]
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
@@ -85,19 +91,58 @@ def text_lines(gray: np.ndarray, p: TextParams) -> tuple[float, int]:
     )
     n, _, stats, _ = cv2.connectedComponentsWithStats(closed, connectivity=8)
     min_h, max_h = p.min_h_frac * h, p.max_h_frac * h
-    area = 0
-    lines = 0
+    out: list[Box] = []
     for i in range(1, n):
-        _x, _y, bw_, bh, fg = stats[i]
+        x, y, bw_, bh, fg = (int(v) for v in stats[i])
         if bh < min_h or bh > max_h or bw_ < p.min_aspect * bh:
             continue
         if fg < p.min_fill * bw_ * bh:
             continue
         if bw_ > 0.98 * w:  # full-width bars (letterbox edges, wipes) are not text
             continue
-        area += int(bw_) * int(bh)
-        lines += 1
-    return area / float(h * w), lines
+        out.append((x / w, y / h, (x + bw_) / w, (y + bh) / h))
+    return out
+
+
+def _area(b: Box) -> float:
+    return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+
+
+def _mask_share(b: Box, mask: np.ndarray) -> float:
+    gh, gw = mask.shape
+    x0, x1 = int(b[0] * gw), max(int(b[0] * gw) + 1, int(np.ceil(b[2] * gw)))
+    y0, y1 = int(b[1] * gh), max(int(b[1] * gh) + 1, int(np.ceil(b[3] * gh)))
+    return float(mask[y0:y1, x0:x1].mean())
+
+
+def text_lines(
+    gray: np.ndarray, p: TextParams, mask: np.ndarray | None = None
+) -> tuple[float, int]:
+    """(density, line count) of text-like boxes, leaving out those on the persistent-text mask."""
+    boxes = text_boxes(gray, p)
+    if mask is not None and mask.any():
+        boxes = [b for b in boxes if _mask_share(b, mask) < p.mask_overlap_max]
+    return min(1.0, sum(_area(b) for b in boxes)), len(boxes)
+
+
+def persistent_text(
+    frames: list[np.ndarray], p: TextParams, min_share: float, grid: tuple[int, int] = (64, 36)
+) -> np.ndarray:
+    """Cells of a `grid` (w, h) covered by a text box in at least `min_share` of the given grey
+    frames: a channel logo, watermark or burned-in subtitle band. Credits fill a few percent of a
+    film's frames at most, so they never reach the share. Empty with fewer than 10 frames."""
+    gw, gh = grid
+    acc = np.zeros((gh, gw), np.float32)
+    if len(frames) < 10:
+        return acc.astype(bool)
+    for img in frames:
+        hit = np.zeros((gh, gw), bool)
+        for b in text_boxes(img, p):
+            hit[
+                int(b[1] * gh) : int(np.ceil(b[3] * gh)), int(b[0] * gw) : int(np.ceil(b[2] * gw))
+            ] = True
+        acc += hit
+    return np.asarray(acc / len(frames) >= min_share)
 
 
 class ScrollTracker:
@@ -129,11 +174,15 @@ class ScrollTracker:
 
 
 def analyse(
-    rgb: np.ndarray, dark_luma: float, text: TextParams, scroll: ScrollTracker | None
+    rgb: np.ndarray,
+    dark_luma: float,
+    text: TextParams,
+    scroll: ScrollTracker | None,
+    mask: np.ndarray | None = None,
 ) -> FrameFeatures:
     luma, luma_std, sat, sharp, dark = basic_stats(rgb, dark_luma)
     gray = to_gray(resize_w(rgb, max(text.work_width, scroll.work_width if scroll else 0)))
-    density, lines = text_lines(gray, text)
+    density, lines = text_lines(gray, text, mask)
     f = FrameFeatures(luma, luma_std, sat, sharp, dark, density, lines)
     if scroll is not None:
         f.scroll_dy, f.scroll_dx, f.scroll_response = scroll.update(gray)

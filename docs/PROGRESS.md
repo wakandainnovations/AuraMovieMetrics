@@ -14,7 +14,7 @@
 | P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
 | P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (`dd41783`) |
 | P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main (`a85a2af`) |
-| P06 | Audio analysis | ✅ done | 2026-12-15 | branch `p06-audio` → main (`dd73265`) |
+| P06 | Audio analysis | ✅ done | 2026-12-16 | branch `p06-audio` → main (`dd73265`); follow-up `p06-nota-fixes` |
 | P07 | ASR / translation / diarization | ⬜ todo | | |
 | P08 | Credits OCR + TMDB | ⬜ todo | | |
 | P09 | Faces + identity + leads | ⬜ todo | | |
@@ -109,6 +109,10 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-15 | The "effects stem" for events is the Demucs **music** stem (non-vocal sum). Events take the max over `mix` and `music` and record the source. The **dialogue** stem (vocals outside song regions) is written by `audio_segmentation`, because it needs the song regions | Demucs has no effects stem: effects land in drums/other. The ordering avoids a cycle |
 | 2026-12-15 | Audio class fusion: ina shares + AudioSet tags + stem activity, with a **relative** level floor (`max(-70, p95(mix dB) − 40)`), an ina-active silence discount, a `sqrt(vocal activity)·vocal share` gate, and singing = gate × max(tag singing, 0.8 · ina music). Viterbi smoothing with per-class min durations. All weights in `profiles.yaml` | An absolute floor called 52 % of Sintel (quiet mix, −23.8 LUFS) silence. Tag singing alone missed the aria; ina music + strong vocals catches it |
 | 2026-12-15 | The ina-music → singing rule is now gated: it counts only where the tagger hears music (`tag_music` ramp 0.10→0.25) and not speech (veto ramp 0.10→0.25). `profiles.yaml` `ina_singing_music_tag`, `ina_singing_speech_veto` | On a 2 h feature film, ina labelled shouting crowds and fights "music". With loud vocals that made them "singing", and 4 of its 5 song regions were such scenes, so "Dialogue only" muted them. Real songs had `tag_music` ≥ 0.40 and `tag_speech` ≤ 0.04; the false ones had `tag_music` ≤ 0.24 or `tag_speech` ≥ 0.21. After the fix: 0 false regions; the Sintel credits song and the aria (59–121 s) are unchanged |
+| 2026-12-15 | Song regions also join across an instrumental break: a gap up to `music_gap_s` (25 s) joins when everything in it is music or singing; `merge_gap_s` (6 s) still joins any gap. `audio_segmentation` v2 | On a second feature film both songs came out as three pieces each: their instrumental breaks (9–21 s, all "music") were longer than 6 s, so a sung bit inside a break went to the dialogue stem. A spoken line in the gap still keeps two songs apart |
+| 2026-12-15 | Text density leaves out *persistent text*: grid cells (64×36) holding a text box in ≥ 30 % of 120 frames spread over 5–95 % of the runtime (a channel logo, watermark or burned-in subtitle band). The mask is stored in `shots.json`. `shots` v2 | A channel logo on every frame was itself above `text_min`, so on a dark film almost every frame read as "text on dark" and the opening credits ran to the 600 s window edge. The logo is detected in only ~50 % of frames (it vanishes on bright ones), hence 30 %. The same mask catches burned-in subtitles: the first feature film's opening credits went from 242.6 s to 190.6 s (real end ≈ 165 s). Credits fill a few percent of frames at most, so they never reach the share |
+| 2026-12-15 | Opening credits whose chain the head window cut off (a credit-like run past the window starts within `opening_max_gap_s` of the chain's end) keep their span but get confidence × `window_end_confidence` (0.5) and `data.window_end`. `credit_regions` v2 | The gradient text detector cannot tell credits from dark, textured story frames (lamps, highlights, newspapers): on the second feature film credit-like runs continue through the whole first 15 min, and on Tears of Steel the opening region runs to 125.5 s though the title at ~70 s is the last card. Reading the letters is the real fix (P08 OCR); until then the UI can show these spans as uncertain |
+| 2026-12-15 | Title cards are **not** looked for with a second, coarse "big lettering" pass yet | Tried: the brightest channel at 160 px finds big, soft or coloured titles (the second film's dark-red blurred title), but on story frames it adds 3–5 % "text" everywhere, and on near-black frames it cannot tell a title from a studio logo or a "presents" card (Tears of Steel). P08 should find the title card where OCR reads the film's TMDB title |
 | 2026-12-15 | Event thresholds are calibrated for **frame-level** PANNs output (transients 0.15 open / 0.07 release; ambient beds 0.25–0.35 with min durations); taxonomy v1.1.0 | Frame-level probabilities under a film mix sit well below clip-level ones (gunfire 0.15–0.25) |
 | 2026-12-15 | `Stage.fingerprint_inputs()` adds file hashes to a stage's fingerprint (only when non-empty, so other fingerprints are unchanged). The audio family uses the `audio.yaml` hash; the loader cache is keyed by it | Editing the taxonomy now re-runs exactly the audio stages, and workers no longer serve a stale taxonomy |
 | 2026-12-15 | BGM drops are only kept inside music cues; rises outside are counted in the log | The music stem also carries effects, so explosions looked like "drops" |
@@ -130,6 +134,37 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P06 follow-up — second feature film fixes (2026-12-16)
+- **Built:**
+  - Song regions bridge instrumental breaks: sung runs up to `music_gap_s` (25 s) apart merge
+    when everything between them is music or singing. Dialogue still splits them.
+  - `shots` v2 builds a persistent-text mask (120 frames across 5–95 % of the runtime; cells
+    covered by text in ≥ 30 % of them). Text boxes that mostly overlap it (channel logo,
+    watermark, burned-in subtitle band) are left out of text density. The mask is stored in
+    `shots.json` as `persistent_text`.
+  - `credit_regions` v2 flags opening credits that the head search window cut off:
+    `evidence.window_end` is set and confidence is halved (`window_end_confidence`).
+- **Key files:** `amm/ml/frames.py`, `amm/stages/shots.py`, `amm/stages/credit_regions.py`,
+  `amm/services/audio_classes.py`, `amm/pipeline/profiles.yaml`, tests in
+  `tests/test_audio_units.py` and `tests/test_shots_scenes_units.py`.
+- **How to verify:** `make test`; `amm rerun --movie N --stage audio_segmentation --downstream`
+  then `--stage credit_regions --downstream`; check `regions` and `song_regions`.
+- **Re-run results (all six library movies):**
+  - Second feature film (2 h 24 min): songs 6 fragments → 2 regions (both real songs); the
+    channel logo is masked (22 cells); end credits 8436.2 s (real ≈ 8440 ✓); opening credits
+    1.2–596.8 s, now flagged `window_end` at confidence 0.37 (real last card ≈ 556 s).
+  - First feature film: opening credits 242.6 → 190.6 s (real ≈ 165); no flag.
+  - Sintel: songs 746.6–820.9 and 846.3–872.8 (credits song); regions unchanged.
+  - ToS: opening 1.5–125.5 now flagged (story starts ≈ 80 s, so the flag is right).
+  - Synthetic songmix: flagged (its text runs past the short head window).
+- **Known issues / TODO:**
+  - Not fixed: the title card of the second film (large, blurred, red text taller than
+    `max_h_frac`) is missed, and opening-credit ends are only flagged, not corrected. The cheap
+    text detector cannot tell credits from story text on dark frames; P08 (OCR + TMDB title and
+    crew names) should decide both.
+  - Event spot check on the second film (15): 6 right, 3 wrong (`temple_bells`, `train`,
+    `gunshot`), 6 unverifiable.
 
 ### P06 — Audio analysis (2026-12-15)
 - **Built:**
@@ -175,7 +210,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
     (decisions log). Still open: (a) film songs mixed under dialogue-like vocals are not found as
     song regions (the singing class is conservative; P15 does real song detection), (b) burned-in
     subtitles extend the opening-credits region (≈ 75 s too long) because they read as on-screen
-    text, (c) `train` fires on non-train rumble.
+    text (partly fixed by the persistent-text mask, see the follow-up block), (c) `train` fires on non-train rumble.
 - **Metrics recorded (M-series Mac, MPS):**
   - Separation: Demucs htdemucs_ft 3.1× realtime on Sintel (14.8 min, 15 chunks), 3.8× on the
     trailer. Full audio chain on Sintel ≈ 7 min.

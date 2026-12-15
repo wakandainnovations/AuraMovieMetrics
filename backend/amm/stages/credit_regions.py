@@ -17,7 +17,10 @@ Then:
 * **end_credits**: the last run in the tail window that ends within `end_slack_s` of the end and
   lasts at least `min_end_s` (scaled down for short clips);
 * **opening_credits**: runs in the head window, chained across gaps up to `opening_max_gap_s`,
-  that add up to at least `min_opening_s` of cues;
+  that add up to at least `min_opening_s` of cues. If a credit-like run past the head window
+  starts within `opening_max_gap_s` of the chain's end, the window cut the chain off, not the
+  credits ending (dark story frames can look like text): confidence is scaled by
+  `window_end_confidence` and `data.window_end` is set;
 * **title_card**: in the head window, the short non-rolling text run with the biggest lettering
   (most text area per line). Next to opening credits it must also be a card: text on a dark
   ground for at least `title_dark_min` of its samples, a mean dark fraction of at least
@@ -66,6 +69,7 @@ class CreditRegionsConfig(StageConfig):
     min_end_s: float
     end_slack_s: float
     snap_s: float
+    window_end_confidence: float
 
 
 @dataclass
@@ -208,8 +212,13 @@ def detect_regions(
     if opening is not None:
         a, b = _snap(opening[0], bounds, cfg.snap_s), _snap(opening[1], bounds, cfg.snap_s)
         ev = evidence(a, b)
-        regions.append(RegionOut("opening_credits", round(a, 3), round(b, 3),
-                                 round(0.4 + 0.6 * ev["cue_share"], 3), ev))  # fmt: skip
+        conf = 0.4 + 0.6 * ev["cue_share"]
+        reach = min(duration, opening[1] + cfg.opening_max_gap_s)
+        if opening[1] < head <= reach and joined(head, reach + dt, cfg.max_gap_s):
+            # text continues just past the window: the window, not the credits, ended the chain
+            ev["window_end"] = round(head, 3)
+            conf *= cfg.window_end_confidence
+        regions.append(RegionOut("opening_credits", round(a, 3), round(b, 3), round(conf, 3), ev))
 
     best: tuple[float, float, float] | None = None  # (score, a, b)
     candidates = [(a, b) for a, b in head_runs if cfg.min_title_s <= b - a <= cfg.max_title_s]
@@ -247,7 +256,7 @@ def detect_regions(
 @register
 class CreditRegionsStage(Stage):
     name = "credit_regions"
-    version = "1"
+    version = "2"
     depends_on = ("shots",)
     resource = "cpu"
     config_model = CreditRegionsConfig

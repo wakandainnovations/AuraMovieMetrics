@@ -6,8 +6,9 @@
 3. RMS levels of the mix and the vocals and music stems at `frame_hz`.
 4. Fusion → Viterbi → min-duration cleanup (`amm.services.audio_classes`) → `audio_segments` rows,
    `audio/segments.json`, and the `audio.class` series (per-class posteriors).
-5. Song-like regions (long singing) → the derived `dialogue` stem: vocals with sung stretches
-   faded out, `audio/stems/dialogue.flac`.
+5. Song-like regions (long singing, joined across short gaps and across instrumental breaks of
+   music only) → the derived `dialogue` stem: vocals with sung stretches faded out,
+   `audio/stems/dialogue.flac`.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ def _check_labels(v: list[str]) -> list[str]:
 
 class SongRegionConfig(StageConfig):
     merge_gap_s: float
+    music_gap_s: float
     min_s: float
     pad_s: float
     ramp_s: float
@@ -133,7 +135,7 @@ def frames_at(probs: np.ndarray, hz: float, n: int, frame_hz: float) -> np.ndarr
 @register
 class AudioSegmentationStage(Stage):
     name = "audio_segmentation"
-    version = "1"
+    version = "2"
     depends_on = ("audio", "audio_separation")
     resource = "gpu-heavy"
     config_model = AudioSegmentationConfig
@@ -227,9 +229,8 @@ class AudioSegmentationStage(Stage):
         scores = ac.class_scores(ev, cfg.fusion, have_ina=ina_segs is not None)
         path, em = ac.decode(scores, cfg.smoothing, cfg.frame_hz)
         segs = ac.to_segments(path, em, ev, cfg.frame_hz, duration)
-        songs = ac.song_regions(
-            segs, cfg.song_regions.merge_gap_s, cfg.song_regions.min_s, cfg.song_regions.pad_s
-        )
+        sr = cfg.song_regions
+        songs = ac.song_regions(segs, sr.merge_gap_s, sr.min_s, sr.pad_s, sr.music_gap_s)
 
         # 5. dialogue stem
         ctx.progress(0.82, "dialogue stem")
