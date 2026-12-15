@@ -8,10 +8,13 @@ A. **Boundaries.** The proxy is decoded at 48x27 and constant frame rate (`fps=`
    checkpointed, so a resumed run skips inference.
 B. **Samples.** One more decode at `sample_fps` (4/s) and `analysis_width` gives per-sample luma,
    saturation, sharpness, dark fraction, text-line density and vertical scroll
-   (`amm.ml.frames`). From each shot's samples come its stats and keyframes: *start* (just past
-   the incoming transition), *mid* (nearest the middle) and *sharpest* (highest Laplacian
-   variance, away from transitions). A keyframe is saved as a JPEG (≤ 640 px) and a small WebP
-   (224 px, for the UI). Shots too short to hold a sample get one frame by seeking.
+   (`amm.ml.frames`). Text that stays put across the film (a channel logo or watermark, a
+   burned-in subtitle band) is found first from `persistent_text.samples` frames spread over the
+   film and left out of the text density; the mask is stored in `shots.json`. From each shot's
+   samples come its stats and keyframes: *start* (just past the incoming transition), *mid*
+   (nearest the middle) and *sharpest* (highest Laplacian variance, away from transitions). A
+   keyframe is saved as a JPEG (≤ 640 px) and a small WebP (224 px, for the UI). Shots too short
+   to hold a sample get one frame by seeking.
 C. **Store.** `shots` rows (replaced for the movie), `shots/shots.json`, the per-sample stats in
    `shots/frame_stats.parquet` (read by `credit_regions`), and the `visual.basic` series
    (brightness, saturation) for the timeline.
@@ -30,7 +33,14 @@ from typing import Any, Literal
 import cv2
 import numpy as np
 
-from amm.ml.frames import FrameFeatures, ScrollTracker, TextParams, analyse, resize_w
+from amm.ml.frames import (
+    FrameFeatures,
+    ScrollTracker,
+    TextParams,
+    analyse,
+    persistent_text,
+    resize_w,
+)
 from amm.pipeline.registry import register
 from amm.pipeline.stage import NonRetryableError, Stage, StageConfig, StageContext
 from amm.services.media import MediaCancelled, RawFrames
@@ -72,6 +82,12 @@ class TextConfig(StageConfig):
     max_h_frac: float
     min_aspect: float
     min_fill: float
+    mask_overlap_max: float
+
+
+class PersistentTextConfig(StageConfig):
+    samples: int
+    min_share: float
 
 
 class ScrollConfig(StageConfig):
@@ -98,6 +114,7 @@ class ShotsConfig(StageConfig):
     keyframes: KeyframeConfig
     dark_luma: float
     text: TextConfig
+    persistent_text: PersistentTextConfig
     scroll: ScrollConfig
 
 
@@ -131,7 +148,7 @@ class _ShotAcc:
 @register
 class ShotsStage(Stage):
     name = "shots"
-    version = "1"
+    version = "2"
     depends_on = ("proxy",)
     resource = "gpu-heavy"
     config_model = ShotsConfig
@@ -167,11 +184,12 @@ class ShotsStage(Stage):
         ctx.check_cancelled()
 
         t0 = time.monotonic()
-        accs, samples = self._sample_pass(ctx, cfg, src, spans, proxy, duration)
+        mask = self._persistent_text(ctx, cfg, src, proxy, duration)
+        accs, samples = self._sample_pass(ctx, cfg, src, spans, proxy, duration, mask)
         sample_s = time.monotonic() - t0
         ctx.progress(0.95, "saving shots")
-        shots = self._finish_shots(ctx, cfg, src, accs, proxy)
-        self._write(ctx, cfg, det, fps, shots, samples)
+        shots = self._finish_shots(ctx, cfg, src, accs, proxy, mask)
+        self._write(ctx, cfg, det, fps, shots, samples, mask)
         ctx.clear_checkpoint()
 
         durations = [s["end_s"] - s["start_s"] for s in shots]
@@ -357,6 +375,41 @@ class ShotsStage(Stage):
         h = max(2, round(ph * w / pw / 2) * 2)
         return w, h
 
+    def _persistent_text(
+        self,
+        ctx: StageContext,
+        cfg: ShotsConfig,
+        src: Path,
+        proxy: dict[str, Any],
+        duration: float,
+    ) -> np.ndarray:
+        """Grid cells where text sits in a large share of frames spread over the film (5-95 %
+        of the runtime, so opening and end credits barely count)."""
+        w, h = self._dims(cfg, proxy)
+        pc = cfg.persistent_text
+        frames: list[np.ndarray] = []
+        cap = cv2.VideoCapture(str(src))
+        try:
+            for t in np.linspace(0.05 * duration, 0.95 * duration, max(0, pc.samples)):
+                ctx.check_cancelled()
+                cap.set(cv2.CAP_PROP_POS_MSEC, float(t) * 1000.0)
+                ok, bgr = cap.read()
+                if ok and bgr is not None:
+                    small = cv2.resize(bgr, (w, h), interpolation=cv2.INTER_AREA)
+                    frames.append(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY))
+        finally:
+            cap.release()
+        mask = persistent_text(frames, TextParams(**cfg.text.model_dump()), pc.min_share)
+        if mask.any():
+            ys, xs = np.nonzero(mask)
+            gh, gw = mask.shape
+            ctx.log(
+                f"Persistent text (logo / watermark / subtitle band) on {int(mask.sum())} grid "
+                f"cells, x {xs.min() / gw:.2f}-{(xs.max() + 1) / gw:.2f}, "
+                f"y {ys.min() / gh:.2f}-{(ys.max() + 1) / gh:.2f}: left out of text density"
+            )
+        return mask
+
     def _sample_pass(
         self,
         ctx: StageContext,
@@ -365,6 +418,7 @@ class ShotsStage(Stage):
         spans: list[ShotSpan],
         proxy: dict[str, Any],
         duration: float,
+        mask: np.ndarray,
     ) -> tuple[list[_ShotAcc], dict[str, np.ndarray]]:
         w, h = self._dims(cfg, proxy)
         tp = TextParams(**cfg.text.model_dump())
@@ -393,7 +447,7 @@ class ShotsStage(Stage):
                         j += 1
                     if j < len(accs) and accs[j].span.start_s <= t and not accs[j].feats:
                         scroll.reset()  # no scroll across a cut
-                    f = analyse(img, cfg.dark_luma, tp, scroll)
+                    f = analyse(img, cfg.dark_luma, tp, scroll, mask)
                     for key, val in (("t", t), *asdict(f).items()):
                         cols[key].append(float(val))
                     self._offer(accs[j], t, img, f, cfg)
@@ -436,6 +490,7 @@ class ShotsStage(Stage):
         src: Path,
         accs: list[_ShotAcc],
         proxy: dict[str, Any],
+        mask: np.ndarray,
     ) -> list[dict[str, Any]]:
         partial = ctx.path(f".{KEYFRAMES}.partial")
         shutil.rmtree(partial, ignore_errors=True)
@@ -444,7 +499,7 @@ class ShotsStage(Stage):
         tp = TextParams(**cfg.text.model_dump())
         missing = [a for a in accs if not a.feats]
         if missing:
-            self._seek_fill(ctx, cfg, src, missing, w, h, tp)
+            self._seek_fill(ctx, cfg, src, missing, w, h, tp, mask)
 
         shots: list[dict[str, Any]] = []
         for acc in accs:
@@ -493,6 +548,7 @@ class ShotsStage(Stage):
         w: int,
         h: int,
         tp: TextParams,
+        mask: np.ndarray,
     ) -> None:
         """Shots shorter than the sample interval: grab their middle frame by seeking."""
         cap = cv2.VideoCapture(str(src))
@@ -506,7 +562,7 @@ class ShotsStage(Stage):
                     continue
                 img = cv2.cvtColor(cv2.resize(bgr, (w, h), interpolation=cv2.INTER_AREA),
                                    cv2.COLOR_BGR2RGB)  # fmt: skip
-                f = analyse(img, cfg.dark_luma, tp, None)
+                f = analyse(img, cfg.dark_luma, tp, None, mask)
                 acc.feats.append(f)
                 acc.times.append(t)
                 acc.mid = acc.start = acc.sharp = _Pick(t, img, f.sharpness)
@@ -531,6 +587,7 @@ class ShotsStage(Stage):
         fps: float,
         shots: list[dict[str, Any]],
         samples: dict[str, np.ndarray],
+        mask: np.ndarray,
     ) -> None:
         import pyarrow as pa
         import pyarrow.parquet as pq
@@ -547,6 +604,11 @@ class ShotsStage(Stage):
             "fps": fps,
             "n_frames": det.n_frames,
             "sample_fps": cfg.sample_fps,
+            "persistent_text": {
+                "grid": [int(mask.shape[1]), int(mask.shape[0])],
+                "min_share": cfg.persistent_text.min_share,
+                "cells": [[int(x), int(y)] for y, x in zip(*np.nonzero(mask), strict=True)],
+            },
             "shots": shots,
         }
         with ctx.atomic(SHOTS_JSON) as tmp:

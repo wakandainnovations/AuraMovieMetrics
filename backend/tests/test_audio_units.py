@@ -208,6 +208,18 @@ def test_rasterize_song_regions_and_gain() -> None:
     assert 0 < g[880] < 1  # ramping down into the region
 
 
+def test_song_regions_bridge_instrumental_breaks_but_not_dialogue() -> None:
+    # a song with a 12 s instrumental break, then a sung bit after a 12 s gap with a line spoken
+    segs = [ac.ClassSegment(lab, a, b, 1.0) for lab, a, b in [
+        ("singing", 0, 30), ("music", 30, 42), ("singing", 42, 70),
+        ("music", 70, 76), ("speech", 76, 80), ("music", 80, 82), ("singing", 82, 110),
+        ("music", 110, 150), ("singing", 150, 160)]]  # fmt: skip
+    old = ac.song_regions(segs, merge_gap_s=6, min_s=20, pad_s=0)
+    assert old == [(0, 30), (42, 70), (82, 110)]
+    new = ac.song_regions(segs, merge_gap_s=6, min_s=20, pad_s=0, music_gap_s=25)
+    assert new == [(0, 70), (82, 110)]  # speech in the gap keeps them apart; 40 s is too long
+
+
 # ------------------------------------------------------------------ events
 def test_taxonomy_loads_and_validates(tmp_path: Path) -> None:
     tax = load_audio()

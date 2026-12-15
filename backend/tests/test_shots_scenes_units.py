@@ -173,6 +173,37 @@ def test_text_lines_find_credits_not_flat_frames_or_noise() -> None:
     assert text_lines(noise, p)[0] < 0.005
 
 
+def test_persistent_text_masks_a_channel_logo_but_not_credits() -> None:
+    from PIL import Image, ImageDraw, ImageFont
+
+    from amm.ml.frames import TextParams, persistent_text, text_lines, to_gray
+
+    p = TextParams()
+    font = ImageFont.load_default(size=18)
+    rng = np.random.default_rng(3)
+
+    def frame(logo: bool, credit: str | None) -> np.ndarray:
+        img = Image.fromarray(rng.integers(30, 60, (360, 640, 3), dtype=np.uint8))
+        d = ImageDraw.Draw(img)
+        if logo:
+            d.text((520, 170), "Channel TV", fill=(200, 200, 200), font=font)
+        if credit:
+            d.text((200, 200), credit, fill=(240, 240, 240), font=font)
+        return to_gray(np.asarray(img))
+
+    film = [frame(i % 5 != 0, "Directed by A. N. Example" if i < 3 else None) for i in range(40)]
+    mask = persistent_text(film, p, min_share=0.3)
+    assert mask.any()
+    ys, xs = np.nonzero(mask)
+    assert xs.min() >= 0.75 * mask.shape[1] and 0.4 * mask.shape[0] <= ys.min()  # the logo only
+    story = frame(True, None)
+    assert text_lines(story, p)[1] == 1 and text_lines(story, p, mask) == (0.0, 0)
+    card = frame(True, "Directed by A. N. Example")
+    density, lines = text_lines(card, p, mask)
+    assert lines == 1 and density > 0.005  # the credit line still counts
+    assert not persistent_text(film[:5], p, 0.3).any()  # too few frames to tell
+
+
 def test_scroll_tracker_measures_upward_roll() -> None:
     from amm.ml.frames import ScrollTracker, to_gray
 
@@ -409,6 +440,26 @@ def test_credits_over_picture_without_a_title_card() -> None:
     kinds = {r.kind: r for r in detect_regions(s, 4.0, 900.0, [], _credits_cfg())}
     assert set(kinds) == {"opening_credits"}, kinds
     assert kinds["opening_credits"].start_s == 4.0
+
+
+def test_opening_credits_cut_off_by_the_head_window_are_flagged() -> None:
+    # story frames that look like text keep the chain going to the end of the search window
+    from amm.stages.credit_regions import detect_regions
+
+    cfg = _credits_cfg()
+    s = _samples(4000.0)
+    t = s["t"]
+    for a in range(10, 700, 20):  # text-ish runs every 20 s, well past the 600 s head window
+        m = (t >= a) & (t < a + 8)
+        s["text_density"][m], s["dark_frac"][m], s["text_lines"][m] = 0.01, 0.9, 4
+    op = {r.kind: r for r in detect_regions(s, 4.0, 4000.0, [], cfg)}["opening_credits"]
+    assert op.end_s == pytest.approx(598.0) and op.data["window_end"] == 600.0
+    assert op.confidence <= 0.5
+    # credits that stop well inside the window are not flagged
+    s["text_density"][t >= 200], s["text_lines"][t >= 200] = 0.001, 0
+    op = {r.kind: r for r in detect_regions(s, 4.0, 4000.0, [], cfg)}["opening_credits"]
+    assert op.end_s == pytest.approx(198.0) and "window_end" not in op.data
+    assert op.confidence > 0.5
 
 
 # --------------------------------------------------------------------------------------------

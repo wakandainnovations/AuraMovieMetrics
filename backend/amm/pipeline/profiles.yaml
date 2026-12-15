@@ -97,6 +97,10 @@ stages:
       max_h_frac: 0.12
       min_aspect: 1.6         # box width / height
       min_fill: 0.35          # foreground pixels / box area
+      mask_overlap_max: 0.5   # a box at least this much on the persistent-text mask is ignored
+    persistent_text:          # a channel logo / watermark / burned-in subtitle band: text boxes
+      samples: 120            #   in the same grid cells in ≥ min_share of these frames (spread
+      min_share: 0.3          #   over 5-95 % of the runtime); logos are missed on bright frames
     scroll:
       work_width: 320         # phase correlation between consecutive samples
       min_response: 0.2       # weaker peaks are not a reliable shift
@@ -129,6 +133,7 @@ stages:
     min_end_s: 15.0           # end credits: at least this long…
     end_slack_s: 60.0         # …and ending within this of the end of the film
     snap_s: 1.0               # region edges snap to a shot boundary this close
+    window_end_confidence: 0.5  # opening credits that reach the head window's end: confidence ×
   scenes:
     weights:                  # boundary score = weighted mean of the signals available
       visual: 0.6             #   SigLIP shot-embedding discontinuity (shot_embeddings)
@@ -192,6 +197,7 @@ stages:
       min_s: {singing: 3.0, music: 1.5, speech_over_music: 1.0, silence: 0.8}
     song_regions:             # long singing → left out of the dialogue stem (P15 finds real songs)
       merge_gap_s: 6.0
+      music_gap_s: 25.0       # …and across an instrumental break (music only) up to this long
       min_s: 20.0
       pad_s: 1.0
       ramp_s: 0.3

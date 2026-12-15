@@ -31,6 +31,7 @@ into the neighbour that explains them best. Every segment keeps its mean evidenc
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -307,14 +308,27 @@ def to_segments(
 
 
 def song_regions(
-    segments: Sequence[ClassSegment], merge_gap_s: float, min_s: float, pad_s: float
+    segments: Sequence[ClassSegment],
+    merge_gap_s: float,
+    min_s: float,
+    pad_s: float,
+    music_gap_s: float = 0.0,
 ) -> list[tuple[float, float]]:
-    """Long singing stretches (songs), from singing segments joined across short gaps. P15 does
-    real song detection; these regions only decide what the `dialogue` stem leaves out."""
+    """Long singing stretches (songs), from singing segments joined across gaps. A gap up to
+    `merge_gap_s` always joins; one up to `music_gap_s` joins when nothing in it is speech,
+    effects or silence, i.e. an instrumental break inside the song. P15 does real song
+    detection; these regions only decide what the `dialogue` stem leaves out."""
     sung = [(s.start_s, s.end_s) for s in segments if s.label == "singing"]
+
+    def instrumental(a: float, b: float) -> bool:
+        return all(
+            s.label in ("music", "singing") for s in segments if s.end_s > a and s.start_s < b
+        )
+
     merged: list[list[float]] = []
     for a, b in sung:
-        if merged and a - merged[-1][1] <= merge_gap_s:
+        gap = a - merged[-1][1] if merged else math.inf
+        if gap <= merge_gap_s or (gap <= music_gap_s and instrumental(merged[-1][1], a)):
             merged[-1][1] = max(merged[-1][1], b)
         else:
             merged.append([a, b])

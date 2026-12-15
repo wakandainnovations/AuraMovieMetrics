@@ -231,6 +231,8 @@ P05 data fields:
   A credits scene is labelled with its region (for example "End credits").
 - **region**: `group` = `kind` (`opening_credits | title_card | end_credits`), and `data = {kind,
   confidence, source, evidence}`. The evidence holds the cue statistics that support the region.
+  Opening credits that the search window cut off also carry `evidence.window_end` (seconds); their
+  end is uncertain and their confidence is halved.
 
 P06 data fields:
 
