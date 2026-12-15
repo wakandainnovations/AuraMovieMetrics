@@ -108,6 +108,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-15 | Separation runs in overlapping chunks (`chunk_s`, `context_s`, equal-power crossfade), writes FLAC parts and resumes from a checkpoint that records the stage fingerprint and chunk count. A skipped stage clears its checkpoint and calls the new `Stage.discard_partial` hook | An interrupted run once left 20 orphan part files after a later job reused the earlier result; a resume with other chunk settings would have stitched mismatched parts |
 | 2026-12-15 | The "effects stem" for events is the Demucs **music** stem (non-vocal sum). Events take the max over `mix` and `music` and record the source. The **dialogue** stem (vocals outside song regions) is written by `audio_segmentation`, because it needs the song regions | Demucs has no effects stem: effects land in drums/other. The ordering avoids a cycle |
 | 2026-12-15 | Audio class fusion: ina shares + AudioSet tags + stem activity, with a **relative** level floor (`max(-70, p95(mix dB) − 40)`), an ina-active silence discount, a `sqrt(vocal activity)·vocal share` gate, and singing = gate × max(tag singing, 0.8 · ina music). Viterbi smoothing with per-class min durations. All weights in `profiles.yaml` | An absolute floor called 52 % of Sintel (quiet mix, −23.8 LUFS) silence. Tag singing alone missed the aria; ina music + strong vocals catches it |
+| 2026-12-15 | The ina-music → singing rule is now gated: it counts only where the tagger hears music (`tag_music` ramp 0.10→0.25) and not speech (veto ramp 0.10→0.25). `profiles.yaml` `ina_singing_music_tag`, `ina_singing_speech_veto` | On a 2 h feature film, ina labelled shouting crowds and fights "music". With loud vocals that made them "singing", and 4 of its 5 song regions were such scenes, so "Dialogue only" muted them. Real songs had `tag_music` ≥ 0.40 and `tag_speech` ≤ 0.04; the false ones had `tag_music` ≤ 0.24 or `tag_speech` ≥ 0.21. After the fix: 0 false regions; the Sintel credits song and the aria (59–121 s) are unchanged |
 | 2026-12-15 | Event thresholds are calibrated for **frame-level** PANNs output (transients 0.15 open / 0.07 release; ambient beds 0.25–0.35 with min durations); taxonomy v1.1.0 | Frame-level probabilities under a film mix sit well below clip-level ones (gunfire 0.15–0.25) |
 | 2026-12-15 | `Stage.fingerprint_inputs()` adds file hashes to a stage's fingerprint (only when non-empty, so other fingerprints are unchanged). The audio family uses the `audio.yaml` hash; the loader cache is keyed by it | Editing the taxonomy now re-runs exactly the audio stages, and workers no longer serve a stale taxonomy |
 | 2026-12-15 | BGM drops are only kept inside music cues; rises outside are counted in the log | The music stem also carries effects, so explosions looked like "drops" |
@@ -169,6 +170,12 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
     `train`/`rain`/`temple_bells` fire on score and engine rumble. Raise those thresholds or
     require the mix source once more films are checked.
   - A theme id has no role yet (hero/villain arrive in P11/P13).
+  - Validation on a 2 h 8 min feature film (720p, stereo): all stages ran in 62 min (separation
+    3.4× realtime); stem sync 6 ms steady / 22 ms max over 60 s. Found and fixed the singing rule
+    (decisions log). Still open: (a) film songs mixed under dialogue-like vocals are not found as
+    song regions (the singing class is conservative; P15 does real song detection), (b) burned-in
+    subtitles extend the opening-credits region (≈ 75 s too long) because they read as on-screen
+    text, (c) `train` fires on non-train rumble.
 - **Metrics recorded (M-series Mac, MPS):**
   - Separation: Demucs htdemucs_ft 3.1× realtime on Sintel (14.8 min, 15 chunks), 3.8× on the
     trailer. Full audio chain on Sintel ≈ 7 min.

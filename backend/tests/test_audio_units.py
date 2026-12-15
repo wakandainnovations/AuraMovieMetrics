@@ -171,6 +171,28 @@ def test_class_scores_follow_the_evidence() -> None:
     assert AUDIO_CLASS_IDS[int(np.argmax(ac.class_scores(bleed, cfg, True)[0]))] == "music"
 
 
+def test_ina_music_with_vocals_is_singing_only_when_the_tagger_hears_music() -> None:
+    """Regression (a feature film's crowd scene): ina calls a shouting crowd "music" and the
+    vocal stem is loud, but the tagger hears speech, not music. Evidence means from real
+    segments."""
+    cfg = ac.FusionConfig()
+
+    def cls(**kw: float) -> str:
+        e = {k: np.full(1, kw.get(k, 0.0)) for k in ac.EVIDENCE}
+        return AUDIO_CLASS_IDS[int(np.argmax(ac.class_scores(e, cfg, True)[0]))]
+
+    shout = dict(ina_music=1, tag_speech=0.21, tag_singing=0.01, tag_music=0.04,
+                 vocal_act=0.99, music_act=0.31, mix_act=1, vocal_share=0.98)  # fmt: skip
+    fight = dict(ina_music=1, tag_speech=0.26, tag_singing=0.03, tag_music=0.24,
+                 vocal_act=1, music_act=1, mix_act=1, vocal_share=0.86)  # fmt: skip
+    song = dict(ina_music=1, tag_speech=0, tag_singing=0.06, tag_music=0.63,
+                vocal_act=0.67, music_act=0.7, mix_act=0.88, vocal_share=0.81)  # fmt: skip
+    aria = dict(ina_music=1, tag_speech=0.04, tag_singing=0.09, tag_music=0.4,
+                vocal_act=0.65, music_act=0.43, mix_act=0.8, vocal_share=0.9)  # fmt: skip
+    assert cls(**shout) != "singing" and cls(**fight) != "singing"
+    assert cls(**song) == "singing" and cls(**aria) == "singing"
+
+
 def test_rasterize_song_regions_and_gain() -> None:
     r = ac.rasterize([("speech", 0.25, 0.75), ("music", 0.75, 1.0)], ("speech", "music"), 10, 10)
     assert r[2, 0] == pytest.approx(0.5) and r[3:7, 0].tolist() == [1, 1, 1, 1]
