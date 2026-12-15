@@ -162,3 +162,50 @@ test('track layout persists: hide, collapse, reorder', async ({ page }) => {
   await expect(header('Subtitles')).toHaveCount(0);
   expect(await ids()).toEqual(after);
 });
+
+test('scenes (P05): ⇧→ jumps by scene, Current Scene panel, split at the playhead + undo', async ({
+  page,
+}) => {
+  const errors = await open(page);
+  const tl = page.locator('section[aria-label=Timeline]');
+  await expect(tl.getByText('Credits', { exact: true }).first()).toBeVisible();
+  const scenes = async () =>
+    page.evaluate(async () => {
+      const r = await fetch('/api/movies/1/segments?kinds=scene');
+      return (await r.json()).kinds.scene.items as { start_s: number; end_s: number }[];
+    });
+  const before = await scenes();
+  const panel = page.locator('[data-panel="scene"]');
+
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect
+    .poll(async () => Math.abs((await videoTime(page)) - before[1]!.start_s))
+    .toBeLessThan(1 / FPS);
+  await expect(panel.getByText(`Scene 2 of ${before.length}`)).toBeVisible();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(panel.getByText(`Scene 3 of ${before.length}`)).toBeVisible();
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect(panel.getByText(`Scene 2 of ${before.length}`)).toBeVisible();
+
+  // move into the middle of scene 2 by shots, then S splits it there (snapped to a cut)
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('s');
+  await expect(page.getByText(/^Scene split at /)).toBeVisible();
+  await expect.poll(async () => (await scenes()).length).toBe(before.length + 1);
+  await expect(panel.getByText(`Scene 3 of ${before.length + 1}`)).toBeVisible();
+  await expect(panel.getByText('Edited', { exact: true })).toBeVisible();
+
+  // undo from the edit log
+  await panel.getByText('1 scene edit').click();
+  await panel.getByRole('button', { name: /^Undo split/ }).click();
+  await expect.poll(async () => (await scenes()).length).toBe(before.length);
+  await expect(panel.getByText(`Scene 2 of ${before.length}`)).toBeVisible();
+
+  // merge with the next scene from the panel
+  await panel.getByRole('button', { name: 'Merge with the next scene' }).click();
+  await expect(page.getByText(/^Scenes merged at /)).toBeVisible();
+  await expect.poll(async () => (await scenes()).length).toBe(before.length - 1);
+  expect(errors).toEqual([]);
+});

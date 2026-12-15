@@ -75,9 +75,9 @@ class PipelineConfig:
     def raw_stage_config(self, stage: str, profile: str) -> dict[str, Any]:
         if profile not in self.data.profiles:
             raise ValueError(f"unknown profile {profile!r}")
-        merged = dict(self.data.stages.get(stage, {}))
-        merged.update(self.data.profiles[profile].stages.get(stage, {}))
-        return merged
+        return deep_merge(
+            self.data.stages.get(stage, {}), self.data.profiles[profile].stages.get(stage, {})
+        )
 
     def stage_config(self, registry: Registry, stage: str, profile: str) -> Any:
         return registry.get(stage).config_model.model_validate(
@@ -114,3 +114,14 @@ def load_pipeline_config(path: Path = PROFILES_FILE) -> PipelineConfig:
 @lru_cache
 def get_pipeline_config() -> PipelineConfig:
     return load_pipeline_config()
+
+
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """`override` on top of `base`; nested dicts merge key by key, anything else is replaced."""
+    out = dict(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out

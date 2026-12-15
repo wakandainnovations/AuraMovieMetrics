@@ -13,7 +13,7 @@
 | P02 | Design system + shell + Library | ✅ done | 2026-12-14 | 9f17f5f |
 | P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
 | P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (`dd41783`) |
-| P05 | Shots & scenes | ⬜ todo | | |
+| P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main |
 | P06 | Audio analysis | ⬜ todo | | |
 | P07 | ASR / translation / diarization | ⬜ todo | | |
 | P08 | Credits OCR + TMDB | ⬜ todo | | |
@@ -89,6 +89,20 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-15 | ESLint: `no-non-null-assertion` and the fast-refresh rule are off in `features/timeline/**` and `features/player/**`. Fast refresh is also off in `features/screening-room/**` | The draw loops index typed arrays checked by bounds; `!` there is clearer and faster than guards. Those modules co-export registries with components |
 | 2026-12-15 | The `<video>` element attaches to the controller in an effect, not a ref callback. On unmount the clock is detached and the engine stopped, not destroyed | StrictMode's mount → unmount → mount otherwise left the controller without media. The dev build showed a frozen spinner and seeks that did nothing |
 | 2026-12-15 | E2E for the Screening Room runs on the MSW mock with generated demo media (`e2e/make-demo-media.mjs`: a 9240 s, 160×90 test pattern with sprites and peaks; ~30 s once, cached in gitignored `e2e/media/`). Mock movie #1 points there, and its segments and series are synthetic | Deterministic and offline. No real film in the repo or CI. The real-backend check on Sintel is a manual step, recorded below |
+| 2026-12-15 | P05 split into 4 stages: `shots` (gpu-heavy: detection, keyframes, per-shot stats), `shot_embeddings` (gpu-heavy), `credit_regions` (cpu), `scenes` (cpu) | Each reruns on its own. Re-tuning scenes or credits takes < 1 s and never re-decodes the film |
+| 2026-12-15 | torch pinned `>=2.10,<2.15` (2.14.1). Device choice goes through a subprocess MPS probe (`amm/ml/device.py`) | torch 2.15's MPS kernels call a macOS 15 API, so on this machine's macOS 14.3 they abort the whole process (an NSException, not a Python error). The probe keeps a future regression from killing a worker |
+| 2026-12-15 | TransNetV2 via `transnetv2-pytorch` (bundled weights). Its separable Conv3d + BatchNorm3d are rewritten as conv2d + a folded affine op (`fast_convs`) | Exact (max Δ 6e-7) and MPS-safe. Detection speed: CPU 120 fps originally, 165 fps rewritten, 463–665 fps on MPS |
+| 2026-12-15 | Shot boundaries use the single-frame head at threshold **0.4** (paper: 0.5). Slow dissolves the single head misses are taken from the many-hot head (peak ≥ 0.6, ≥ 8 frames). Transition extent = the many-hot run, which also absorbs adjacent near-black frames. A gradual extent with dark frames is a fade, otherwise a dissolve | On the hand-labelled Sintel trailer, recall at ±1 s went from 0.667 (0.5, single head) to 0.889 with precision 0.94. On the full film, the 12 extra boundaries that 0.4 adds were checked by eye: 10 are real cuts or dissolves |
+| 2026-12-15 | The `fast` profile detects shots with PySceneDetect AdaptiveDetector (downscale 8, ~1300 fps on CPU) instead of TransNetV2 | The prompt's named fallback. Also used automatically if TransNetV2 cannot load |
+| 2026-12-15 | Keyframes: start (+0.25 s or 15%), mid and sharpest (Laplacian variance over a 4 fps sample pass) per shot. Each is saved as JPEG 640 px plus WebP 224 px in `keyframes/`, with paths in `shots.keyframe_files` | The UI strip uses WebP. Embeddings and later LLM prompts use the JPEG |
+| 2026-12-15 | Shot embeddings are SigLIP2 ViT-B-16-256 (open_clip, 768-d, float16) in `embeddings/shots.npz`, not pgvector. `color_hist` is the offline fallback (and is what tests use) | pgvector is not installed (see 2026-12-14). Scene grouping needs only neighbouring shots. The colour fallback keeps tests offline and fast |
+| 2026-12-15 | New `regions` table (migration 0003) for opening credits, title card and end credits. Shot and scene columns added for transitions, confidence, boundary evidence, source and region | P08 needs the credit spans. Every scene boundary stores its signals and a rationale (CLAUDE.md rule) |
+| 2026-12-15 | Credit regions come from per-sample cues (text density via gradient blobs, dark fraction, upward scroll via phase correlation), smoothed and joined. A title card next to opening credits must be 1–3 big lines on near-black | Sintel has its credits over the opening landscape and its title at the end. A looser rule found false title cards in dark story scenes |
+| 2026-12-15 | Scene grouping is a weighted sum of signals in a registry (`@scene_signal`): visual (SigLIP link similarity over a window, quantile-normalised), transition (fade 1 > dark gap > dissolve > cut), audio and transcript. Region edges are forced boundaries. Greedy selection runs with `min_scene_s` 8, then long scenes are split at `max_scene_s` 420. All of it is in `profiles.yaml` | The audio (P06) and transcript (P07) hooks read `outputs.scene_features.{audio,transcript}` parquet (`t, value`). Until those exist they report themselves unavailable and their weight is dropped |
+| 2026-12-15 | `refine_scenes` extension point = a refiner registry (`@scene_refiner`, `scenes.refiners: []` in config) applied to the plan before persisting | P13's LLM merge/split review plugs in without editing the stage |
+| 2026-12-15 | Human scene corrections are annotations (`target_type=scene`, `field=boundary`, `{op, at_s}`). The scenes are re-derived by replaying the saved plan (`scenes/plan.json`) with all edits, so a correction takes ms and survives a `scenes` rerun. Later-stage columns are kept for spans an edit did not change | Corrections double as ground truth for calibration, and undo is just deleting the annotation |
+| 2026-12-15 | Keys S / ⇧S split the scene at the playhead and merge it with the nearer neighbour. ←/→ and ⇧←/→ now land on the first frame at or after the boundary | An e2e test caught that mid-frame snapping could land one frame *before* a boundary that is not frame-aligned, so the panel showed the previous scene |
+| 2026-12-15 | Tests use `Registry.subset(...)` to run only the stages they need, and `ctx.db()` gives a stage a transaction. `deep_merge` lets a profile override one nested key | The ingest/API tests stay fast now that the default DAG includes GPU stages |
 
 ## Hand-off notes (latest first)
 
@@ -101,6 +115,112 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P05 — Shot & scene segmentation (2026-12-15)
+- **Built:**
+  - **`shots` stage** (gpu-heavy).
+    - TransNetV2 on MPS over a 48×27 rawvideo stream; detection is checkpointed in `shots/detection.npz`.
+    - Cut / dissolve / fade classification with transition spans. PySceneDetect fallback (the `fast` profile).
+    - A 4 fps sample pass for per-sample features (luma, saturation, sharpness, dark fraction,
+      text density and lines, scroll), saved to `shots/frame_stats.parquet`.
+    - 3 keyframes per shot (JPEG + WebP), per-shot stats, `Shot` rows, and the `visual.basic` series.
+  - **`shot_embeddings` stage.** SigLIP2 per keyframe, written to `embeddings/shots.npz`.
+  - **`credit_regions` stage.** Opening credits, title card and end credits go to `Region` rows and
+    `regions/credits.json`, each with evidence.
+  - **`scenes` stage.**
+    - A signal registry: visual, transition, and audio/transcript hooks for P06/P07.
+    - Configurable weights and constraints. Each boundary stores its confidence, signals and rationale.
+    - A refiner registry for P13. The plan is saved to `scenes/plan.json`.
+  - **Human correction.**
+    - `GET/POST/DELETE /api/movies/{id}/scenes/edits`: split or merge at a time, re-derived from
+      the plan, with undo.
+    - Edits are stored as annotations and survive a scenes rerun.
+  - **Evaluation.**
+    - `amm eval-boundaries LABELS --movie ID [--tolerance] [--json]`: P/R/F1 at ±1 s with
+      one-to-one matching and spans, region IoU, misses and false positives.
+    - Format doc: `docs/LABELING.md`.
+    - Label files: `tests/fixtures/labels/cuts.boundaries.yaml` (exact, synthetic) and
+      `sintel_trailer.boundaries.yaml` (hand-labelled from frame strips).
+  - **UI.**
+    - Scene strip (alternating tones). Shot `ticks` track (taller accent ticks for
+      dissolves/fades). Credits track.
+    - ←/→ by shot and ⇧←/→ by scene on real data.
+    - Current Scene panel: index, timecodes, duration, shot count, boundary source + confidence,
+      rationale, a keyframe strip (click to seek), Split here / Merge ← / Merge →, and the edit
+      log with Undo.
+    - S / ⇧S shortcuts. A toast with Undo.
+    - Mock API for scenes, edits and regions.
+- **Key files:**
+  - Backend: `backend/amm/stages/{shots,shot_embeddings,credit_regions,scenes}.py`,
+    `amm/services/{shot_boundaries,scenes,evaluation}.py`, `amm/ml/{transnet,clip,frames,device}.py`,
+    `amm/api/scenes.py`, `amm/services/media.py` (`RawFrames`), and migration `0003_shots_scenes_regions.py`.
+  - Config: `amm/pipeline/profiles.yaml` (sections `shots`, `shot_embeddings`, `credit_regions`, `scenes`).
+  - Frontend: `src/features/screening-room/{scene-edits.ts,panels/panels.tsx,shortcuts.ts}`,
+    `src/features/timeline/tracks/{types,builtin}.ts` (ticks, credits), `src/lib/api/scenes.ts`.
+  - Tests: `backend/tests/test_shots_scenes_{units,pipeline}.py`,
+    `frontend/src/features/screening-room/scenes.test.ts`, and the `e2e/screening.spec.ts` P05 test.
+  - Docs: `docs/LABELING.md`, `docs/API.md` ("Scene corrections"), `docs/DESIGN.md` §7 and §8.
+- **How to verify:**
+  - `make migrate`, `make test` and `make lint`. Then `cd frontend && npx playwright test`.
+  - Real film: `amm rerun --movie <id> --stage shots --downstream`, then `amm worker --once`, then
+    `amm serve` + `npm run dev`, and open `/movies/<id>/screening`. ⇧→ / → navigate, and S splits
+    (undo from the toast or the panel's edit log).
+  - Score: `amm eval-boundaries backend/tests/fixtures/labels/sintel_trailer.boundaries.yaml --movie <trailer id>`.
+  - Screenshots are in `docs/screenshots/p05/`.
+- **Tests:**
+  - Backend: 130 pytest. The P05 integration test on the synthetic `cuts.mp4` (28 s, title card,
+    cuts, a 1 s dissolve, a fade through black, scrolling credits) checks all of these:
+    - shots P/R = 1.0 at ±0.5 s, and the transition kinds;
+    - keyframes and embeddings;
+    - regions IoU ≥ 0.8;
+    - scene recall 1.0;
+    - the segments API and WebP media;
+    - split/merge/undo through the API;
+    - a rerun keeping the edit.
+  - Frontend: 121 Vitest and 10 Playwright tests. The new e2e test covers ⇧→/⇧← against the panel
+    index, S split → +1 scene, "Edited", undo from the log, and merge from the panel.
+- **Deviations:**
+  - 4 stages instead of 1–2 (see Decisions).
+  - Embeddings are in npz, not pgvector (pgvector is not installed).
+  - Audio and transcript continuity are hooks only (P06/P07), so scenes currently rely on visual +
+    transition signals.
+  - TransNetV2 threshold 0.4 plus many-hot detection (see Decisions).
+- **Known issues / TODO:**
+  - Sintel's scenes are under-segmented in long stretches: 109–367 s and 484–684 s are single
+    scenes. Better candidates are expected once P06 audio, P07 transcript and the P13 LLM review
+    feed the plan. `min_scene_s`/`threshold` are in `profiles.yaml`.
+  - Credit detection targets feature films. On the 52 s trailer it finds only the "presents" card
+    (as a title card), and the end card is shorter than `min_end_s`, scaled. Title cards over
+    imagery (not near-black) are not recognised when opening credits exist.
+  - Two trailer shot misses: a whip cut at 16.83 s inside an action burst, and the slow fade from
+    the title to "coming soon" at 47.4 s. One false positive at 18.96 s (a light change in the corridor).
+  - The trailer label file was made by Claude from frame strips and should get a human spot-check.
+  - PyTorch must stay < 2.15 until macOS is updated to 15+ (MPS abort).
+- **Metrics recorded:**
+  - **Full Sintel (14:48, 1688×720 proxy, 21312 frames), standard profile, M3 Pro.** The job with
+    the 4 P05 stages (ingest and proxy skipped) took **84 s** wall, peak RSS 2.9 GB:
+
+    | Stage | Time | Output |
+    |---|---|---|
+    | shots | 48 s | 177 shots: 166 cuts, 4 dissolves, 6 fades. TransNetV2 on MPS at 463 frames/s, plus the sample pass and 495 keyframes (3 per shot, minus duplicates in short shots) |
+    | shot_embeddings | 35 s | 495 keyframes → SigLIP2 768-d on MPS, 56 img/s |
+    | credit_regions | 0.1 s | opening credits 5.0–30.2 s (0.65), end credits 747.5–888.0 s (0.99). No title card, which is correct: Sintel's title is at the end |
+    | scenes | 0.05 s | **14 scenes**, median 38 s. Signals: visual + transition (audio/transcript unavailable). Boundaries are forced at both credits edges, and one splits the name cards from the scrolling crawl at 784.7 s |
+
+  - **Sintel trailer (52 s) vs hand labels** at ±1 s:
+    - Shots: P 0.941 / R 0.889 / F1 0.914 (17 predicted, 18 labelled), mean |Δ| 0.15 s. Full
+      analysis took 18.7 s.
+    - Scenes: P 0.50 / R 0.11. A 52 s montage is not what the film-tuned grouping (min 8 s) is for.
+    - Regions: IoU 0 (see Known issues).
+  - **Thresholds before tuning** (trailer shots, F1 at ±1 s):
+    - 0.5 (paper default): 0.800
+    - 0.4: 0.875
+    - 0.4 + many-hot gradual detection: 0.914
+  - **Real-data UI check (Chrome).**
+    - ⇧→ from 0 landed at 5.0208 s (scene 2's first frame) and on scenes 4 and 6 correctly.
+    - S at 1:58 split scene 6, snapping to a cut, so there were 15 scenes. The panel showed
+      "Edited", 67 shots and 8 keyframes.
+    - Undo from the edit log brought it back to 14 scenes and 0 edits.
 
 ### P04 — Screening Room v1 (2026-12-15)
 - **Built:**

@@ -20,6 +20,7 @@ import { ScreeningContext } from './context';
 import './panels/panels';
 import { useScreeningPrefs } from './prefs';
 import { PanelDock, dockOf, usePanelLayout, usePanels } from './rail';
+import { useSceneEditActions } from './scene-edits';
 import { useScreeningShortcuts } from './shortcuts';
 
 const route = getRouteApi('/movies/$movieId/screening');
@@ -87,7 +88,8 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
   const prefs = useScreeningPrefs();
   const [seriesCache] = useState(() => new SeriesCache(new ApiSeriesSource(movie.id)));
   useEffect(() => seriesCache.onUpdate(() => engine.invalidate()), [seriesCache, engine]);
-  useScreeningShortcuts(player, engine);
+  const sceneEdits = useSceneEditActions(movie.id, movie.fps);
+  useScreeningShortcuts(player, engine, { sceneEdit: sceneEdits.run });
 
   // data shared by the timeline, the player and the panels
   const thumbs = useThumbIndex(movie).data ?? null;

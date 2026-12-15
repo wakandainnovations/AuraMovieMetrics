@@ -1,4 +1,5 @@
-"""`amm` command line: serve, worker, analyze, rerun, cancel, jobs, db upgrade, doctor."""
+"""`amm` command line: serve, worker, analyze, rerun, cancel, jobs, eval-boundaries, db upgrade,
+doctor."""
 
 from __future__ import annotations
 
@@ -182,6 +183,69 @@ def jobs(
             f"{j['eta_s']}s" if j["eta_s"] is not None else "—",
         )
     console.print(table if items else "no jobs")
+
+
+@app.command("eval-boundaries")
+def eval_boundaries(
+    labels: Path = typer.Argument(..., exists=True, dir_okay=False, help="Label file (YAML)."),
+    movie: int = typer.Option(..., "--movie", "-m", help="Movie id whose results to score."),
+    tolerance: float | None = typer.Option(None, help="Seconds (default: the file's, else 1)."),
+    as_json: bool = typer.Option(False, "--json", help="Print the full report as JSON."),
+) -> None:
+    """Score a movie's shots/scenes/credits regions against a hand-labelled boundary file
+    (precision / recall / F1 at ±tolerance; region IoU). Format: docs/LABELING.md."""
+    import json as _json
+
+    from sqlalchemy import select
+
+    from amm.core.db import session_scope
+    from amm.db.models import Region, Scene, Shot
+    from amm.services.evaluation import LabelError, LabelRegion, evaluate, load_labels
+
+    try:
+        lab = load_labels(labels)
+    except LabelError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(2) from None
+    with session_scope() as s:
+        shots = list(
+            s.scalars(select(Shot.start_s).where(Shot.movie_id == movie).order_by(Shot.idx))
+        )
+        scenes = list(
+            s.scalars(select(Scene.start_s).where(Scene.movie_id == movie).order_by(Scene.idx))
+        )
+        regions = [
+            LabelRegion(r.kind, r.start_s, r.end_s)
+            for r in s.scalars(select(Region).where(Region.movie_id == movie))
+        ]
+    if not shots:
+        console.print(f"[red]✗[/] movie {movie} has no shots yet (run the shots stage)")
+        raise typer.Exit(1)
+    report = evaluate(lab, shots[1:], scenes[1:] if scenes else None, regions, tolerance)
+    if as_json:
+        console.print_json(_json.dumps(report))
+        return
+    table = Table(box=None)
+    for col in ("level", "pred", "labels", "TP", "precision", "recall", "F1", "mean |Δ| s"):
+        table.add_column(col, justify="right" if col != "level" else "left")
+    for level in ("shots", "scenes"):
+        r = report.get(level)
+        if r:
+            off = r["mean_abs_offset_s"]
+            table.add_row(level, str(r["n_pred"]), str(r["n_true"]), str(r["tp"]),
+                          f"{r['precision']:.3f}", f"{r['recall']:.3f}", f"{r['f1']:.3f}",
+                          "—" if off is None else f"{off:.3f}")  # fmt: skip
+    console.print(f"[bold]{labels.name}[/] vs movie {movie} @ ±{report['tolerance_s']:g} s")
+    console.print(table)
+    for k, v in (report.get("regions") or {}).items():
+        console.print(f"  region {k}: {v}")
+    for level in ("shots", "scenes"):
+        r = report.get(level)
+        if r and (r["misses"] or r["false_positives"]):
+            miss = ", ".join(f"{t:.2f}" for t in r["misses"][:20])
+            fp = ", ".join(f"{t:.2f}" for t in r["false_positives"][:20])
+            console.print(f"  {level} misses: {miss or '—'}")
+            console.print(f"  {level} false positives: {fp or '—'}")
 
 
 @db_app.command("upgrade")

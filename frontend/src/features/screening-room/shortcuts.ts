@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { PlayerController } from '@/features/player/controller';
 import type { TimelineEngine } from '@/features/timeline/engine';
@@ -16,6 +16,8 @@ export const SCREENING_SHORTCUTS: [string[], string][] = [
   [[',', '.'], 'Previous / next frame'],
   [['←', '→'], 'Previous / next shot (±5 s without shots)'],
   [['⇧', '←/→'], 'Previous / next scene (±30 s without scenes)'],
+  [['S'], 'Split the scene at the playhead'],
+  [['⇧', 'S'], 'Merge with the nearer neighbouring scene'],
   [['[', ']'], 'Timeline zoom out / in'],
   [['\\'], 'Fit the whole film'],
   [['<', '>'], 'Slower / faster'],
@@ -30,7 +32,20 @@ export const SCREENING_SHORTCUTS: [string[], string][] = [
   [['⇧', 'F'], 'Fullscreen'],
 ];
 
-export function useScreeningShortcuts(player: PlayerController, engine: TimelineEngine) {
+export interface ScreeningActions {
+  /** Split (S) or merge (⇧S) the scene at the playhead. */
+  sceneEdit?: (op: 'split' | 'merge', t: number) => void;
+}
+
+export function useScreeningShortcuts(
+  player: PlayerController,
+  engine: TimelineEngine,
+  actions: ScreeningActions = {},
+) {
+  const actionsRef = useRef(actions);
+  useEffect(() => {
+    actionsRef.current = actions;
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || isTyping(e.target)) return;
@@ -81,6 +96,11 @@ export function useScreeningShortcuts(player: PlayerController, engine: Timeline
           break;
         case 'End':
           player.seek(player.state.duration);
+          break;
+        case 's':
+        case 'S':
+          if (!actionsRef.current.sceneEdit) return;
+          actionsRef.current.sceneEdit(k === 's' ? 'split' : 'merge', player.now());
           break;
         case 'c':
           prefs.toggle('subtitles');

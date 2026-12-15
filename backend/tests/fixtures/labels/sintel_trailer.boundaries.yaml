@@ -1,0 +1,56 @@
+# Sintel trailer (tests/fixtures/downloaded/sintel_trailer-480p.mp4; © Blender Foundation, CC BY 3.0).
+# Format: docs/LABELING.md
+#
+# How these were made: by looking at frames, not from any detector's output. First 4 fps contact
+# sheets of the whole trailer, then 24 fps per-frame strips around every visible change, to pick the
+# first frame of each new shot (t = frame / 24). Gradual transitions give the frames they span.
+# Labelled by Claude (P05 session) from rendered frames; a human should spot-check before using
+# them for fine-grained tuning. Scene labels in a trailer are a judgement call (it is a montage):
+# only clear changes of place/sequence are marked.
+# Checked at full size: 17.0 s, 30.33 s and 30.75 s look like cuts in thumbnails but are continuous
+# shots (whip motion, a foreground object passing), so they are NOT boundaries.
+format: amm-boundaries/1
+media:
+  file: sintel_trailer-480p.mp4
+  duration_s: 52.208
+  fps: 24
+  frames: 1253
+labeler: Claude (visual frame inspection)
+date: 2026-12-15
+method: 4 fps contact sheets → 24 fps strips around each change
+tolerance_s: 1.0
+ignore:
+  - [0.0, 1.8]          # the trailer opens on black and fades in: not a boundary either way
+shots:
+  - {t: 5.0, kind: dissolve, span: [4.917, 5.083]}     # f120 mountain whites out into the snow field
+  - {t: 9.333, kind: fade, span: [8.4, 9.333]}         # f224 walker fades to black; presenter card cuts in
+  - {t: 11.75, kind: fade, span: [11.25, 12.083]}      # card fades out; old man fades in
+  - 13.917                                             # f334 cut: old man → Sintel close-up
+  - {t: 16.5, kind: fade, span: [15.75, 16.5]}         # f396 Sintel fades to black; cut to the snow fight
+  - 16.833                                             # f404 cut: Sintel (high angle) → the bald fighter
+  - {t: 17.5, kind: fade, span: [17.5, 18.333]}        # f420 cut to black; the corridor fades in
+  - {t: 21.75, kind: fade, span: [21.333, 22.083]}     # corridor fades out; market fades in
+  - 23.792                                             # f571 cut: Sintel → burning city
+  - 25.875                                             # f621 cut: dragon pass → dragon in the sky
+  - 27.417                                             # f658 cut: dragon → Sintel's face
+  - {t: 28.0, kind: fade, span: [28.0, 28.542]}        # f672 cut to black; Sintel + dragon fade in
+  - {t: 32.125, kind: fade, span: [31.958, 32.458]}    # fade through black → dragon flight
+  - {t: 35.542, kind: dissolve, span: [35.0, 36.083]}  # dragon flight dissolves into the desert
+  - {t: 41.25, kind: dissolve, span: [40.417, 42.083]} # logo fades in over the desert, desert fades out
+  - {t: 47.417, kind: fade, span: [46.5, 47.5]}        # logo fades out; "COMING SOON"
+  - 48.458                                             # f1163 cut: billing block
+  - 51.0                                               # f1224 cut to black
+scenes:
+  - 9.333     # snow field → presenter card
+  - 11.75     # card → the old man's hut
+  - 16.5      # hut → snow fight
+  - 17.5      # fight → corridor
+  - 21.75     # corridor → market
+  - 23.792    # market → the dragon attack / flight sequence
+  - 35.542    # flight → desert
+  - 41.25     # desert → title
+  - 47.417    # title → end cards
+regions:
+  - {kind: opening_credits, start: 9.333, end: 11.75}  # "The Blender Foundation presents"
+  - {kind: title_card, start: 41.25, end: 47.417}
+  - {kind: end_credits, start: 47.417, end: 51.0}       # "COMING SOON" + billing block

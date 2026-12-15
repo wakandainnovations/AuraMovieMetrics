@@ -48,6 +48,7 @@ export const SEGMENT_KINDS = [
   'face_track',
   'chapter',
   'subtitle',
+  'region',
 ] as const;
 export type SegmentKindName = (typeof SEGMENT_KINDS)[number];
 

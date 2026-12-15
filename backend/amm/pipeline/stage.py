@@ -10,6 +10,7 @@ A stage is a versioned, idempotent unit of work over one movie. It declares:
 
 Stages report progress with `ctx.progress(fraction, message)`, write log lines with `ctx.log(...)`,
 call `ctx.check_cancelled()` at safe points, and may persist sub-step state with `ctx.checkpoint`.
+Stages that store rows (shots, scenes…) write them in `with ctx.db() as s:` (one transaction).
 """
 
 from __future__ import annotations
@@ -17,15 +18,19 @@ from __future__ import annotations
 import json
 import os
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event
-from typing import Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from amm.core.storage import atomic_output, ensure_not_source, safe_child
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session, sessionmaker
 
 ResourceClass = Literal["gpu-heavy", "cpu", "io"]
 LogLevel = Literal["debug", "info", "warning", "error"]
@@ -82,6 +87,7 @@ class StageContext:
     _log: Callable[[str, LogLevel], None] = lambda m, lvl: None
     _update_movie: Callable[[dict[str, Any]], None] = lambda fields: None
     _stop_reason: Callable[[], str] = lambda: "cancelled"
+    _sessions: sessionmaker[Session] | None = None
 
     # -- reporting ---------------------------------------------------------------------------
     def progress(self, fraction: float, message: str | None = None) -> None:
@@ -101,6 +107,14 @@ class StageContext:
     def update_movie(self, **fields: Any) -> None:
         """Write columns of the `movies` row (e.g. duration_s after probing)."""
         self._update_movie(fields)
+
+    @contextmanager
+    def db(self) -> Iterator[Session]:
+        """A session in one transaction (committed on success, rolled back on error)."""
+        if self._sessions is None:
+            raise RuntimeError("this stage context has no database")
+        with self._sessions.begin() as s:
+            yield s
 
     # -- paths -------------------------------------------------------------------------------
     def path(self, rel: str | Path) -> Path:

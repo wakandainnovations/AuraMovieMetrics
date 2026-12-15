@@ -1,0 +1,25 @@
+# Ground truth for tests/fixtures/generated/cuts.mp4 (made by make_clips.py; see CUTS_TRUTH there).
+# Format: docs/LABELING.md
+format: amm-boundaries/1
+media:
+  file: cuts.mp4
+  duration_s: 28.0
+  fps: 25
+labeler: make_clips.py (synthetic, exact by construction)
+date: 2026-12-15
+method: constructed edit (not eyeballed)
+tolerance_s: 1.0
+shots:
+  - 3.0                                             # title card → testsrc2 (cut)
+  - 7.0                                             # cut
+  - {t: 11.5, kind: dissolve, span: [11.0, 12.0]}   # 1 s cross-fade
+  - {t: 14.5, kind: fade, span: [14.0, 15.0]}       # fade through black
+  - 18.0                                            # cut
+  - 21.0                                            # cut into the end credits
+scenes:
+  - 3.0                                             # title card ends
+  - 14.5                                            # fade to black = new scene
+  - 21.0                                            # end credits
+regions:
+  - {kind: title_card, start: 0.0, end: 3.0}
+  - {kind: end_credits, start: 21.0, end: 28.0}

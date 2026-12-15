@@ -25,6 +25,7 @@ from amm.pipeline.queue import claim_next_job
 from amm.pipeline.runner import JobRunner
 from amm.services import movies as svc
 from amm.services.media import fast_hash, ffprobe
+from tests.conftest import INGEST_STAGES
 
 pytestmark = pytest.mark.db
 
@@ -48,7 +49,7 @@ def analyze(
     path: Path,
     profile: str = "fast",
 ) -> tuple[int, int, str]:
-    reg = default_registry()
+    reg = default_registry().subset(INGEST_STAGES)
     with sf.begin() as s:
         sub = svc.submit_movie(s, settings, reg, pconfig, source_path=str(path), profile=profile)
         mid, jid = sub.movie.id, sub.job.id
@@ -251,7 +252,7 @@ def test_source_changed_after_submit_fails_cleanly(
 ) -> None:
     src = tmp_path / "film.mkv"
     shutil.copy2(clips / "bars.mkv", src)
-    reg = default_registry()
+    reg = default_registry().subset(INGEST_STAGES)
     with sf.begin() as s:
         jid = svc.submit_movie(s, pipe_settings, reg, fast_pconfig, source_path=str(src)).job.id
     shutil.copy2(clips / "bars.avi", src)  # swapped under us

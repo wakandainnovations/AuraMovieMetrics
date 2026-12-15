@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -119,3 +120,14 @@ def clips() -> Path:
     from tests.fixtures.make_clips import generate
 
     return generate()
+
+
+INGEST_STAGES = ("ingest", "proxy", "audio", "thumbnails", "waveform")
+
+
+@pytest.fixture(scope="session")
+def ingest_registry() -> Any:
+    """The P03 ingest family only: tests of the orchestrator/API don't need the ML stages."""
+    from amm.pipeline import default_registry
+
+    return default_registry().subset(INGEST_STAGES)

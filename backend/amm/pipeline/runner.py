@@ -508,6 +508,7 @@ class JobRunner:
             _log=log_line,
             _update_movie=update_movie,
             _stop_reason=lambda: stop_reason["value"],
+            _sessions=self.sf,
         )
 
     def _flush_job_progress(self, state: _JobState) -> None:

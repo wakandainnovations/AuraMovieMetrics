@@ -400,6 +400,92 @@ class FfmpegRun:
             self.on_progress(max(0.0, min(0.999, t / self.duration_s)))
 
 
+class RawFrames:
+    """Decode video to raw RGB frames through a pipe: `for batch in RawFrames(...)` yields uint8
+    arrays shaped [n, height, width, 3] (n ≤ `batch`).
+
+    `vf` must end at the output size (e.g. `fps=24,scale=48:27`). With an `fps=` filter, frame
+    `k` is at `k / fps` seconds. `should_stop()` is polled between batches and terminates ffmpeg
+    (then MediaCancelled). Leaving the loop early also terminates it. `on_pid` records the child
+    for orphan cleanup."""
+
+    def __init__(
+        self,
+        src: Path,
+        vf: str,
+        width: int,
+        height: int,
+        *,
+        batch: int = 256,
+        input_args: Sequence[str] = (),
+        should_stop: Callable[[], bool] | None = None,
+        on_pid: Callable[[int | None], None] | None = None,
+    ) -> None:
+        self.src, self.vf, self.width, self.height = src, vf, width, height
+        self.batch, self.input_args = batch, list(input_args)
+        self.should_stop, self.on_pid = should_stop, on_pid
+        self.frames_read = 0
+        self.stderr_tail: deque[str] = deque(maxlen=20)
+
+    def __iter__(self) -> Any:
+        import numpy as np
+
+        cmd = [
+            tool("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-threads", "0",
+            *self.input_args, "-i", str(self.src), "-an", "-sn", "-dn",
+            "-vf", self.vf, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
+        ]  # fmt: skip
+        frame_bytes = self.width * self.height * 3
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            bufsize=frame_bytes * 8,
+            start_new_session=True,
+        )
+        if self.on_pid:
+            self.on_pid(proc.pid)
+
+        def pump_stderr() -> None:
+            assert proc.stderr is not None
+            for line in proc.stderr:
+                text = line.decode(errors="replace").strip()
+                if text:
+                    self.stderr_tail.append(text)
+
+        err = threading.Thread(target=pump_stderr, daemon=True)
+        err.start()
+        finished = False
+        try:
+            assert proc.stdout is not None
+            want = frame_bytes * self.batch
+            while True:
+                if self.should_stop and self.should_stop():
+                    raise MediaCancelled("cancelled")
+                buf = proc.stdout.read(want)
+                if not buf:
+                    break
+                n = len(buf) // frame_bytes
+                if n:
+                    self.frames_read += n
+                    arr = np.frombuffer(buf[: n * frame_bytes], np.uint8)
+                    yield arr.reshape(n, self.height, self.width, 3)
+                if len(buf) < want:
+                    break
+            rc = proc.wait()
+            err.join(timeout=2)
+            finished = True
+            if rc != 0:
+                tail = " | ".join(list(self.stderr_tail)[-4:]) or f"exit code {rc}"
+                raise MediaError(f"ffmpeg decode failed: {tail}")
+        finally:
+            if not finished and proc.poll() is None:
+                _terminate(proc)  # type: ignore[arg-type]
+            if self.on_pid:
+                self.on_pid(None)
+
+
 def _terminate(proc: subprocess.Popen[str]) -> None:
     try:
         os.killpg(proc.pid, signal.SIGTERM)

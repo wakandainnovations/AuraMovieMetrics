@@ -199,8 +199,8 @@ columns, resolution_hz, stage_version)`. It writes the parquet atomically and up
 
 ### GET /api/movies/{id}/segments?kinds=scene,shot,...&from=&to=&subtitle_track=&limit=20000
 
-Interval data, keyed by kind. Kinds stored in the DB: `shot scene song utterance audio_event bgm_cue
-face_track`. Kinds read from ingest outputs: `chapter subtitle`. A kind with no data (yet) returns an
+Interval data, keyed by kind. Kinds stored in the DB: `shot scene region song utterance audio_event
+bgm_cue face_track`. Kinds read from ingest outputs: `chapter subtitle`. A kind with no data (yet) returns an
 empty list.
 
 ```
@@ -213,3 +213,42 @@ empty list.
 example `dominant_emotion` and `scene_types` for scenes. For subtitles, `meta` reports `{ track,
 language, tracks: [...] }`. The track used is `subtitle_track` if given, otherwise the default text
 track, otherwise the first text track.
+
+P05 data fields:
+
+- **shot**: `idx, transition_in (start|cut|dissolve|fade), confidence, brightness, saturation,
+  keyframes: [{kind: start|mid|sharpest, t, webp, jpg}]`. The keyframe paths are relative to the
+  movie dir, so serve them with `GET /api/movies/{id}/media/{path}`.
+- **scene**: `idx, confidence, source (auto|human), region, shot_count, rationale,
+  boundary_source (start|score|forced|max_split|human), signals: {visual, transition, audio,
+  transcript, …}` (the scores at the scene's opening boundary), plus the P13 fields as they arrive.
+  A credits scene is labelled with its region (for example "End credits").
+- **region**: `group` = `kind` (`opening_credits | title_card | end_credits`), and `data = {kind,
+  confidence, source, evidence}`. The evidence holds the cue statistics that support the region.
+
+## Scene corrections (P05)
+
+A person corrects scenes by splitting or merging them. Each edit is saved as an annotation
+(`target_type = scene`, `field = boundary`), and the scenes are re-derived from the saved plan
+(`scenes/plan.json`) without running models again. Edits survive a re-run of the `scenes` stage.
+
+### GET /api/movies/{id}/scenes/edits
+
+`{ movie_id, items: [SceneEdit] }`, oldest first. `SceneEdit = { id, op: split|merge, at_s, note,
+created_at, applied_s, snapped }`. `applied_s` is where the edit took effect, and `null` when it
+had no effect (for example a merge whose boundary another edit already removed).
+
+### POST /api/movies/{id}/scenes/edits `{ op: split|merge, at_s, note? }` → 201
+
+- **split** cuts the scene at `at_s`. It snaps to the nearest shot cut within `snap_s` (1 s) and
+  sets `snapped: true` when it does.
+- **merge** removes the scene boundary nearest `at_s`, within max(`snap_s`, 0.5 s). Send the
+  current scene's start to merge it with the previous scene, or its end to merge it with the next.
+
+Returns `{ edit: SceneEdit, scenes: <count>, scene: {idx, start_s, end_s, source, confidence} }`.
+Errors: `409` when the scenes stage has not run yet, `422` when there is nothing to split or merge
+there (nothing is saved).
+
+### DELETE /api/movies/{id}/scenes/edits/{edit_id}
+
+Undoes one edit and re-derives the scenes. Returns the remaining edits, like GET.

@@ -9,7 +9,10 @@ PLAN_TABLES = {
     "movie_scorecards", "predictor_features", "social_links", "validation_results",
     "annotations", "llm_calls",
 }  # fmt: skip
-PIPELINE_TABLES = {"job_events"}  # P03: append-only job log streamed over SSE
+PIPELINE_TABLES = {
+    "job_events",  # P03: append-only job log streamed over SSE
+    "regions",  # P05: opening/end credits and title card spans (used by P08)
+}
 
 
 def test_all_plan_tables_modelled() -> None:

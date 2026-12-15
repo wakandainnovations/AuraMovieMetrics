@@ -32,6 +32,7 @@ MEDIA_TYPES = {
     ".vtt": "text/vtt; charset=utf-8",
     ".json": "application/json",
     ".jpg": "image/jpeg",
+    ".webp": "image/webp",
     ".wav": "audio/wav",
     ".srt": "application/x-subrip; charset=utf-8",
     ".ass": "text/plain; charset=utf-8",

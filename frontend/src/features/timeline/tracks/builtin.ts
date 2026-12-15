@@ -133,12 +133,23 @@ export const shotTrack: TrackDef<SegmentsData, SegmentsOptions> = {
   id: 'shots',
   label: 'Shots',
   icon: Scissors,
+  type: 'ticks',
+  height: 18,
+  order: 2,
+  description: 'A tick per cut, taller for dissolves and fades (P05); ←/→ step between them',
+  useData: (ctx) => useSegmentTrack(ctx, 'shot', 'shots'),
+};
+
+export const regionTrack: TrackDef<SegmentsData, SegmentsOptions> = {
+  id: 'credits',
+  label: 'Credits',
+  icon: Captions,
   type: 'segments',
   height: 22,
-  order: 2,
-  description: 'Shot boundaries (P05); ←/→ step between them',
-  options: { labelOf: () => null },
-  useData: (ctx) => useSegmentTrack(ctx, 'shot', 'shots'),
+  order: 3,
+  description: 'Opening credits, title card and end credits (P05)',
+  useData: (ctx) =>
+    useSegmentTrack(ctx, 'region', 'regions', { emptyNote: 'No credits found yet' }),
 };
 
 export const audioEventTrack: TrackDef<SegmentsData, SegmentsOptions> = {
@@ -167,6 +178,7 @@ registerTrack(sceneTrack);
 registerTrack(audioEventTrack);
 registerTrack(presenceTrack);
 registerTrack(shotTrack);
+registerTrack(regionTrack);
 registerTrack(chapterTrack);
 registerTrack(filmstripTrack);
 registerTrack(waveformTrack);

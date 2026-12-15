@@ -58,7 +58,11 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
   const shot: Segment[] = [];
   for (let t = 0, i = 0; t < duration; i++) {
     const len = 1.5 + r() * 7;
-    shot.push(seg('shot', i, t, t + len, `Shot ${i + 1}`, null, { idx: i }));
+    const u = r();
+    const transition_in = i === 0 ? 'start' : u < 0.05 ? 'fade' : u < 0.12 ? 'dissolve' : 'cut';
+    shot.push(
+      seg('shot', i, t, t + len, `Shot ${i + 1}`, null, { idx: i, transition_in, keyframes: [] }),
+    );
     t += len;
   }
   const scene: Segment[] = [];
@@ -71,6 +75,9 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
     const dom = pick(EMOTION_STACK_ORDER.slice(0, 11), r());
     scene.push(seg('scene', i, a.start_s, b.end_s, type.replace(/_/g, ' '), null, {
       idx: i, scene_types: [{ type, confidence: 0.6 + r() * 0.4 }], dominant_emotion: dom,
+      source: 'auto', shot_count: n, confidence: i ? 0.5 + r() * 0.5 : 1,
+      boundary_source: i ? 'score' : 'start',
+      rationale: i ? 'visual change 0.71 · transition cut' : 'start of the film',
     })); // prettier-ignore
     k += n;
   }
@@ -169,6 +176,10 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       song: [],
       utterance: [],
       bgm_cue: [],
+      region: [
+        seg('region', 0, 0, Math.min(90, duration * 0.03), 'Opening credits', 'opening_credits', { kind: 'opening_credits', confidence: 0.8 }),
+        seg('region', 1, duration - Math.min(300, duration * 0.05), duration, 'End credits', 'end_credits', { kind: 'end_credits', confidence: 0.9 }),
+      ], // prettier-ignore
     },
     series,
     catalog,
