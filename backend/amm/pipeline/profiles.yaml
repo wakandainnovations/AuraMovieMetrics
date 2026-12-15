@@ -23,6 +23,10 @@ pipeline:
     audio: 2
     thumbnails: 2
     waveform: 1
+    shots: 10
+    shot_embeddings: 4
+    credit_regions: 1
+    scenes: 1
 
 stages:
   ingest:
@@ -53,11 +57,98 @@ stages:
       - {file: waveform.json, peaks_per_s: 50}
       - {file: waveform_overview.json, peaks_per_s: 2}
 
+  # --- P05: shots → shot_embeddings → credit_regions → scenes ---------------------------------
+  shots:
+    detector: auto            # auto (TransNetV2; PySceneDetect if it cannot load) | transnetv2 | adaptive
+    device: auto              # auto | mps | cpu (MPS only after the crash probe passes, amm/ml/device.py)
+    threshold: 0.4            # TransNetV2 single-frame probability (0.5 in the paper; see PROGRESS P05)
+    batch: 4                  # 100-frame windows per forward pass
+    min_shot_s: 0.3           # shorter "shots" (flash frames, detector noise) merge into a neighbour
+    gradual_min_frames: 3     # a transition extent at least this long is a dissolve/fade, not a cut
+    fade_luma: 0.1            # a gradual transition with frames darker than this (0–1) is a fade
+    many_threshold: 0.5       # a transition's extent: the many-hot head's run above this…
+    black_luma: 0.03          # …plus adjacent near-black frames (a fade's black hold)…
+    max_black_hold_s: 1.0     # …up to this long on each side
+    many_detect_peak: 0.6     # slow dissolves the single head misses: a many-hot run peaking ≥ this…
+    many_detect_min_frames: 8 # …at least this long, is a gradual transition too (null = off)
+    adaptive:                 # PySceneDetect AdaptiveDetector (fallback / fast profile)
+      threshold: 3.0
+      min_scene_len: 8        # frames
+      window_width: 2
+      downscale: 8
+    sample_fps: 4.0           # analysis samples per second: stats, keyframes, text, scroll
+    analysis_width: 640       # decode width for samples (also the keyframe JPEG width cap)
+    keyframes:
+      start_offset_s: 0.25    # "start" keyframe: this far into the shot (skips transition frames)…
+      start_offset_frac: 0.15 # …but at most this fraction of the shot
+      jpeg_width: 640
+      jpeg_quality: 88
+      webp_width: 224
+      webp_quality: 70
+    dark_luma: 0.12           # a pixel darker than this (0–1) counts towards dark_frac
+    text:                     # text-likeness per sample (credits/title cards): gradient blobs
+      work_width: 640
+      min_h_frac: 0.012       # text line box height, as a fraction of frame height
+      max_h_frac: 0.12
+      min_aspect: 1.6         # box width / height
+      min_fill: 0.35          # foreground pixels / box area
+    scroll:
+      work_width: 320         # phase correlation between consecutive samples
+      min_response: 0.2       # weaker peaks are not a reliable shift
+  shot_embeddings:
+    backend: open_clip        # open_clip | color_hist (no weights; tests and offline machines)
+    model: ViT-B-16-SigLIP2-256
+    pretrained: webli
+    device: auto
+    batch: 32
+    kinds: [start, mid, sharpest]
+  credit_regions:
+    head_window_s: 600        # opening credits / title card are looked for in the first
+    head_window_frac: 0.2     #   min(head_window_s, frac × runtime)…
+    tail_window_s: 1200       # …end credits in the last min(tail_window_s, frac × runtime)
+    tail_window_frac: 0.3
+    text_min: 0.004           # text_density (box area / frame) for a sample to look like credits
+    dark_min: 0.55            # dark_frac for a "text on dark" sample
+    overlay_text_min: 0.012   # text over picture (not dark) needs more text
+    scroll_min_px_s: 0.03     # vertical scroll speed (frame heights / s) that counts as rolling
+    scroll_max_dx: 0.2        # horizontal drift allowed, relative to the vertical shift
+    smooth_s: 1.5             # median-smooth the per-sample credit-likeness over this window
+    max_gap_s: 5.0            # gaps up to this long (a black card, a shot) stay inside a region
+    opening_max_gap_s: 30.0   # opening credits over footage: text runs this close form one region
+    min_title_s: 1.0          # shortest title card
+    max_title_s: 15.0
+    title_dark_min: 0.5       # next to opening credits, a title card is text on dark this often,
+    title_dark_frac: 0.85     # …near-black on average…
+    title_max_lines: 3        # …with a few big lines (dark textured story frames show many faint ones)
+    min_opening_s: 8.0        # opening credits: text runs adding up to at least this
+    min_end_s: 15.0           # end credits: at least this long…
+    end_slack_s: 60.0         # …and ending within this of the end of the film
+    snap_s: 1.0               # region edges snap to a shot boundary this close
+  scenes:
+    weights:                  # boundary score = weighted mean of the signals available
+      visual: 0.6             #   SigLIP shot-embedding discontinuity (shot_embeddings)
+      transition: 0.25        #   fades / dissolves / black gaps between shots (shots)
+      audio: 0.25             #   audio continuity hook (P06)
+      transcript: 0.25        #   transcript continuity hook (P07)
+    link_window: 4            # a shot links to any of the next N shots (shot/reverse-shot)…
+    link_window_s: 90.0       # …starting within this many seconds
+    visual_q_lo: 0.5          # discontinuity is normalised per film: the median link → 0…
+    visual_q_hi: 0.97         # …the 97th percentile → 1
+    transition_scores: {cut: 0.0, dissolve: 0.6, fade: 1.0, dark_gap: 0.8}
+    dark_gap_luma: 0.08       # a shot this dark between two others is a black gap
+    threshold: 0.5            # boundary score needed to start a new scene
+    min_scene_s: 8.0          # no auto boundary makes a scene shorter than this
+    max_scene_s: 420.0        # longer scenes are split at their strongest internal boundary
+    credits_force_boundaries: true
+    snap_s: 1.0               # human splits snap to a shot boundary this close
+    refiners: []              # refine_scenes extension point, applied in order (P13 adds "llm")
+
 profiles:
   fast:
     description: Sampled frames, core emotions, no stems
     stages:
       proxy: {x264_crf: 26, videotoolbox_quality: 55}
+      shots: {detector: adaptive, sample_fps: 2.0}
   standard:
     description: Full pipeline at default density
     stages: {}

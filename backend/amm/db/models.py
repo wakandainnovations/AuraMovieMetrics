@@ -157,6 +157,15 @@ class Shot(Base):
     color_palette: Mapped[list[Any]] = mapped_column(server_default="[]")
     aesthetic_score: Mapped[float | None] = mapped_column(Float)
     clip_tags: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P05: how the shot begins (start | cut | dissolve | fade), the transition's length, the
+    # detector's confidence for that boundary, Laplacian sharpness, keyframe images
+    # [{kind, t, jpg, webp}] and basic stats (luma/saturation mean+std, dark/text fractions…)
+    transition_in: Mapped[str | None] = mapped_column(String(16))
+    transition_s: Mapped[float | None] = mapped_column(Float)
+    boundary_confidence: Mapped[float | None] = mapped_column(Float)
+    sharpness: Mapped[float | None] = mapped_column(Float)
+    keyframe_files: Mapped[list[Any]] = mapped_column(server_default="[]")
+    stats: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
     __table_args__ = (UniqueConstraint("movie_id", "idx"),)
 
@@ -181,8 +190,31 @@ class Scene(Base):
     engagement: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     scores: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     human_feedback: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P05: confidence of the boundary that starts this scene, its signals + rationale, who made
+    # it (auto | refined | human), and the region it lies in (opening_credits, end_credits…)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    boundary: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    source: Mapped[str] = mapped_column(String(16), server_default="auto")
+    region: Mapped[str | None] = mapped_column(String(32))
 
     __table_args__ = (UniqueConstraint("movie_id", "idx"),)
+
+
+class Region(Base):
+    """Marked stretches of the film: opening_credits, title_card, end_credits (P05; P08 reads
+    them for credits OCR)."""
+
+    __tablename__ = "regions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    kind: Mapped[str] = mapped_column(String(32))
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(String(16), server_default="auto")
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Person(Base, TimestampMixin):

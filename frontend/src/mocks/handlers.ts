@@ -16,10 +16,16 @@ import type {
 import { ANALYSIS_PROFILES, MOVIE_SORTS, MOVIE_STATUSES } from '@/lib/api/types';
 
 import { downsampleSeries } from '@/features/timeline/series-cache';
-import { SEGMENT_KINDS, type SegmentKindName } from '@/lib/api/timeline';
+import type { SceneEdit } from '@/lib/api/scenes';
+import { SEGMENT_KINDS, type Segment, type SegmentKindName } from '@/lib/api/timeline';
 
 import { seedMovies } from './data';
-import { DEMO_MEDIA_BASE, DEMO_MOVIE_ID, syntheticTimeline } from './timeline';
+import {
+  DEMO_MEDIA_BASE,
+  DEMO_MOVIE_ID,
+  syntheticTimeline,
+  type SyntheticTimeline,
+} from './timeline';
 
 /** Mirrors the backend DAG (amm/stages) and profiles.yaml weights. */
 const STAGE_DEFS: Pick<StageState, 'name' | 'label' | 'description' | 'resource' | 'depends_on'>[] =
@@ -419,9 +425,111 @@ function timelineHandlers(db: MockDb) {
   ];
 }
 
+/* Scene corrections (P05) on the synthetic timeline: the edits replay over the detected scenes,
+ * like the backend's re-derive (split snaps to a shot start within 1 s; merge removes the scene
+ * boundary nearest at_s within 0.5 s). */
+const baseScenes = new WeakMap<SyntheticTimeline, Segment[]>();
+const mockEdits = new Map<number, SceneEdit[]>();
+let nextEditId = 1;
+
+function rederiveScenes(tl: SyntheticTimeline, edits: SceneEdit[]): SceneEdit[] {
+  const base = baseScenes.get(tl) ?? tl.segments.scene;
+  baseScenes.set(tl, base);
+  let bounds = base.slice(1).map((s) => s.start_s);
+  const cuts = tl.segments.shot.map((s) => s.start_s);
+  const out = edits.map((e) => {
+    if (e.op === 'split') {
+      const near = cuts.reduce(
+        (b, c) => (Math.abs(c - e.at_s) < Math.abs(b - e.at_s) ? c : b),
+        -1e9,
+      );
+      const t = Math.abs(near - e.at_s) <= 1 ? near : e.at_s;
+      const ok = t > 0 && t < tl.duration && !bounds.some((b) => Math.abs(b - t) < 1e-6);
+      if (ok) bounds = [...bounds, t].sort((a, b) => a - b);
+      return { ...e, applied_s: ok ? t : null, snapped: ok && t !== e.at_s };
+    }
+    const near = bounds.reduce(
+      (b, c) => (Math.abs(c - e.at_s) < Math.abs(b - e.at_s) ? c : b),
+      -1e9,
+    );
+    const ok = Math.abs(near - e.at_s) <= 0.5;
+    if (ok) bounds = bounds.filter((b) => b !== near);
+    return { ...e, applied_s: ok ? near : null, snapped: false };
+  });
+  const edges = [0, ...bounds, tl.duration];
+  tl.segments.scene = edges.slice(0, -1).map((a, k) => {
+    const b = edges[k + 1] ?? tl.duration;
+    const same = base.find((s) => s.start_s === a && s.end_s === b);
+    if (same) return { ...same, id: `scene:${k}`, data: { ...same.data, idx: k } };
+    const from = base.find((s) => s.start_s <= a && s.end_s > a) ?? base[0];
+    return {
+      id: `scene:${k}`, kind: 'scene', start_s: a, end_s: b, label: `Scene ${k + 1}`, group: null,
+      data: { ...from?.data, idx: k, source: 'human', boundary_source: 'human', confidence: 1,
+              rationale: 'edited by a person', shot_count: cuts.filter((c) => c >= a && c < b).length },
+    } satisfies Segment;
+  }); // prettier-ignore
+  return out;
+}
+
+function sceneEditHandlers(db: MockDb) {
+  const tlOr404 = (id: number) => timelineFor(db, id);
+  return [
+    http.get('/api/movies/:id/scenes/edits', ({ params }) => {
+      const id = Number(params.id);
+      const tl = tlOr404(id);
+      const items = tl ? rederiveScenes(tl, mockEdits.get(id) ?? []) : [];
+      return HttpResponse.json({ movie_id: id, items });
+    }),
+    http.post('/api/movies/:id/scenes/edits', async ({ params, request }) => {
+      const id = Number(params.id);
+      const tl = tlOr404(id);
+      if (!tl) return HttpResponse.json({ detail: 'no scenes for this film yet' }, { status: 409 });
+      const body = (await request.json()) as { op: 'split' | 'merge'; at_s: number; note?: string };
+      const edit: SceneEdit = {
+        id: nextEditId++, op: body.op, at_s: body.at_s, note: body.note ?? null,
+        created_at: new Date().toISOString(), applied_s: null, snapped: false,
+      }; // prettier-ignore
+      const prev = mockEdits.get(id) ?? [];
+      const out = rederiveScenes(tl, [...prev, edit]);
+      const mine = out[out.length - 1];
+      if (!mine || mine.applied_s == null) {
+        rederiveScenes(tl, prev);
+        const detail =
+          body.op === 'merge' ? 'no scene boundary near there to merge' : 'cannot split there';
+        return HttpResponse.json({ detail }, { status: 422 });
+      }
+      mockEdits.set(id, [...prev, edit]);
+      const probe = body.op === 'merge' ? body.at_s : mine.applied_s;
+      const sc = tl.segments.scene.find((s) => s.start_s <= probe + 1e-6 && s.end_s > probe + 1e-6);
+      return HttpResponse.json(
+        {
+          edit: mine,
+          scenes: tl.segments.scene.length,
+          scene: sc ? { idx: sc.data.idx, start_s: sc.start_s, end_s: sc.end_s, source: sc.data.source, confidence: sc.data.confidence } : null,
+        },
+        { status: 201 },
+      ); // prettier-ignore
+    }),
+    http.delete('/api/movies/:id/scenes/edits/:editId', ({ params }) => {
+      const id = Number(params.id);
+      const tl = tlOr404(id);
+      const prev = mockEdits.get(id) ?? [];
+      const keep = prev.filter((e) => e.id !== Number(params.editId));
+      if (!tl || keep.length === prev.length)
+        return HttpResponse.json(
+          { detail: `Edit ${String(params.editId)} not found` },
+          { status: 404 },
+        );
+      mockEdits.set(id, keep);
+      return HttpResponse.json({ movie_id: id, items: rederiveScenes(tl, keep) });
+    }),
+  ];
+}
+
 export function createHandlers(db: MockDb) {
   return [
     ...timelineHandlers(db),
+    ...sceneEditHandlers(db),
     http.get('/api/movies', async ({ request }) => {
       await delay(db.latencyMs);
       tick(db);

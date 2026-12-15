@@ -14,15 +14,17 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 
 from amm.api.app import app
-from amm.api.deps import get_pipeline, get_sessionmaker
+from amm.api.deps import get_pipeline, get_registry, get_sessionmaker
 from amm.core.config import Settings, get_settings
 from amm.db.models import Job, Movie
 from amm.pipeline import default_registry
 from amm.pipeline.profiles import PipelineConfig
 from amm.pipeline.queue import claim_next_job
 from amm.pipeline.runner import JobRunner
+from tests.conftest import INGEST_STAGES
 
 pytestmark = pytest.mark.db
+REG = default_registry().subset(INGEST_STAGES)  # the ML stages are tested in test_shots_scenes
 
 
 @pytest.fixture
@@ -32,6 +34,7 @@ def client(
     app.dependency_overrides[get_sessionmaker] = lambda: sf
     app.dependency_overrides[get_settings] = lambda: pipe_settings
     app.dependency_overrides[get_pipeline] = lambda: fast_pconfig
+    app.dependency_overrides[get_registry] = lambda: REG
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
@@ -47,7 +50,7 @@ def clip(clips: Path, tmp_path: Path) -> Path:
 
 def run_worker(sf: sessionmaker[Session], s: Settings, pc: PipelineConfig) -> None:
     while (jid := claim_next_job(sf, "test-host:9")) is not None:
-        JobRunner(sf, s, default_registry(), pc, "test-host:9").run_job(jid)
+        JobRunner(sf, s, REG, pc, "test-host:9").run_job(jid)
 
 
 def loc_msgs(res: Any) -> dict[str, str]:
@@ -127,7 +130,7 @@ def test_analyze_flow_list_detail_dedup(
 
     jd = client.get(f"/api/jobs/{job['id']}").json()
     assert jd["status"] == "done" and jd["progress"] == 1.0
-    assert [s["name"] for s in jd["stages"]] == default_registry().names
+    assert [s["name"] for s in jd["stages"]] == REG.names
     assert all(s["status"] == "done" and s["runtime_s"] is not None for s in jd["stages"])
     assert ["ingest", "proxy"] in jd["edges"]
     assert client.get("/api/movies/999999").status_code == 404
@@ -212,7 +215,7 @@ def test_cancel_retry_rerun_endpoints(
     }
 
     pipeline = client.get("/api/pipeline").json()
-    assert [s["name"] for s in pipeline["stages"]] == default_registry().names
+    assert [s["name"] for s in pipeline["stages"]] == REG.names
     assert set(pipeline["profiles"]) == {"fast", "standard", "deep"}
 
 

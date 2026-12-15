@@ -209,7 +209,10 @@ export class PlayerController {
       return;
     }
     const b = dir > 0 ? nextBoundary(starts, t) : prevBoundary(starts, t);
-    if (b !== null) this.seek(b);
+    // land on the first frame that starts at or after the boundary, so the frame shown (and
+    // the shot/scene the panels read) is the new one even when b is not frame-aligned
+    const fps = this.state.fps;
+    if (b !== null) this.seek(fps > 0 ? Math.ceil(b * fps - 1e-6) / fps : b);
     else if (dir < 0) this.seek(0);
   }
 

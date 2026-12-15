@@ -189,8 +189,9 @@ open:
 | Space | Play / pause |
 | J / K / L | Shuttle back / stop / forward (press again for 2×, 4×, 8×; reverse is emulated with seeks) |
 | , / . | Previous / next frame (seeks land mid-frame, `(n + 0.5) / fps`) |
-| ← / → | Previous / next shot (±5 s until shots exist, in P05) |
-| ⇧← / ⇧→ | Previous / next scene (±30 s until scenes exist) |
+| ← / → | Previous / next shot (±5 s when a film has no shots). Lands on the first frame of the new shot |
+| ⇧← / ⇧→ | Previous / next scene (±30 s when a film has no scenes) |
+| S · ⇧S | Split the scene at the playhead (snaps to a cut within 1 s) · merge with the nearer neighbour. A toast offers Undo |
 | [ / ] | Timeline zoom out / in (whole film down to a 2 s window); `\` fits the film |
 | < / > | Slower / faster (0.25×–2×) |
 | Home / End | Start / end |
@@ -237,7 +238,12 @@ generated key art from the movie's dominant emotions), `EmotionMix` (stacked sha
 Screening Room pieces:
 - `src/features/player/`: the player, its controls and the overlay registry.
 - `src/features/timeline/`: the engine, the track registry and the track types `segments · lanes ·
-  markers · line · area · stream · waveform · filmstrip`.
+  markers · ticks · line · area · stream · waveform · filmstrip`. The P05 tracks:
+  - **Scenes**: blocks in alternating neutral tones. The colour becomes the dominant emotion once
+    P11 exists.
+  - **Shots**: `ticks`, a hairline per cut. Dissolves and fades get a taller `accent` tick. Hover
+    shows the shot and how it began.
+  - **Credits**: regions for the opening credits, the title card and the end credits.
 - `src/features/screening-room/`: the rail and dock, the panel registry and the panels.
 
 Later prompts add tracks with `registerTrack()`, rail panels with `registerPanel()` and video

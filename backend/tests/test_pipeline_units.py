@@ -56,7 +56,10 @@ def test_registry_rejects_unknown_deps_and_duplicates() -> None:
 
 def test_builtin_dag_and_profiles_validate() -> None:
     reg = default_registry()
-    assert reg.names == ["ingest", "proxy", "audio", "thumbnails", "waveform"]
+    assert reg.names == [
+        "ingest", "proxy", "audio", "thumbnails", "waveform",
+        "shots", "shot_embeddings", "credit_regions", "scenes",
+    ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
     assert set(PROFILE_NAMES) <= set(cfg.data.profiles)
@@ -71,8 +74,10 @@ def test_fingerprints_cascade_downstream() -> None:
     reg1 = default_registry()
     base = cfg.fingerprints(reg1, "standard")
     deep = cfg.fingerprints(reg1, "deep")
-    # deep only changes proxy config → proxy and its dependent thumbnails change
-    assert {n for n in base if base[n] != deep[n]} == {"proxy", "thumbnails"}
+    # deep only changes proxy config → proxy and everything that reads the proxy change
+    assert {n for n in base if base[n] != deep[n]} == {
+        "proxy", "thumbnails", "shots", "shot_embeddings", "credit_regions", "scenes",
+    }  # fmt: skip
 
     reg2 = Registry()
     for n in reg1.names:

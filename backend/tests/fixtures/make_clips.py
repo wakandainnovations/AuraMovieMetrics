@@ -11,6 +11,9 @@ for checking audio/video sync and waveform peaks later). Formats and codecs vary
     bars.mov    Motion JPEG + PCM, 29.97 fps
     bars.webm   VP9 + Opus
     silent.mp4  H.264, no audio
+    cuts.mp4    28 s edit with known shot boundaries (cuts, a dissolve, a fade through black), a
+                title card and scrolling end credits; ground truth in CUTS_TRUTH and
+                tests/fixtures/labels/cuts.boundaries.yaml (P05)
     tone.wav    audio only (must be rejected as "not a video")
     still.png   a single image (must be rejected)
     garbage.mp4 random bytes with a video extension (must be rejected)
@@ -103,8 +106,107 @@ SPECS: dict[str, list[str]] = {
 }  # fmt: skip
 
 
+# --- cuts.mp4: a tiny "film" for shot/scene/credits tests -----------------------------------
+# Each segment is (source, seconds). Joins: "cut" (concat) or an xfade of 1 s centred on the
+# boundary. Text cards are rendered with Pillow (this ffmpeg build has no drawtext).
+CUTS_FPS = 25
+CUTS_SEGMENTS: list[tuple[str, float]] = [
+    ("title", 3.0),  # 0-3   title card: big white text on black
+    ("testsrc2", 4.0),  # 3-7
+    ("mandelbrot", 5.0),  # 7-12  (dissolves into the next from 11 to 12)
+    ("smptehdbars", 4.0),  # 11-15 (fades through black into the next from 14 to 15)
+    ("cellauto", 4.0),  # 14-18
+    ("rgbtestsrc", 3.0),  # 18-21
+    ("credits", 7.0),  # 21-28 scrolling end credits
+]
+CUTS_JOINS = ["cut", "cut", "dissolve", "fadeblack", "cut", "cut"]
+CUTS_TRUTH = {
+    "duration_s": 28.0,
+    "shots": [3.0, 7.0, 11.5, 14.5, 18.0, 21.0],  # boundary = centre of a gradual transition
+    "transitions": {11.5: "dissolve", 14.5: "fade"},
+    "scenes": [3.0, 14.5, 21.0],
+    "regions": [
+        {"kind": "title_card", "start_s": 0.0, "end_s": 3.0},
+        {"kind": "end_credits", "start_s": 21.0, "end_s": 28.0},
+    ],
+}
+CREDIT_LINES = [
+    "", "", "", "Directed by", "A. N. Example", "", "Written by", "B. Placeholder",
+    "", "Music by", "C. Synthesizer", "", "Cinematography", "D. Lens", "", "Edited by",
+    "E. Splice", "", "Produced by", "F. Budget", "G. Schedule", "", "Cast", "H. Hero",
+    "I. Villain", "J. Sidekick", "", "Thanks for watching",
+]  # fmt: skip
+
+
+def _text_card(path: Path, lines: list[str], size: tuple[int, int], font_px: int) -> None:
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", size, (0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default(size=font_px)
+    step = int(font_px * 1.5)
+    y = max(0, (size[1] - step * len(lines)) // 2)  # centred when it fits, else from the top
+    for line in lines:
+        w = draw.textlength(line, font=font)
+        draw.text(((size[0] - w) / 2, y), line, fill=(235, 235, 235), font=font)
+        y += step
+    img.save(path)
+
+
+def make_cuts_clip(out: Path) -> None:
+    w, h = (int(x) for x in SIZE.split("x"))
+    title, credits = OUT / "_title.png", OUT / "_credits.png"
+    _text_card(title, ["THE TEST REEL"], (w, h), 30)
+    _text_card(credits, CREDIT_LINES, (w, 22 * len(CREDIT_LINES) + h), 15)
+    cred_h = 22 * len(CREDIT_LINES) + h
+    args: list[str] = []
+    for src, dur in CUTS_SEGMENTS:
+        if src in ("title", "credits"):
+            args += ["-loop", "1", "-framerate", str(CUTS_FPS), "-t", str(dur),
+                     "-i", str(title if src == "title" else credits)]  # fmt: skip
+        else:
+            args += ["-f", "lavfi", "-t", str(dur), "-i", f"{src}=size={SIZE}:rate={CUTS_FPS}"]
+    norm = f"fps={CUTS_FPS},format=yuv420p,setsar=1,settb=AVTB"
+    graph: list[str] = []
+    for i, (src, _dur) in enumerate(CUTS_SEGMENTS):
+        if src == "credits":
+            speed = (cred_h - h) / CUTS_SEGMENTS[i][1]
+            graph.append(f"[{i}:v]crop={w}:{h}:0:'min({cred_h - h},t*{speed:.3f})',{norm}[s{i}]")
+        else:
+            graph.append(f"[{i}:v]scale={w}:{h},{norm}[s{i}]")
+    cur, t = "s0", CUTS_SEGMENTS[0][1]
+    for i, join in enumerate(CUTS_JOINS, start=1):
+        nxt, out_label = f"s{i}", f"j{i}"
+        if join == "cut":
+            graph.append(f"[{cur}][{nxt}]concat=n=2:v=1:a=0[{out_label}]")
+            t += CUTS_SEGMENTS[i][1]
+        else:
+            kind = "fade" if join == "dissolve" else "fadeblack"
+            graph.append(
+                f"[{cur}][{nxt}]xfade=transition={kind}:duration=1:offset={t - 1:g}[{out_label}]"
+            )
+            t += CUTS_SEGMENTS[i][1] - 1
+        cur = out_label
+    total = t
+    audio = AUDIO.replace(f"d={DURATION}", f"d={total:g}")
+    cmd = [
+        "ffmpeg", "-hide_banner", "-nostdin", "-v", "error", "-y", *args,
+        "-f", "lavfi", "-i", audio,
+        "-filter_complex", ";".join(graph),
+        "-map", f"[{cur}]", "-map", f"{len(CUTS_SEGMENTS)}:a",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "50",
+        "-c:a", "aac", "-b:a", "64k", "-t", f"{total:g}", str(out),
+    ]  # fmt: skip
+    subprocess.run(cmd, check=True)
+
+
 def spec_hash() -> str:
-    blob = json.dumps({"specs": SPECS, "audio": AUDIO, "srt": SRT, "ch": CHAPTERS, "v": 1})
+    blob = json.dumps(
+        {
+            "specs": SPECS, "audio": AUDIO, "srt": SRT, "ch": CHAPTERS, "v": 3,
+            "cuts": [CUTS_SEGMENTS, CUTS_JOINS, CREDIT_LINES, CUTS_FPS],
+        }
+    )  # fmt: skip
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
@@ -112,7 +214,7 @@ def generate(force: bool = False) -> Path:
     """Create every clip (idempotent). Returns the output directory."""
     OUT.mkdir(parents=True, exist_ok=True)
     stamp = OUT / ".stamp"
-    names = [*SPECS, "garbage.mp4"]
+    names = [*SPECS, "garbage.mp4", "cuts.mp4"]
     fresh = stamp.is_file() and stamp.read_text() == spec_hash()
     if not force and fresh and all((OUT / n).is_file() for n in names):
         return OUT
@@ -124,6 +226,7 @@ def generate(force: bool = False) -> Path:
         cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-v", "error", "-y", *filled, str(OUT / name)]
         subprocess.run(cmd, check=True)
     (OUT / "garbage.mp4").write_bytes(os.urandom(64 * 1024))
+    make_cuts_clip(OUT / "cuts.mp4")
     stamp.write_text(spec_hash())
     return OUT
 

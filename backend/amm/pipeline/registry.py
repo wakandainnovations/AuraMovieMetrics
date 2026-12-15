@@ -82,6 +82,14 @@ class Registry:
             chosen |= self.upstream(n)
         return self.order(chosen)
 
+    def subset(self, names: Iterable[str]) -> Registry:
+        """A new registry with only these stages and everything they depend on (same order).
+        Tests use it to run one stage family without the heavy ML stages."""
+        sub = Registry()
+        for n in self.plan(names):
+            sub.register(self.get(n))
+        return sub
+
     def edges(self) -> list[tuple[str, str]]:
         return [(d, n) for n, cls in self._stages.items() for d in cls.depends_on]
 

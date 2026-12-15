@@ -1,7 +1,10 @@
 """Interval data for the timeline: one generic `Segment` shape over many sources.
 
-DB-backed kinds (filled by later stages): shot, scene, song, utterance, audio_event, bgm_cue,
-face_track. File-backed kinds (from ingest outputs): chapter, subtitle (WebVTT cues).
+DB-backed kinds (filled by later stages): shot, scene, region, song, utterance, audio_event,
+bgm_cue, face_track. File-backed kinds (from ingest outputs): chapter, subtitle (WebVTT cues).
+
+Paths in `data` (keyframes) are relative to the movie's data dir; the client serves them through
+`/api/movies/{id}/media/<path>`.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from amm.core.storage import UnsafePathError, safe_child
-from amm.db.models import AudioEvent, BgmCue, FaceTrack, Scene, Shot, Song, Utterance
+from amm.db.models import AudioEvent, BgmCue, FaceTrack, Region, Scene, Shot, Song, Utterance
 
 
 @dataclass
@@ -48,6 +51,14 @@ def _shot(r: Shot) -> Segment:
             "camera_motion": r.camera_motion,
             "motion_energy": r.motion_energy,
             "brightness": r.brightness,
+            "saturation": r.saturation,
+            "transition_in": r.transition_in,
+            "confidence": r.boundary_confidence,
+            "keyframes": [
+                {"kind": k.get("kind"), "t": k.get("t"), "webp": k.get("webp"), "jpg": k.get("jpg")}
+                for k in (r.keyframe_files or [])
+                if isinstance(k, dict)
+            ],
         },
     )
 
@@ -55,7 +66,13 @@ def _shot(r: Shot) -> Segment:
 def _scene(r: Scene) -> Segment:
     types = [t for t in (r.scene_types or []) if isinstance(t, dict)]
     top = max(types, key=lambda t: float(t.get("confidence") or 0), default=None)
-    label = str(top["type"]).replace("_", " ") if top and top.get("type") else f"Scene {r.idx + 1}"
+    if top and top.get("type"):
+        label = str(top["type"]).replace("_", " ")
+    elif r.region:
+        label = REGION_LABELS.get(r.region, r.region.replace("_", " ").capitalize())
+    else:
+        label = f"Scene {r.idx + 1}"
+    b = r.boundary or {}
     return Segment(
         f"scene:{r.idx}",
         "scene",
@@ -70,7 +87,33 @@ def _scene(r: Scene) -> Segment:
             "time_of_day": r.time_of_day,
             "summary": r.summary,
             "dominant_emotion": (r.audience_emotion or {}).get("dominant"),
+            "confidence": r.confidence,
+            "source": r.source,
+            "region": r.region,
+            "shot_count": len(r.shot_ids or []),
+            "rationale": b.get("rationale"),
+            "boundary_source": b.get("source"),
+            "signals": b.get("signals") or {},
         },
+    )
+
+
+REGION_LABELS = {
+    "opening_credits": "Opening credits",
+    "title_card": "Title card",
+    "end_credits": "End credits",
+}
+
+
+def _region(r: Region) -> Segment:
+    return Segment(
+        f"region:{r.id}",
+        "region",
+        r.start_s,
+        r.end_s,
+        REGION_LABELS.get(r.kind, r.kind.replace("_", " ").capitalize()),
+        r.kind,
+        {"kind": r.kind, "confidence": r.confidence, "source": r.source, "evidence": r.data},
     )
 
 
@@ -162,6 +205,7 @@ class _DbKind:
 DB_KINDS: dict[str, _DbKind] = {
     "shot": _DbKind(Shot, _shot, Shot.idx),
     "scene": _DbKind(Scene, _scene, Scene.idx),
+    "region": _DbKind(Region, _region, Region.start_s),
     "song": _DbKind(Song, _song, Song.start_s),
     "utterance": _DbKind(Utterance, _utterance, Utterance.start_s),
     "audio_event": _DbKind(AudioEvent, _audio_event, AudioEvent.start_s),

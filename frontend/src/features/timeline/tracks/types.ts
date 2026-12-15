@@ -182,6 +182,48 @@ registerTrackType<SegmentsData, SegmentsOptions>({
   },
 });
 
+/** A transition's kind, from `data.transition_in` (shots, P05). */
+const transitionOf = (s: Segment) => {
+  const k = s.data.transition_in;
+  return typeof k === 'string' ? k : null;
+};
+
+/**
+ * Shot ticks: one hairline per shot start. Gradual transitions (dissolve, fade) are drawn taller
+ * in the accent color. When the zoom puts several cuts in one pixel column they share a tick, so
+ * the cost is O(visible shots) and the strip never turns into a solid bar.
+ */
+registerTrackType<SegmentsData, SegmentsOptions>({
+  type: 'ticks',
+  draw: (rc, d) => {
+    const { ctx, view, width, height, colors } = rc;
+    const [i0, i1] = visibleRange(d.index, view.start, view.end);
+    ctx.fillStyle = colors.s2;
+    ctx.fillRect(0, height / 2 - 0.5, width, 1);
+    let lastPx = -1;
+    for (let i = i0; i < i1; i++) {
+      const s = d.items[i]!;
+      if (s.start_s < view.start || s.start_s > view.end || s.start_s <= 0) continue;
+      const x = Math.round(timeToX(s.start_s, view, width));
+      const kind = transitionOf(s);
+      const gradual = kind === 'dissolve' || kind === 'fade';
+      if (x === lastPx && !gradual) continue;
+      lastPx = x;
+      ctx.fillStyle = gradual ? colors.accent : colors.muted;
+      const h = gradual ? height - 4 : height * 0.55;
+      ctx.fillRect(x, (height - h) / 2, 1, h);
+    }
+  },
+  hit: (d, o, t) => {
+    const i = itemAt(d.index, t);
+    const s = d.items[i];
+    if (!s) return null;
+    const label = (o?.labelOf ? o.labelOf(s) : s.label) ?? s.kind;
+    const k = transitionOf(s);
+    return `${label}${k && k !== 'start' ? ` · in by ${k}` : ''} · ${rangeText(s)}`;
+  },
+});
+
 // ---------------------------------------------------------------- series (line / area / stream)
 export interface LineOptions {
   column?: string;
