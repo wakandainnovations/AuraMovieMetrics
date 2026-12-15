@@ -13,7 +13,8 @@ Evidence per frame (at `frame_hz`, 10 Hz by default), each in [0, 1]:
 Class scores combine them (weights in profiles.yaml, `audio_segmentation.fusion`):
 
     voice    = vocal gate · max(ina_speech, tag_speech / speech_norm)
-    sing     = vocal gate · tag_singing / singing_norm
+    sing     = vocal gate · max(tag_singing / singing_norm,
+                               w · ina_music · ramp(tag_music) · (1 - ramp(tag_speech)))
     musical  = music_act · max(ina_music, tag_music / music_norm)
     speech            = voice · (1 - musical) · (1 - sing)
     speech_over_music = voice · musical · (1 - sing)
@@ -77,6 +78,11 @@ class FusionConfig(_M):
     # ina calls sung voice "music" (spoken voice "speech"): ina music + a strong vocal stem is
     # singing evidence at this weight (the vocal gate keeps instrumental cues out)
     ina_music_singing_weight: float = 0.8
+    # ...but only where the tagger hears music and not speech: ina calls shouting crowds and
+    # fights "music" too. Ramps over raw AudioSet probabilities: music support rises lo→hi,
+    # the speech veto falls lo→hi
+    ina_singing_music_tag: tuple[float, float] = (0.1, 0.25)
+    ina_singing_speech_veto: tuple[float, float] = (0.1, 0.25)
 
 
 class SmoothingConfig(_M):
@@ -174,6 +180,10 @@ def evidence(
     return ev
 
 
+def _ramp(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
+    return np.asarray(np.clip((x - lo) / max(hi - lo, 1e-6), 0, 1))
+
+
 def class_scores(ev: dict[str, np.ndarray], cfg: FusionConfig, have_ina: bool) -> np.ndarray:
     """[n, 6] unnormalised class scores in CLASSES order."""
     gate = np.sqrt(ev["vocal_act"]) * ev["vocal_share"]  # quiet but clear voices still count
@@ -181,7 +191,10 @@ def class_scores(ev: dict[str, np.ndarray], cfg: FusionConfig, have_ina: bool) -
     voice = gate * (np.maximum(ev["ina_speech"], tag_voice) if have_ina else tag_voice)
     sing_tag = np.clip(ev["tag_singing"] / cfg.singing_norm, 0, 1)
     if have_ina:
-        sing_tag = np.maximum(sing_tag, cfg.ina_music_singing_weight * ev["ina_music"])
+        support = _ramp(ev["tag_music"], *cfg.ina_singing_music_tag) * (
+            1 - _ramp(ev["tag_speech"], *cfg.ina_singing_speech_veto)
+        )
+        sing_tag = np.maximum(sing_tag, cfg.ina_music_singing_weight * ev["ina_music"] * support)
     sing = gate * sing_tag
     tag_mus = np.clip(ev["tag_music"] / cfg.music_norm, 0, 1)
     musical = ev["music_act"] * (np.maximum(ev["ina_music"], tag_mus) if have_ina else tag_mus)

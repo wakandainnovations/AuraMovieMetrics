@@ -182,7 +182,9 @@ stages:
       effects_gain: 0.8
       noenergy_weight: 0.5
       ina_active_weight: 0.7  # ina hears speech/music/noise: a quiet frame, not silence
-      ina_music_singing_weight: 0.8  # ina "music" + a strong vocal stem = singing evidence
+      ina_music_singing_weight: 0.8  # ina "music" + a strong vocal stem = singing evidence,
+      ina_singing_music_tag: [0.1, 0.25]    # ...only if the tagger hears music (ramp) and not
+      ina_singing_speech_veto: [0.1, 0.25]  # speech: shouting that ina calls "music" stays speech
     smoothing:
       switch_cost: 6.0        # Viterbi: −log probability of changing class (higher = stickier)
       floor: 0.02
