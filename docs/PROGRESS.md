@@ -14,7 +14,7 @@
 | P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
 | P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (`dd41783`) |
 | P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main (`a85a2af`) |
-| P06 | Audio analysis | ✅ done | 2026-12-15 | branch `p06-audio` → main (`TBD`) |
+| P06 | Audio analysis | ✅ done | 2026-12-15 | branch `p06-audio` → main (`dd73265`) |
 | P07 | ASR / translation / diarization | ⬜ todo | | |
 | P08 | Credits OCR + TMDB | ⬜ todo | | |
 | P09 | Faces + identity + leads | ⬜ todo | | |
