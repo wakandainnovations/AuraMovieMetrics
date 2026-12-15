@@ -333,10 +333,29 @@ class AudioEvent(Base):
     movie_id: Mapped[int] = _movie_fk()
     start_s: Mapped[float] = mapped_column(Float)
     end_s: Mapped[float] = mapped_column(Float)
-    label: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(64))  # curated category id (taxonomy/audio.yaml)
     confidence: Mapped[float] = mapped_column(Float)
+    source: Mapped[str | None] = mapped_column(String(16))  # mix | music | both
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
     __table_args__ = (Index("ix_audio_events_movie_start", "movie_id", "start_s"),)
+
+
+class AudioSegment(Base):
+    """One run of a single audio class: speech, singing, music, speech_over_music, effects or
+    silence (P06 `audio_segmentation`)."""
+
+    __tablename__ = "audio_segments"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    label: Mapped[str] = mapped_column(String(32))
+    confidence: Mapped[float] = mapped_column(Float)
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (Index("ix_audio_segments_movie_start", "movie_id", "start_s"),)
 
 
 class BgmCue(Base):
@@ -353,6 +372,10 @@ class BgmCue(Base):
     theme_role: Mapped[str | None] = mapped_column(String(32))  # hero / villain / romance…
     energy: Mapped[float | None] = mapped_column(Float)
     mood: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    confidence: Mapped[float | None] = mapped_column(Float)  # how well the cue fits its theme
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # drops, rationale…
+
+    __table_args__ = (Index("ix_bgm_cues_movie_start", "movie_id", "start_s"),)
 
 
 class MetricSeries(Base, TimestampMixin):

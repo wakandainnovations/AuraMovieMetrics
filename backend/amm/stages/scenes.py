@@ -25,11 +25,11 @@ from amm.services import scenes as svc
 class ScenesStage(Stage):
     name = "scenes"
     version = "1"
-    depends_on = ("shots", "shot_embeddings", "credit_regions")
+    depends_on = ("shots", "shot_embeddings", "credit_regions", "audio_features")
     resource = "cpu"
     config_model = svc.ScenesConfig  # type: ignore[assignment]
     label = "Scenes"
-    description = "Shots → scenes (visual + transition signals; audio/transcript hooks)"
+    description = "Shots → scenes (visual, transition and audio signals; transcript hook)"
 
     def run(self, ctx: StageContext) -> dict[str, Any]:
         from amm.stages.shot_embeddings import load_shot_embeddings

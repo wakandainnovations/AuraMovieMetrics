@@ -39,7 +39,23 @@ const SCENE_TYPES = [
   'climax',
 ];
 const CHARACTERS = ['Hero', 'Heroine', 'Villain', 'Mentor', 'Friend', 'Mother'];
-const EVENTS = ['Explosion', 'Applause', 'Whistle', 'Gunshot', 'Crowd cheer', 'Laughter'];
+/** [category, display, group, icon] as in backend/amm/taxonomy/audio.yaml. */
+const EVENTS = [
+  ['explosion', 'Explosion', 'action', 'bomb'],
+  ['applause', 'Applause', 'crowd', 'hand'],
+  ['whistle', 'Whistle', 'crowd', 'megaphone'],
+  ['gunshot', 'Gunshot', 'action', 'crosshair'],
+  ['cheering', 'Cheering', 'crowd', 'party-popper'],
+  ['laughter', 'Laughter', 'human', 'laugh'],
+  ['temple_bells', 'Temple / church bells', 'music', 'bell'],
+  ['rain', 'Rain', 'nature', 'cloud-rain'],
+] as const;
+const AUDIO_CLASS_IDS = ['speech', 'speech_over_music', 'singing', 'music', 'effects', 'silence'];
+const AUDIO_CLASS_LABEL: Record<string, string> = {
+  speech: 'Speech', speech_over_music: 'Speech over music', singing: 'Singing', music: 'Music',
+  effects: 'Effects', silence: 'Silence',
+}; // prettier-ignore
+const MOODS = ['heroic', 'tense', 'sad', 'romantic', 'action', 'calm'];
 
 const cache = new Map<string, SyntheticTimeline>();
 
@@ -112,13 +128,74 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
   const audio_event: Segment[] = [];
   for (let i = 0; i < Math.round(duration / 40); i++) {
     const t = r() * duration;
+    const [category, display, group, icon] = pick(EVENTS, r());
+    const peak = 0.15 + r() * 0.5;
     audio_event.push(
-      seg('audio_event', i, t, t + 0.5 + r() * 3, pick(EVENTS, r()), null, {
-        confidence: 0.5 + r() / 2,
-      }),
+      seg('audio_event', i, t, t + 0.5 + r() * 3, display, category, {
+        category, group, icon, confidence: peak, source: r() < 0.5 ? 'mix' : 'both',
+        rationale: `${display}: peak ${peak.toFixed(2)} (mock)`,
+      }), // prettier-ignore
     );
   }
   audio_event.sort((a, b) => a.start_s - b.start_s);
+
+  // audio classes: contiguous runs; songs inside "song" scenes
+  const audio_class: Segment[] = [];
+  for (let t = 0, i = 0; t < duration; i++) {
+    const inSong = scene.some(
+      (sc) =>
+        (sc.data.scene_types as { type: string }[] | undefined)?.[0]?.type === 'song' &&
+        sc.start_s <= t &&
+        sc.end_s > t,
+    );
+    const id = inSong
+      ? r() < 0.7
+        ? 'singing'
+        : 'music'
+      : pick(AUDIO_CLASS_IDS.slice(0, 6), r() * 0.999);
+    const len = id === 'silence' ? 1 + r() * 3 : 4 + r() * 25;
+    const conf = 0.55 + r() * 0.4;
+    audio_class.push(
+      seg('audio_class', i, t, t + len, AUDIO_CLASS_LABEL[id] ?? id, id, {
+        class: id, confidence: conf, scores: { [id]: conf }, rationale: `${AUDIO_CLASS_LABEL[id]} (mock)`,
+      }), // prettier-ignore
+    );
+    t += len;
+  }
+
+  // BGM cues: 5 themes, theme 1-3 recurring; a drop in some cues
+  const bgm_cue: Segment[] = [];
+  const bgm_drop: Segment[] = [];
+  const themeCount: Record<number, number> = {};
+  const themeOf: number[] = [];
+  for (let t = 30, i = 0; t < duration - 60; i++) {
+    const theme = 1 + Math.floor(r() * 5);
+    themeCount[theme] = (themeCount[theme] ?? 0) + 1;
+    themeOf.push(theme);
+    const len = 20 + r() * 120;
+    const drops =
+      r() < 0.35
+        ? [{ t: Math.round((t + len * (0.2 + r() * 0.6)) * 10) / 10, low: 0.1, rise: 0.55 }]
+        : [];
+    const mood = pick(MOODS, r());
+    bgm_cue.push(
+      seg('bgm_cue', i, t, t + len, `Theme ${theme}`, String(theme), {
+        theme_id: theme, recurring: theme <= 3, theme_size: 0, energy: 0.3 + r() * 0.6,
+        mood: { [mood]: 0.6, calm: 0.2 }, top_mood: mood, drops, rationale: `Theme ${theme} (mock)`,
+      }), // prettier-ignore
+    );
+    drops.forEach((d, k) =>
+      bgm_drop.push(
+        seg('bgm_drop', i * 10 + k, d.t, d.t, 'BGM drop', String(theme), { ...d, theme_id: theme }),
+      ),
+    );
+    t += len + 10 + r() * 200;
+  }
+  bgm_cue.forEach((c, k) => {
+    const th = themeOf[k] ?? 1;
+    c.data.theme_size = themeCount[th] ?? 1;
+    c.data.recurring = (themeCount[th] ?? 1) > 1 && th <= 3;
+  });
   const face_track: Segment[] = [];
   let ft = 0;
   for (const s of shot) {
@@ -154,14 +231,32 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       (r() - 0.5) * 8 +
       (i > n * 0.85 ? 12 : 0);
 
+  // 10 Hz audio series: short-term loudness (LUFS) and music energy (0-1)
+  const n10 = Math.floor(duration * 10);
+  const t10 = new Float64Array(n10);
+  const lufs = new Float64Array(n10);
+  const energy = new Float64Array(n10);
+  for (let i = 0; i < n10; i++) {
+    const x = i / 10;
+    t10[i] = x;
+    energy[i] = Math.max(0, Math.min(1, 0.45 + 0.3 * Math.sin(x / 61) + 0.2 * Math.sin(x / 7.3)));
+    lufs[i] = -24 + 8 * Math.sin(x / 43) + 4 * Math.sin(x / 3.1);
+  }
+
   const series = {
     'emotion.audience': { t, columns, dt: 1 },
     'engagement.predicted': { t, columns: { value: engagement }, dt: 1 },
+    'audio.loudness': { t: t10, columns: { short_term: lufs }, dt: 0.1 },
+    'audio.music_energy': { t: t10, columns: { value: energy }, dt: 0.1 },
   };
   const catalog: SeriesCatalogItem[] = [
     { key: 'emotion.audience', resolution_hz: 1, columns: fams, stage_version: 'mock', summary: { n, columns: fams } },
     { key: 'engagement.predicted', resolution_hz: 1, columns: ['value'], stage_version: 'mock',
       summary: { n, columns: ['value'], stats: { value: { min: 0, max: 100 } } } },
+    { key: 'audio.loudness', resolution_hz: 10, columns: ['short_term'], stage_version: 'mock',
+      summary: { n: n10, label: 'Loudness', unit: 'LUFS', integrated_lufs: -23.4 } },
+    { key: 'audio.music_energy', resolution_hz: 10, columns: ['value'], stage_version: 'mock',
+      summary: { n: n10, label: 'Music energy', unit: '0-1' } },
   ]; // prettier-ignore
 
   const out: SyntheticTimeline = {
@@ -171,11 +266,13 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       scene,
       chapter,
       subtitle,
+      audio_class,
       audio_event,
       face_track,
       song: [],
       utterance: [],
-      bgm_cue: [],
+      bgm_cue,
+      bgm_drop,
       region: [
         seg('region', 0, 0, Math.min(90, duration * 0.03), 'Opening credits', 'opening_credits', { kind: 'opening_credits', confidence: 0.8 }),
         seg('region', 1, duration - Math.min(300, duration * 0.05), duration, 'End credits', 'end_credits', { kind: 'end_credits', confidence: 0.9 }),

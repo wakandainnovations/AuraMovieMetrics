@@ -359,6 +359,15 @@ function demoMedia(): MovieDetail['media'] {
       { language: 'eng', title: 'English', kind: 'text', default: true, forced: false, url: null },
     ],
     chapters: [],
+    stems: {
+      sample_rate: 8000,
+      model: 'demo-clicks',
+      approximate: false,
+      items: ['dialogue', 'music', 'vocals', 'other'].map((name) => ({
+        name,
+        url: `${b}/stems/${name}.flac`,
+      })),
+    },
   };
 }
 

@@ -99,6 +99,12 @@ Serves generated artifacts from `$AMM_DATA_DIR/<id>/` with **HTTP Range** (`206`
 segments, dotfiles (`.checkpoints`, partials), absolute paths and symlinks that escape the movie
 dir all give 404. The source movie is never served.
 
+`.flac` is served as `audio/flac`. The stems are listed on `GET /api/movies/{id}` as
+`media.stems = { sample_rate, model, approximate, items: [{ name, url }] }` (`null` before
+`audio_separation`). Names: `dialogue music vocals drums bass other`. `approximate` is true for
+the `hpss` fallback separator. The FLACs have no seek table, so a seek reads from the nearest
+frame header (fast enough on localhost).
+
 ## POST /api/movies/{id}/rerun
 
 `{ "stage": "proxy", "downstream": true }` → `201 Job` (kind `rerun_stage`, priority over new
@@ -200,7 +206,7 @@ columns, resolution_hz, stage_version)`. It writes the parquet atomically and up
 ### GET /api/movies/{id}/segments?kinds=scene,shot,...&from=&to=&subtitle_track=&limit=20000
 
 Interval data, keyed by kind. Kinds stored in the DB: `shot scene region song utterance audio_event
-bgm_cue face_track`. Kinds read from ingest outputs: `chapter subtitle`. A kind with no data (yet) returns an
+audio_class bgm_cue bgm_drop face_track`. Kinds read from ingest outputs: `chapter subtitle`. A kind with no data (yet) returns an
 empty list.
 
 ```
@@ -225,6 +231,27 @@ P05 data fields:
   A credits scene is labelled with its region (for example "End credits").
 - **region**: `group` = `kind` (`opening_credits | title_card | end_credits`), and `data = {kind,
   confidence, source, evidence}`. The evidence holds the cue statistics that support the region.
+
+P06 data fields:
+
+- **audio_class**: `label` = the class (`speech | speech_over_music | singing | music | effects |
+  silence`, ids and order from `taxonomy/audio.yaml`), and `data = {scores, evidence, rationale}`.
+  `scores` are the mean fused class scores over the segment. `evidence` holds the inputs: the
+  inaSpeechSegmenter shares, the AudioSet tag means and the stem activities.
+- **audio_event**: `group` = the event group (`action crowd human alarm nature music`), `label` =
+  the display name, and `data = {category, display, group, icon, peak, mean, peak_s, source
+  (mix|music|both), per_source, audioset_top: [{label, p}], rationale}`.
+- **bgm_cue**: `label` = `Theme N` (`group` = theme id), and `data = {theme_id, energy, mood,
+  confidence, recurring, theme_size, drops: [{t, low, high, rise}], windows, split_reason,
+  rationale}`. A theme is recurring when two or more cues share it.
+- **bgm_drop**: a point (`start_s == end_s` = the steepest rise), expanded from the cues'
+  `drops`. `group` = theme id, and `data = {t, low, high, rise, theme_id, cue_id}`.
+
+P06 series (`/series`): `audio.class` (per-class probabilities), `audio.events` (per-category
+scores, 1 Hz), `audio.loudness` (`short_term`, `momentary` LUFS, 10 Hz), `audio.music_energy`,
+`audio.flux`, `audio.dynamics` (`dynamic_range` dB), `audio.rhythm` (`onset_rate`, `tempo`,
+`tempo_strength`), `audio.silence`, and `audio.intelligibility` (`snr_db`, dialogue vs music stem,
+NaN outside speech).
 
 ## Scene corrections (P05)
 

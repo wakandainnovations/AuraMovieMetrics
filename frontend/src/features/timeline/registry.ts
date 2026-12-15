@@ -5,6 +5,7 @@ import { emotionColor, type EmotionFamilyId, type Theme } from '@/design/emotion
 import type { MovieDetail } from '@/lib/api';
 
 import type { Viewport } from './math';
+import type { SeriesCache } from './series-cache';
 
 /* ---------------------------------------------------------------------------------------------
  * Two registries:
@@ -97,6 +98,8 @@ export interface TrackData<D> {
 export interface TrackDataCtx {
   movieId: number;
   movie: MovieDetail | null;
+  /** Series tiles for tracks that draw a catalog series (absent in the Timeline lab). */
+  seriesCache?: SeriesCache;
 }
 
 export interface TrackDef<D = unknown, O = unknown> {
@@ -112,6 +115,8 @@ export interface TrackDef<D = unknown, O = unknown> {
   options?: O;
   /** Hidden until the user turns it on. */
   defaultHidden?: boolean;
+  /** Generic track ids this track replaces (e.g. `series:audio.loudness`), so they are not added. */
+  claims?: string[];
   /** Hide the row entirely (not just collapse) while its data is empty. Default true. */
   hideWhenEmpty?: boolean;
   /** React hook (called once per row, always the same hook for a given def). */

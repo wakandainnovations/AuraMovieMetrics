@@ -63,6 +63,8 @@ export class PlayerController {
   private stopReverse: (() => void) | null = null;
   private pendingSeek: number | null = null;
   private fallbackDuration = 0;
+  /** Another source (the P06 stem mixer) plays the audio: volume/mute live in state only. */
+  private externalAudio = false;
 
   constructor(opts: { fps?: number | null; duration?: number | null } = {}) {
     this.store.setState({ fps: opts.fps && opts.fps > 0 ? opts.fps : 24 });
@@ -102,8 +104,7 @@ export class PlayerController {
       const d = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : 0;
       this.store.setState({
         duration: d || this.fallbackDuration,
-        volume: media.volume,
-        muted: media.muted,
+        ...(this.externalAudio ? {} : { volume: media.volume, muted: media.muted }),
       });
     };
     on('loadedmetadata', () => {
@@ -280,15 +281,38 @@ export class PlayerController {
   // ---------------------------------------------------------------- audio
   setVolume(v: number): void {
     if (!this.media) return;
-    this.media.volume = Math.min(1, Math.max(0, v));
+    const volume = Math.min(1, Math.max(0, v));
+    if (this.externalAudio) {
+      this.store.setState({ volume, muted: volume > 0 ? false : this.state.muted });
+      return;
+    }
+    this.media.volume = volume;
     if (this.media.volume > 0 && this.media.muted) this.media.muted = false;
     this.store.setState({ volume: this.media.volume, muted: this.media.muted });
   }
 
   toggleMute(): void {
     if (!this.media) return;
+    if (this.externalAudio) {
+      this.store.setState({ muted: !this.state.muted });
+      return;
+    }
     this.media.muted = !this.media.muted;
     this.store.setState({ muted: this.media.muted });
+  }
+
+  /**
+   * While on, the element stays muted and volume/mute only change state: the stem mixer (P06)
+   * reads them as its master level. Off restores the element to the state's volume/mute.
+   */
+  setExternalAudio(on: boolean): void {
+    this.externalAudio = on;
+    if (!this.media) return;
+    if (on) this.media.muted = true;
+    else {
+      this.media.volume = this.state.volume;
+      this.media.muted = this.state.muted;
+    }
   }
 
   // ---------------------------------------------------------------- fullscreen

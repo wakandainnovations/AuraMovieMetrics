@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 
+import type { StemMixer } from '@/features/player/stem-mixer';
 import type { TimelineEngine } from '@/features/timeline/engine';
 import type { PeakLevel } from '@/features/timeline/math';
 import type { SeriesCache } from '@/features/timeline/series-cache';
@@ -12,6 +13,8 @@ export interface ScreeningCtx {
   engine: TimelineEngine;
   seriesCache: SeriesCache;
   peaks: PeakLevel[] | null;
+  /** Stem mixer (P06), when the movie has separated stems. */
+  mixer: StemMixer | null;
 }
 
 export const ScreeningContext = createContext<ScreeningCtx | null>(null);

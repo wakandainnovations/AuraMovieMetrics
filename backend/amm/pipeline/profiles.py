@@ -95,12 +95,15 @@ class PipelineConfig:
         for name in registry.names:
             cls = registry.get(name)
             cfg = self.stage_config(registry, name, profile)
-            payload = {
+            payload: dict[str, Any] = {
                 "stage": name,
                 "version": cls.version,
                 "config": cfg.model_dump(mode="json"),
                 "deps": {d: out[d] for d in cls.depends_on},
             }
+            # only when present, so stages without extra inputs keep their fingerprints
+            if inputs := cls.fingerprint_inputs():
+                payload["inputs"] = inputs
             blob = json.dumps(payload, sort_keys=True, separators=(",", ":"))
             out[name] = hashlib.sha256(blob.encode()).hexdigest()
         return out

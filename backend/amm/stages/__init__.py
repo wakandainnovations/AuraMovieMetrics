@@ -3,8 +3,11 @@ must be registered before it, so keep this order):
 
     ingest ─┬─ proxy ─┬─ thumbnails
             │         └─ shots ─┬─ shot_embeddings ─┐
-            │                   ├─ credit_regions ──┴─ scenes
-            └─ audio ── waveform
+            │                   ├─ credit_regions ──┴─ scenes ◄─┐
+            └─ audio ─┬─ waveform                               │
+                      └─ audio_separation ─ audio_segmentation ─┬─ audio_events
+                                                                └─ audio_features ─ bgm_cues
+    (scenes also depends on audio_features: its audio continuity signal)
 """
 
 # isort: off
@@ -13,6 +16,11 @@ from amm.stages import proxy  # noqa: F401
 from amm.stages import audio  # noqa: F401
 from amm.stages import thumbnails  # noqa: F401
 from amm.stages import waveform  # noqa: F401
+from amm.stages import audio_separation  # noqa: F401
+from amm.stages import audio_segmentation  # noqa: F401
+from amm.stages import audio_events  # noqa: F401
+from amm.stages import audio_features  # noqa: F401
+from amm.stages import bgm_cues  # noqa: F401
 from amm.stages import shots  # noqa: F401
 from amm.stages import shot_embeddings  # noqa: F401
 from amm.stages import credit_regions  # noqa: F401

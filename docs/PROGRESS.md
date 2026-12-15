@@ -14,7 +14,7 @@
 | P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
 | P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (`dd41783`) |
 | P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main (`a85a2af`) |
-| P06 | Audio analysis | ⬜ todo | | |
+| P06 | Audio analysis | ✅ done | 2026-12-15 | branch `p06-audio` → main (`TBD`) |
 | P07 | ASR / translation / diarization | ⬜ todo | | |
 | P08 | Credits OCR + TMDB | ⬜ todo | | |
 | P09 | Faces + identity + leads | ⬜ todo | | |
@@ -103,6 +103,20 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-15 | Human scene corrections are annotations (`target_type=scene`, `field=boundary`, `{op, at_s}`). The scenes are re-derived by replaying the saved plan (`scenes/plan.json`) with all edits, so a correction takes ms and survives a `scenes` rerun. Later-stage columns are kept for spans an edit did not change | Corrections double as ground truth for calibration, and undo is just deleting the annotation |
 | 2026-12-15 | Keys S / ⇧S split the scene at the playhead and merge it with the nearer neighbour. ←/→ and ⇧←/→ now land on the first frame at or after the boundary | An e2e test caught that mid-frame snapping could land one frame *before* a boundary that is not frame-aligned, so the panel showed the previous scene |
 | 2026-12-15 | Tests use `Registry.subset(...)` to run only the stages they need, and `ctx.db()` gives a stage a transaction. `deep_merge` lets a profile override one nested key | The ingest/API tests stay fast now that the default DAG includes GPU stages |
+| 2026-12-15 | Audio ML runs in the main uv env: Demucs (`htdemucs_ft`, `shifts=0` for determinism), PANNs Cnn14_DecisionLevelMax (vendored model code + AudioSet label CSV, weights under `AMM_MODEL_DIR`), CLAP `laion/clap-htsat-unfused` (transformers). inaSpeechSegmenter 0.7.6 runs in a **subprocess** with small shims (TF/keras API drift) | ina pins old TF/numpy; isolating it keeps the main env current. PLAN suggested OpenL3 or CLAP: the unfused CLAP checkpoint loads cleanly in transformers and also gives the mood prompts |
+| 2026-12-15 | MPS: 1-D convolutions with output > 65536 samples are split into blocks (`ml/separation.py`) | They fail on MPS; tests compare the block path to torch on CPU |
+| 2026-12-15 | Separation runs in overlapping chunks (`chunk_s`, `context_s`, equal-power crossfade), writes FLAC parts and resumes from a checkpoint that records the stage fingerprint and chunk count. A skipped stage clears its checkpoint and calls the new `Stage.discard_partial` hook | An interrupted run once left 20 orphan part files after a later job reused the earlier result; a resume with other chunk settings would have stitched mismatched parts |
+| 2026-12-15 | The "effects stem" for events is the Demucs **music** stem (non-vocal sum). Events take the max over `mix` and `music` and record the source. The **dialogue** stem (vocals outside song regions) is written by `audio_segmentation`, because it needs the song regions | Demucs has no effects stem: effects land in drums/other. The ordering avoids a cycle |
+| 2026-12-15 | Audio class fusion: ina shares + AudioSet tags + stem activity, with a **relative** level floor (`max(-70, p95(mix dB) − 40)`), an ina-active silence discount, a `sqrt(vocal activity)·vocal share` gate, and singing = gate × max(tag singing, 0.8 · ina music). Viterbi smoothing with per-class min durations. All weights in `profiles.yaml` | An absolute floor called 52 % of Sintel (quiet mix, −23.8 LUFS) silence. Tag singing alone missed the aria; ina music + strong vocals catches it |
+| 2026-12-15 | Event thresholds are calibrated for **frame-level** PANNs output (transients 0.15 open / 0.07 release; ambient beds 0.25–0.35 with min durations); taxonomy v1.1.0 | Frame-level probabilities under a film mix sit well below clip-level ones (gunfire 0.15–0.25) |
+| 2026-12-15 | `Stage.fingerprint_inputs()` adds file hashes to a stage's fingerprint (only when non-empty, so other fingerprints are unchanged). The audio family uses the `audio.yaml` hash; the loader cache is keyed by it | Editing the taxonomy now re-runs exactly the audio stages, and workers no longer serve a stale taxonomy |
+| 2026-12-15 | BGM drops are only kept inside music cues; rises outside are counted in the log | The music stem also carries effects, so explosions looked like "drops" |
+| 2026-12-15 | Tempo peak uses parabolic interpolation of the autocorrelation | Integer lags quantise BPM in ~2 % steps (ToS read 139.5 / 142.9) |
+| 2026-12-15 | `fast` profile / tests: `hpss` separator (marked `approximate`), heuristic tagger (`heuristic_v2`), no ina, chroma embedder | Weight-free and seconds-fast; the soundtrack fixture checks every stage end to end |
+| 2026-12-15 | Stem mixer: Web Audio gain per stem, video routed through its own gain node, stems slaved to the video with rate nudging (deadband 12 ms, max ±5 %) and a hard seek past 250 ms. Stems load lazily (only audible ones). `PlayerController.setExternalAudio` hands volume/mute to the mixer | Keeps one clock (the video). Measured 6–8 ms steady drift on real Sintel stems |
+| 2026-12-15 | FLAC stems are served without a SEEKTABLE | libsndfile doesn't write one; seeks on localhost were not noticeably slower (seek → in sync within the 6 s check) |
+| 2026-12-15 | BGM theme colours: an 8-hue cycle; a theme heard once is muted grey. Neighbours ≥ 15 ΔE (≥ 8 CVD); ≥ 12 from muted | 15 from muted was not reachable with 8 hues that also clear 3:1 on all surfaces in light mode; "appears once" is also in the hover text |
+| 2026-12-15 | Test media for audio: Tears of Steel 720p (CC BY 3.0), "Votre Toast" by the USAF Singing Sergeants (public domain) and `songmix.mp4` built from Sintel + the aria + ToS (`scripts/make_songmix.sh`, `fetch_test_media.sh --audio`) | A known song over picture with known dialogue/battle sections gives a ground truth for class separation |
 
 ## Hand-off notes (latest first)
 
@@ -115,6 +129,82 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P06 — Audio analysis (2026-12-15)
+- **Built:**
+  - **`audio_separation`** (gpu-heavy): Demucs htdemucs_ft in overlapping chunks (resumable),
+    stems vocals/drums/bass/other + `music` (non-vocal sum) as FLAC under `audio/stems/`.
+  - **`audio_segmentation`**: per-frame class {speech, speech_over_music, singing, music, effects,
+    silence} from ina + PANNs tags + stem activity, Viterbi-smoothed into `audio_class` segments
+    with scores, evidence and a rationale. Song regions; the `dialogue` stem (vocals outside songs).
+  - **`audio_events`**: PANNs at 1 Hz on the mix and the music stem, 27 curated categories in
+    `taxonomy/audio.yaml` (icon, group, thresholds), hysteresis + merge; top AudioSet labels stored.
+  - **`audio_features`**: series `audio.loudness` (BS.1770 short-term + momentary), `dynamics`,
+    `flux`, `rhythm` (onset rate, tempo + strength), `music_energy`, `silence`, `intelligibility`
+    (dialogue vs music stem SNR in speech). Summary metrics in the outputs. Scenes now use it.
+  - **`bgm_cues`**: music cues from the music stem, CLAP embeddings per window, agglomerative
+    themes (recurring = ≥ 2 cues), CLAP mood prompts, BGM drops (rise after a low, inside cues).
+  - API: `audio_class` + `bgm_drop` segment kinds, `media.stems`, `.flac` serving.
+  - UI: tracks Audio classes, Loudness, Music energy, Audio events (icon markers), BGM cues
+    (theme colours + drop triangles), plus hidden intelligibility / tempo / flux / dynamics /
+    silence. **Audio panel**: class now + rationale, LUFS, SNR, energy meter; stem mixer (Original
+    / Dialogue only / Music only / Custom, per-stem slider + mute/solo, live sync readout); current
+    cue; nearby events that seek. Palettes in `src/design/audio.ts` (DESIGN.md §3b).
+- **Key files:** `backend/amm/stages/audio_*.py`, `bgm_cues.py`; `amm/services/audio_*.py`,
+  `bgm.py`; `amm/ml/{separation,audioset,ina,clap,audio_io}.py`; `amm/taxonomy/audio.yaml`;
+  migration `0004_audio.py`; `frontend/src/features/timeline/tracks/audio.tsx`,
+  `features/player/stem-mixer.ts`, `screening-room/panels/audio-panel.tsx`, `design/audio.ts`.
+- **How to verify:** `make test` (backend 157, vitest 142), `make lint`, `cd frontend && npx
+  playwright test` (11; the P06 test plays 8 s dialogue-only and asserts drift < 80 ms and that
+  only `dialogue.flac` loads). Real media: `scripts/fetch_test_media.sh --audio`, analyze, then
+  open the Screening Room → Audio panel. Screenshots: `docs/screenshots/p06/`.
+- **Deviations:** see the decisions log (music stem as the effects source, CLAP instead of
+  OpenL3, ina in a subprocess, `bgm_drop` as its own kind, the dialogue stem written by
+  segmentation).
+- **Known issues / TODO:**
+  - Speech is under-called in dense mixes: Sintel 3 % and ToS 9 % (+2 % speech over music) of
+    the runtime. Offline, 61 % (Sintel) and 63 % (ToS) of ina-speech frames become speech; the
+    rest goes to music/effects when score or effects are loud. P07's VAD/ASR should feed back.
+  - Event labels are right about the *moment* more often than the *category* (spot check below).
+    `train`/`rain`/`temple_bells` fire on score and engine rumble. Raise those thresholds or
+    require the mix source once more films are checked.
+  - A theme id has no role yet (hero/villain arrive in P11/P13).
+- **Metrics recorded (M-series Mac, MPS):**
+  - Separation: Demucs htdemucs_ft 3.1× realtime on Sintel (14.8 min, 15 chunks), 3.8× on the
+    trailer. Full audio chain on Sintel ≈ 7 min.
+  - Classes (share of runtime): Sintel music 47 %, effects 23 %, silence 19 %, singing 8 %,
+    speech 3 %; one song region 746.6–820.9 s (the end-credits song "I Moved On", correct).
+    songmix: song region 59–121 s vs the aria at 60–120 s (correct); singing 28 %.
+    ToS: music 64 %, effects 22 %, speech 9 %, speech over music 2 %.
+  - Features: Sintel −23.8 LUFS integrated, LRA 25.1 LU, dialogue SNR median 22.7 dB; ToS
+    −12.0 LUFS, LRA 20.8, SNR 7.7 dB (44 % of speech masked). Fixture tempo 120 ± 4 and LUFS
+    match pyloudnorm.
+  - BGM: Sintel 17 cues → 6 themes (3 recurring), 5 drops; ToS 18 cues → 5 themes (4
+    recurring), 3 drops.
+  - **Stem sync, real Sintel stems in Chrome:** 60 s of Dialogue only from 1:48: steady drift
+    6–8 ms, mean 8.7 ms, max 76 ms (the start-up transient). A seek to 12:40 while playing was in
+    sync within 6 s; switching to Music only kept sync. Only `dialogue.flac` then `music.flac`
+    were fetched.
+  - **Event spot check (12 events, ToS + Sintel; frames at peak −0.75 s / +0.25 s, checked by
+    eye — picture only, no listening):**
+
+    | Film | Peak | Event (top AudioSet) | On screen | Verdict |
+    |---|---|---|---|---|
+    | ToS | 13.5 s | explosion (Explosion 0.31) | white blast in the reactor hall | ✅ |
+    | ToS | 440.5 s | gunshot (Fusillade 0.19) | tower hit, debris flying | ✅ |
+    | ToS | 493.5 s | gunshot (Fusillade 0.22) | soldier firing in the organ hall | ✅ |
+    | Sintel | 283.5 s | animal (Bird 0.23) | flock of birds, baby dragon | ✅ |
+    | Sintel | 583.5 s | glass_break (Shatter 0.52) | ice crystals shatter as Sintel falls | ✅ |
+    | Sintel | 591.5 s | animal (Roar 0.59) | the dragon roars | ✅ |
+    | Sintel | 205.5 s | scream (Screaming 0.28) | the dragon screeches | ✅ moment, ≈ label |
+    | ToS | 116.5 s | thunder (Thunder 0.26) | sniper aims and fires | ⚠️ moment, wrong label |
+    | ToS | 112.5 s | train (Train 0.50) | robot gunship flies over | ⚠️ moment, wrong label |
+    | ToS | 272.5 s | rain (Rain 0.33) | man walking on a dry bridge | ❌ |
+    | ToS | 569.5 s | explosion (Boom 0.21) | quiet living-room scene | ❌ (likely score hit) |
+    | ToS | 639.5 s | temple_bells (Singing bowl 0.30) | end credits | ❌ (score) |
+
+    7 of 12 right (6 exact + 1 close label), 2 more at the right moment with the wrong label,
+    3 false positives (2 from the music stem alone, 1 from both sources), all over score. Recorded in Known issues.
 
 ### P05 — Shot & scene segmentation (2026-12-15)
 - **Built:**

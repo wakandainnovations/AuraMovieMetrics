@@ -1,7 +1,8 @@
 """Interval data for the timeline: one generic `Segment` shape over many sources.
 
-DB-backed kinds (filled by later stages): shot, scene, region, song, utterance, audio_event,
-bgm_cue, face_track. File-backed kinds (from ingest outputs): chapter, subtitle (WebVTT cues).
+DB-backed kinds (filled by later stages): shot, scene, region, song, utterance, audio_class,
+audio_event, bgm_cue, bgm_drop (points expanded from `bgm_cues.data.drops`), face_track.
+File-backed kinds (from ingest outputs): chapter, subtitle (WebVTT cues).
 
 Paths in `data` (keyframes) are relative to the movie's data dir; the client serves them through
 `/api/movies/{id}/media/<path>`.
@@ -20,7 +21,17 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from amm.core.storage import UnsafePathError, safe_child
-from amm.db.models import AudioEvent, BgmCue, FaceTrack, Region, Scene, Shot, Song, Utterance
+from amm.db.models import (
+    AudioEvent,
+    AudioSegment,
+    BgmCue,
+    FaceTrack,
+    Region,
+    Scene,
+    Shot,
+    Song,
+    Utterance,
+)
 
 
 @dataclass
@@ -148,20 +159,60 @@ def _utterance(r: Utterance) -> Segment:
     )
 
 
+AUDIO_CLASS_LABELS = {
+    "speech": "Speech",
+    "speech_over_music": "Speech over music",
+    "singing": "Singing",
+    "music": "Music",
+    "effects": "Effects",
+    "silence": "Silence",
+}
+
+
+def _audio_class(r: AudioSegment) -> Segment:
+    d = r.data or {}
+    return Segment(
+        f"audio_class:{r.id}",
+        "audio_class",
+        r.start_s,
+        r.end_s,
+        AUDIO_CLASS_LABELS.get(r.label, r.label),
+        r.label,
+        {
+            "class": r.label,
+            "confidence": r.confidence,
+            "scores": d.get("scores") or {},
+            "rationale": d.get("rationale"),
+        },
+    )
+
+
 def _audio_event(r: AudioEvent) -> Segment:
+    d = r.data or {}
     return Segment(
         f"audio_event:{r.id}",
         "audio_event",
         r.start_s,
         r.end_s,
+        d.get("display") or r.label.replace("_", " ").capitalize(),
         r.label,
-        r.label,
-        {"confidence": r.confidence},
+        {
+            "category": r.label,
+            "confidence": r.confidence,
+            "source": r.source,
+            "group": d.get("group"),
+            "icon": d.get("icon"),
+            "peak_s": d.get("peak_s"),
+            "audioset_top": d.get("audioset_top") or [],
+            "rationale": d.get("rationale"),
+        },
     )
 
 
 def _bgm_cue(r: BgmCue) -> Segment:
+    d = r.data or {}
     label = r.theme_role or (f"Theme {r.theme_id}" if r.theme_id is not None else "BGM")
+    mood = r.mood or {}
     return Segment(
         f"bgm_cue:{r.id}",
         "bgm_cue",
@@ -169,8 +220,37 @@ def _bgm_cue(r: BgmCue) -> Segment:
         r.end_s,
         label,
         None if r.theme_id is None else str(r.theme_id),
-        {"theme_id": r.theme_id, "theme_role": r.theme_role, "energy": r.energy},
+        {
+            "theme_id": r.theme_id,
+            "theme_role": r.theme_role,
+            "energy": r.energy,
+            "confidence": r.confidence,
+            "recurring": bool(d.get("recurring")),
+            "theme_size": d.get("theme_size"),
+            "mood": mood,
+            "top_mood": next(iter(mood), None),
+            "drops": d.get("drops") or [],
+            "rationale": d.get("rationale"),
+        },
     )
+
+
+def _bgm_drops(r: BgmCue) -> list[Segment]:
+    out = []
+    for i, dr in enumerate((r.data or {}).get("drops") or []):
+        t = float(dr.get("t", r.start_s))
+        out.append(
+            Segment(
+                f"bgm_drop:{r.id}:{i}",
+                "bgm_drop",
+                t,
+                t,
+                "BGM drop",
+                None if r.theme_id is None else str(r.theme_id),
+                {**dr, "theme_id": r.theme_id, "cue_id": r.id},
+            )
+        )
+    return out
 
 
 def _face_track(r: FaceTrack) -> Segment:
@@ -200,6 +280,8 @@ class _DbKind:
     model: Any
     to_segment: Callable[[Any], Segment]
     order: Any
+    # a row that yields several (point) segments, filtered by their own times
+    expand: Callable[[Any], list[Segment]] | None = None
 
 
 DB_KINDS: dict[str, _DbKind] = {
@@ -208,8 +290,10 @@ DB_KINDS: dict[str, _DbKind] = {
     "region": _DbKind(Region, _region, Region.start_s),
     "song": _DbKind(Song, _song, Song.start_s),
     "utterance": _DbKind(Utterance, _utterance, Utterance.start_s),
+    "audio_class": _DbKind(AudioSegment, _audio_class, AudioSegment.start_s),
     "audio_event": _DbKind(AudioEvent, _audio_event, AudioEvent.start_s),
     "bgm_cue": _DbKind(BgmCue, _bgm_cue, BgmCue.start_s),
+    "bgm_drop": _DbKind(BgmCue, _bgm_cue, BgmCue.start_s, _bgm_drops),
     "face_track": _DbKind(FaceTrack, _face_track, FaceTrack.start_s),
 }
 FILE_KINDS = ("chapter", "subtitle")
@@ -232,6 +316,12 @@ def db_segments(
         stmt = stmt.where(m.end_s > t_from)
     if t_to is not None:
         stmt = stmt.where(m.start_s < t_to)
+    if spec.expand is not None:  # few rows; expand, then window by the points' own times
+        expanded = [
+            x for r in session.scalars(stmt.order_by(spec.order, m.id)) for x in spec.expand(r)
+        ]
+        items = in_window(expanded, t_from, t_to, points=True)
+        return items[:limit], len(items) > limit
     rows = list(session.scalars(stmt.order_by(spec.order, m.id).limit(limit + 1)))
     return [spec.to_segment(r) for r in rows[:limit]], len(rows) > limit
 
@@ -294,11 +384,15 @@ def subtitle_segments(
     ]
 
 
-def in_window(items: list[Segment], t_from: float | None, t_to: float | None) -> list[Segment]:
+def in_window(
+    items: list[Segment], t_from: float | None, t_to: float | None, points: bool = False
+) -> list[Segment]:
+    """Items overlapping [t_from, t_to). With `points`, zero-length items count when inside."""
     return [
         s
         for s in items
-        if (t_from is None or s.end_s > t_from) and (t_to is None or s.start_s < t_to)
+        if (t_from is None or s.end_s > t_from or (points and s.start_s >= t_from))
+        and (t_to is None or s.start_s < t_to)
     ]
 
 

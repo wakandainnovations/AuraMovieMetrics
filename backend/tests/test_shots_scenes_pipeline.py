@@ -155,8 +155,8 @@ def test_p05_pipeline_on_the_cuts_clip(
     shot_ids = {x.id for x in shots}
     assert all(set(sc.shot_ids) <= shot_ids and sc.shot_ids for sc in scenes)
     plan = json.loads((data / "scenes" / "plan.json").read_text())
-    assert set(plan["unavailable"]) == {"audio", "transcript"}
-    assert set(plan["weights"]) == {"visual", "transition"}
+    assert set(plan["unavailable"]) == {"transcript"}  # audio arrives with P06
+    assert set(plan["weights"]) == {"visual", "transition", "audio"}
     rep = evaluate(labels, None, [sc.start_s for sc in scenes[1:]], None, tolerance_s=1.0)
     assert rep["scenes"]["recall"] == 1.0, rep["scenes"]
 

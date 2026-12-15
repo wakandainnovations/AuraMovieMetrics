@@ -1,5 +1,6 @@
 import { EMOTION_BY_ID, EMOTION_STACK_ORDER, type EmotionFamilyId } from '@/design/emotions';
 import type { Segment } from '@/lib/api';
+import { contrast } from '@/lib/color';
 import { formatTimecode } from '@/lib/format';
 
 import {
@@ -40,23 +41,38 @@ export interface SegmentsOptions {
   groupLabel?: (g: string) => string;
 }
 
-const FONT = '500 11px "Inter Variable", Inter, system-ui, sans-serif';
-const MONO = '500 10px "JetBrains Mono Variable", ui-monospace, monospace';
+export const FONT = '500 11px "Inter Variable", Inter, system-ui, sans-serif';
+export const MONO = '500 10px "JetBrains Mono Variable", ui-monospace, monospace';
+
+const onFill = new Map<string, string>();
+/** Label color on a colored block: whichever of base / ink contrasts more (hex fills). */
+export function textOn(fill: string, p: Palette): string {
+  const key = `${p.theme}${fill}`;
+  let c = onFill.get(key);
+  if (!c) {
+    c =
+      /^#[0-9a-f]{6}$/i.test(fill) && contrast(fill, p.ink) > contrast(fill, p.base)
+        ? p.ink
+        : p.base;
+    onFill.set(key, c);
+  }
+  return c;
+}
 
 /** Truncate to roughly fit `maxW` px (approximate glyph width, no measureText per item). */
-function fitText(text: string, maxW: number): string | null {
+export function fitText(text: string, maxW: number): string | null {
   if (maxW < 14) return null;
   const approx = Math.floor(maxW / 6.1);
   if (text.length <= approx) return text;
   return approx > 2 ? `${text.slice(0, approx - 1)}…` : null;
 }
 
-function rangeText(s: Segment) {
+export function rangeText(s: Segment) {
   return `${formatTimecode(s.start_s)}–${formatTimecode(s.end_s)}`;
 }
 
 /** Blocks with labels. Neutral alternating tones unless `colorOf` says otherwise. */
-function drawBlocks(
+export function drawBlocks(
   rc: RenderCtx,
   d: SegmentsData,
   o: SegmentsOptions,
@@ -90,7 +106,7 @@ function drawBlocks(
       const label = o.labelOf ? o.labelOf(s) : s.label;
       const text = label && fitText(label, w - 8);
       if (text) {
-        ctx.fillStyle = color ? colors.base : colors.ink;
+        ctx.fillStyle = color ? textOn(color, colors) : colors.ink;
         ctx.fillText(text, Math.max(x0, 0) + 4, y + h / 2 + 0.5);
       }
     }

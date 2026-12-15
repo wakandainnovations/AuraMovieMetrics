@@ -114,6 +114,43 @@ family and are never used to tell families apart.
 CSS: `rgb(var(--emo-<family>))`, Tailwind `bg-emo-joy`, `text-emo-fear/80`. JS (charts, canvas):
 `emotionColor(family, theme)` with `useTheme()`.
 
+## 3b. Audio palettes (P06)
+
+Source: `src/design/audio.ts`. The ids, labels and order come from `backend/amm/taxonomy/audio.yaml`
+and a test keeps them in sync.
+
+**Audio classes.** One fixed hue per class, tuned per theme:
+
+| Class | Dark | Light |
+|---|---|---|
+| Speech | `#86D5E4` | `#0189CF` |
+| Speech over music | `#14CE89` | `#059464` |
+| Singing | `#E160D3` | `#8B006A` |
+| Music | `#8193FE` | `#754BCA` |
+| Effects | `#E8A713` | `#9A320A` |
+| Silence | `#919298` | `#68686F` |
+
+**BGM themes** cycle through 8 hues (dark `#DE7405 #BAC378 #2DA00C #37D1E8 #3394FD #BAB6FD #E043A8
+#FEB4C0`, light `#763300 #9C8108 #416D05 #099787 #004E6F #5D58DE #7A1D83 #B20F4A`). A cue whose
+theme appears once is drawn in the muted grey (dark `#919298`, light `#68686F`), so colour
+means "this tune comes back". **Audio events** take a theme-cycle colour per group (action, crowd,
+human, alarm, nature, music) plus a lucide icon per category.
+
+Rules (enforced by `audio.test.ts`):
+
+- Every mark is ≥ 3:1 against every timeline surface, in both themes.
+- Class pairs are ≥ 15 ΔE (OKLab ×100) apart with normal vision and ≥ 8 under deutan and protan
+  simulation. Neighbours in the theme cycle meet the same bar, and each is ≥ 12 from muted (a
+  lower bar: muted is also told apart by the "appears once" hover text).
+- Block labels use `textOn(fill)`: base or ink, whichever contrasts more, ≥ 4.5:1.
+- Colour is never the only cue: class blocks carry labels, events carry icons and names, and
+  BGM drops are drawn as accent triangles with a hairline.
+
+**Stem mixer.** The Audio panel's presets (Original, Dialogue only, Music only, Custom) form a
+radiogroup (arrow keys). Each channel has a labelled slider and M/S toggle buttons with
+`aria-pressed`. The sync state is plain text (`In sync: drift 6 ms …`). The fallback separator
+shows an "approximate" badge.
+
 ## 4. Typography
 
 | Role | Face | Notes |

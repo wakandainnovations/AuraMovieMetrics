@@ -245,6 +245,9 @@ class JobRunner:
             stage, movie, profile, fingerprint, forced, upstream, state, cancel, stop_reason
         )
         if prev is not None and _outputs_ok(stage, ctx, prev.outputs):
+            # an interrupted attempt may have left a checkpoint / part files: they are stale now
+            ctx.clear_checkpoint()
+            stage.discard_partial(ctx)
             with self.sf.begin() as s:
                 row = _row(s, job_id, name)
                 row.status, row.progress = "skipped", 1.0

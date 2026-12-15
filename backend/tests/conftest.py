@@ -107,6 +107,20 @@ def fast_pconfig() -> PipelineConfig:
             "retry": p.retry.model_copy(update={"backoff_base_s": 0.01, "backoff_max_s": 0.05}),
         }
     )
+    # Weight-free audio backends (P06): no Demucs / PANNs / CLAP downloads, no TensorFlow child.
+    # The real models have their own tests, skipped when the weights are not cached.
+    from amm.pipeline.profiles import deep_merge
+
+    light: dict[str, dict[str, Any]] = {
+        "audio_separation": {"backend": "hpss", "chunk_s": 4.0, "context_s": 1.0},
+        "audio_segmentation": {"tagger": "heuristic", "ina": False, "chunk_s": 8.0},
+        "audio_events": {"tagger": "heuristic", "chunk_s": 8.0},
+        "bgm_cues": {"embedder": "chroma"},
+    }
+    stages = dict(cfg.data.stages)
+    for name, override in light.items():
+        stages[name] = deep_merge(stages[name], override)
+    cfg.data.stages = stages
     return cfg
 
 

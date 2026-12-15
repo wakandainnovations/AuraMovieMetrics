@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Demo media for the mock movie #1 (9240 s, like its mock runtime): a tiny test-pattern proxy
- * (160×90, 24 fps, keyframe every 2 s), thumbnail sprites + thumbs.vtt, and synthetic waveform peaks.
+ * (160×90, 24 fps, keyframe every 2 s), thumbnail sprites + thumbs.vtt, synthetic waveform peaks and
+ * four click-track "stems" (P06 mixer: FLAC, 8 kHz mono, mostly digital silence so a few MB).
  * Written to e2e/media/ (gitignored) and reused when present. Needs ffmpeg. ~30 s on an M3 Pro.
  *
  *   node e2e/make-demo-media.mjs [--force]
@@ -15,12 +16,29 @@ export const DURATION = 9240;
 const OUT = join(dirname(fileURLToPath(import.meta.url)), 'media');
 const DONE = join(OUT, '.complete');
 
+export const STEMS = { dialogue: 880, music: 440, vocals: 660, other: 220 };
+
+function makeStems(ff) {
+  mkdirSync(join(OUT, 'stems'), { recursive: true });
+  for (const [name, hz] of Object.entries(STEMS)) {
+    const file = join(OUT, 'stems', `${name}.flac`);
+    if (existsSync(file)) continue;
+    ff(
+      '-f', 'lavfi', '-i', `aevalsrc='0.3*sin(2*PI*${hz}*t)*lt(mod(t\\,1)\\,0.03)':s=8000:d=${DURATION}`,
+      '-c:a', 'flac', '-sample_fmt', 's16', file,
+    ); // prettier-ignore
+  }
+}
+
 export function makeDemoMedia(force = false) {
-  if (!force && existsSync(DONE)) return OUT;
-  rmSync(OUT, { recursive: true, force: true });
-  mkdirSync(join(OUT, 'sprites'), { recursive: true });
   const ff = (...args) =>
     execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' });
+  if (!force && existsSync(DONE)) {
+    makeStems(ff);
+    return OUT;
+  }
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(join(OUT, 'sprites'), { recursive: true });
   console.log(`demo media: encoding a ${DURATION} s test pattern → ${OUT}`);
   ff(
     '-f', 'lavfi', '-i', `testsrc=size=160x90:rate=24:duration=${DURATION}`,
@@ -65,6 +83,7 @@ export function makeDemoMedia(force = false) {
       version: 2, channels: 1, sample_rate: 16000, samples_per_pixel: 16000 / pps, bits: 8, length: n, data,
     })); // prettier-ignore
   }
+  makeStems(ff);
   writeFileSync(DONE, new Date().toISOString());
   return OUT;
 }
