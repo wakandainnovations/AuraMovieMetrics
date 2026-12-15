@@ -210,6 +210,17 @@ class Stage(ABC):
         files = outputs.get("files", [])
         return all(ctx.path(f).exists() for f in files)
 
+    def discard_partial(self, ctx: StageContext) -> None:
+        """Delete leftovers of an interrupted run (part files etc.). Called when the stage is
+        skipped because an earlier complete run is reused. Its checkpoint is cleared too."""
+        return None
+
+    @classmethod
+    def fingerprint_inputs(cls) -> dict[str, str]:
+        """Extra inputs that should re-run the stage when they change (e.g. a taxonomy file's
+        hash). Part of the stage fingerprint, so downstream stages re-run too. Default: none."""
+        return {}
+
     @classmethod
     def display_label(cls) -> str:
         return cls.label or cls.name.replace("_", " ").capitalize()

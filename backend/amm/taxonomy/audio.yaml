@@ -1,0 +1,268 @@
+# Audio taxonomy (P06). Bump `version` whenever ids change.
+#
+# classes: the per-frame audio class (audio_segmentation). Order = UI legend order.
+# events: the curated, movie-relevant AudioSet label map (audio_events). Each category's score per
+#   second is the max over its AudioSet classes, on each listed source (`mix` = the original
+#   soundtrack, `music` = the Demucs non-vocal sum, where effects live with less speech masking),
+#   then the max over sources. An event opens when the score reaches `threshold`, stays open while
+#   it is ≥ `release`, and is kept if it lasts ≥ `min_duration_s` (1 Hz steps). `icon` is a lucide
+#   icon name the frontend maps (a test keeps the two in sync).
+#   Thresholds are calibrated for PANNs *frame-level* (decision-level max) output, which runs well
+#   below clip-level probabilities under a film mix: gunfire under score peaks at 0.15-0.25.
+#   Transients sit at 0.15; ambient beds stay higher with a minimum duration (they fire on rumble).
+# bgm_moods: CLAP text prompts; each BGM cue's mood is a softmax over them.
+version: "1.1.0"
+
+classes:
+  - {id: speech, label: Speech, description: "Dialogue without music under it"}
+  - {id: speech_over_music, label: Speech over music, description: "Dialogue with score or music underneath"}
+  - {id: singing, label: Singing, description: "Sung vocals (songs, chants, choirs)"}
+  - {id: music, label: Music, description: "Score or instrumental music without voices"}
+  - {id: effects, label: Effects, description: "Sound effects and ambience (no speech or music)"}
+  - {id: silence, label: Silence, description: "Near-silent stretches"}
+
+event_groups:
+  - {id: action, label: Action}
+  - {id: crowd, label: Crowd reaction}
+  - {id: human, label: Human voice}
+  - {id: alarm, label: Alarms & vehicles}
+  - {id: nature, label: Nature & weather}
+  - {id: music, label: Music & ritual}
+
+events:
+  - id: explosion
+    label: Explosion
+    group: action
+    icon: bomb
+    audioset: [Explosion, Boom, Eruption, Artillery fire, Fireworks, Firecracker]
+    sources: [mix, music]
+    threshold: 0.15
+    release: 0.07
+  - id: gunshot
+    label: Gunshot
+    group: action
+    icon: crosshair
+    audioset: ["Gunshot, gunfire", Machine gun, Fusillade, Cap gun]
+    sources: [mix, music]
+    threshold: 0.15
+    release: 0.07
+  - id: punch
+    label: Punch / hit
+    group: action
+    icon: hand-fist
+    audioset: ["Slap, smack", "Thump, thud", Whip, "Smash, crash", Bang]
+    sources: [mix, music]
+    threshold: 0.15
+    release: 0.07
+  - id: glass_break
+    label: Glass break
+    group: action
+    icon: glass-water
+    audioset: [Shatter, Glass]
+    sources: [mix, music]
+    threshold: 0.15
+    release: 0.07
+  - id: sword
+    label: Sword / metal clash
+    group: action
+    icon: swords
+    audioset: [Clang, "Whoosh, swoosh, swish"]
+    sources: [mix, music]
+    threshold: 0.15
+    release: 0.07
+  - id: crowd
+    label: Crowd
+    group: crowd
+    icon: users
+    audioset: [Crowd, "Hubbub, speech noise, speech babble", Children shouting]
+    sources: [mix]
+    threshold: 0.25
+    release: 0.12
+    min_duration_s: 2
+  - id: cheering
+    label: Cheering
+    group: crowd
+    icon: party-popper
+    audioset: [Cheering, Battle cry]
+    sources: [mix]
+    threshold: 0.2
+    release: 0.1
+  - id: whistle
+    label: Whistle
+    group: crowd
+    icon: megaphone
+    audioset: [Whistling, Whistle]
+    sources: [mix]
+    threshold: 0.15
+    release: 0.07
+  - id: applause
+    label: Applause
+    group: crowd
+    icon: hand
+    audioset: [Applause, Clapping]
+    sources: [mix]
+    threshold: 0.2
+    release: 0.1
+  - id: laughter
+    label: Laughter
+    group: human
+    icon: laugh
+    audioset: [Laughter, Giggle, Belly laugh, "Chuckle, chortle", Baby laughter]
+    sources: [mix]
+    threshold: 0.2
+    release: 0.1
+  - id: crying
+    label: Crying
+    group: human
+    icon: frown
+    audioset: ["Crying, sobbing", "Baby cry, infant cry", "Wail, moan"]
+    sources: [mix]
+    threshold: 0.2
+    release: 0.1
+  - id: scream
+    label: Scream / shout
+    group: human
+    icon: volume-2
+    audioset: [Screaming, Shout, Yell, Bellow]
+    sources: [mix]
+    threshold: 0.15
+    release: 0.07
+  - id: heartbeat
+    label: Heartbeat / breathing
+    group: human
+    icon: heart-pulse
+    audioset: ["Heart sounds, heartbeat", Gasp, Breathing]
+    sources: [mix, music]
+    threshold: 0.2
+    release: 0.1
+  - id: footsteps
+    label: Footsteps
+    group: human
+    icon: footprints
+    audioset: ["Walk, footsteps"]
+    sources: [mix, music]
+    threshold: 0.25
+    release: 0.12
+    min_duration_s: 2
+  - id: siren
+    label: Siren
+    group: alarm
+    icon: siren
+    audioset: [Siren, Civil defense siren, "Police car (siren)", "Ambulance (siren)", "Fire engine, fire truck (siren)", Alarm]
+    sources: [mix, music]
+    threshold: 0.2
+    release: 0.1
+  - id: vehicle
+    label: Vehicle
+    group: alarm
+    icon: car
+    audioset: [Vehicle, "Motor vehicle (road)", Car, Car passing by, "Race car, auto racing", Truck, Motorcycle, "Vehicle horn, car horn, honking", Engine]
+    sources: [mix, music]
+    threshold: 0.35
+    release: 0.2
+    min_duration_s: 2
+  - id: aircraft
+    label: Aircraft / helicopter
+    group: alarm
+    icon: plane
+    audioset: [Aircraft, Helicopter, Jet engine, "Fixed-wing aircraft, airplane"]
+    sources: [mix, music]
+    threshold: 0.25
+    release: 0.12
+  - id: train
+    label: Train
+    group: alarm
+    icon: train-front
+    audioset: [Train, Train whistle, Train horn, "Railroad car, train wagon"]
+    sources: [mix, music]
+    threshold: 0.3
+    release: 0.15
+  - id: rain
+    label: Rain
+    group: nature
+    icon: cloud-rain
+    audioset: [Rain, Raindrop, Rain on surface]
+    sources: [mix, music]
+    threshold: 0.3
+    release: 0.15
+    min_duration_s: 2
+  - id: thunder
+    label: Thunder
+    group: nature
+    icon: cloud-lightning
+    audioset: [Thunder, Thunderstorm]
+    sources: [mix, music]
+    threshold: 0.15
+    release: 0.07
+  - id: wind
+    label: Wind
+    group: nature
+    icon: wind
+    audioset: [Wind, Howl]
+    sources: [mix, music]
+    threshold: 0.35
+    release: 0.2
+    min_duration_s: 2
+  - id: water
+    label: Water / waves
+    group: nature
+    icon: waves
+    audioset: [Ocean, "Waves, surf", Waterfall, Stream, Water]
+    sources: [mix, music]
+    threshold: 0.35
+    release: 0.2
+    min_duration_s: 2
+  - id: fire
+    label: Fire
+    group: nature
+    icon: flame
+    audioset: [Fire, Crackle]
+    sources: [mix, music]
+    threshold: 0.25
+    release: 0.12
+  - id: animal
+    label: Animal
+    group: nature
+    icon: dog
+    audioset: [Dog, Horse, Roar, "Roaring cats (lions, tigers)", Growling, Bird, "Bird vocalization, bird call, bird song"]
+    sources: [mix, music]
+    threshold: 0.2
+    release: 0.1
+  - id: temple_bells
+    label: Temple / church bells
+    group: music
+    icon: bell
+    audioset: [Bell, Church bell, Gong, Tubular bells, Singing bowl, Wind chime]
+    sources: [mix, music]
+    threshold: 0.2
+    release: 0.1
+  - id: drums
+    label: Drums / percussion
+    group: music
+    icon: drum
+    audioset: [Drum, Drum kit, Drum roll, Bass drum, Tabla, Snare drum, Timpani]
+    sources: [music]
+    threshold: 0.3
+    release: 0.15
+    min_duration_s: 2
+  - id: chant
+    label: Chant / choir
+    group: music
+    icon: mic-vocal
+    audioset: [Chant, Mantra, Choir]
+    sources: [mix]
+    threshold: 0.2
+    release: 0.1
+    min_duration_s: 2
+
+bgm_moods:
+  - {id: heroic, prompt: "heroic triumphant orchestral music"}
+  - {id: tense, prompt: "tense suspenseful thriller music"}
+  - {id: action, prompt: "fast intense action music with drums"}
+  - {id: sad, prompt: "sad emotional melancholic music"}
+  - {id: romantic, prompt: "soft romantic love music"}
+  - {id: happy, prompt: "happy cheerful upbeat music"}
+  - {id: scary, prompt: "dark scary horror music"}
+  - {id: calm, prompt: "calm peaceful ambient music"}
+  - {id: devotional, prompt: "devotional spiritual music with bells"}
+  - {id: comic, prompt: "playful comedic music"}

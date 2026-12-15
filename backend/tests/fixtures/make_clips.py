@@ -29,6 +29,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 OUT = Path(__file__).resolve().parent / "generated"
 DURATION = 6
@@ -200,11 +201,106 @@ def make_cuts_clip(out: Path) -> None:
     subprocess.run(cmd, check=True)
 
 
+# --------------------------------------------------------------------------------------------
+# soundtrack.mp4 (P06): 30 s with known audio sections, 44.1 kHz stereo
+# --------------------------------------------------------------------------------------------
+SOUNDTRACK_SR = 44100
+SOUNDTRACK_TRUTH: dict[str, Any] = {
+    "music": [(0.0, 6.0), (18.0, 24.0)],  # the same chord loop + 120 BPM kick (a recurring theme)
+    "explosion": (6.0, 7.0),  # broadband burst, exponential decay
+    "silence": (7.0, 10.0),
+    "speech": (10.0, 18.0),  # harmonic voice, 4 Hz syllables, centred
+    "speech_over_music": (24.0, 30.0),
+    "tempo_bpm": 120.0,
+}
+
+
+def soundtrack_audio(sr: int = SOUNDTRACK_SR) -> object:
+    """[n, 2] float32 (deterministic)."""
+    import numpy as np
+
+    rng = np.random.default_rng(6)
+    n = 30 * sr
+    t = np.arange(n) / sr
+    out = np.zeros((n, 2), np.float32)
+
+    def place(a: float, b: float, sig: object) -> None:
+        i0, i1 = int(a * sr), int(b * sr)
+        x = np.asarray(sig)[: i1 - i0]
+        out[i0:i1] += x if x.ndim == 2 else x[:, None]  # mono = centred
+
+    def music(a: float, b: float, gain: float) -> object:
+        """Chord loop, wide stereo (each side detuned), plus a centred 120 BPM kick."""
+        tt = t[int(a * sr) : int(b * sr)] - a
+        chords = [(220.0, 261.63, 329.63), (174.61, 220.0, 261.63), (196.0, 246.94, 293.66)]
+        sides = np.zeros((len(tt), 2))
+        for k, ch in enumerate(chords * 4):
+            sel = (tt >= k * 2.0) & (tt < (k + 1) * 2.0)
+            for f in ch:
+                for c, (det, ph) in enumerate(((-0.6, 0.0), (0.6, 1.3))):
+                    sides[sel, c] += sum(
+                        np.sin(2 * np.pi * (f + det) * h * tt[sel] + ph * h) / h**1.5
+                        for h in (1, 2, 3)
+                    )
+        kick_t = np.mod(tt, 0.5)
+        kick = np.sin(2 * np.pi * (60 + 90 * np.exp(-kick_t * 30)) * kick_t) * np.exp(-kick_t * 18)
+        return gain * (0.06 * sides + 0.35 * kick[:, None])
+
+    def voice(a: float, b: float, gain: float, seed: int) -> object:
+        """Speech-like: 4 syllables/s, each its own vowel (two formants) and pitch step, falling
+        phrase intonation, short pauses between phrases. Centred."""
+        vr = np.random.default_rng(seed)
+        tt = t[int(a * sr) : int(b * sr)] - a
+        syl = (tt * 4).astype(int)
+        n_syl = int(syl.max()) + 1
+        f1, f2 = vr.uniform(300, 800, n_syl)[syl], vr.uniform(900, 2300, n_syl)[syl]
+        step = vr.uniform(-20, 20, n_syl)[syl]
+        f0 = 165 - 30 * ((tt % 2.5) / 2.5) + step + 4 * np.sin(2 * np.pi * 5.0 * tt)
+        f0 = np.convolve(f0, np.ones(441) / 441, mode="same")
+        phase = 2 * np.pi * np.cumsum(f0) / sr
+        sig = np.zeros_like(tt)
+        for h in range(1, 30):
+            fh = h * f0
+            amp = (np.exp(-(((fh - f1) / 120) ** 2)) + 0.6 * np.exp(-(((fh - f2) / 180) ** 2))
+                   + 0.05 / h)  # fmt: skip
+            sig += amp * np.sin(h * phase)
+        on = ((tt * 4) % 1 < 0.75).astype(float) * ((tt % 2.5) < 2.1)
+        on = np.convolve(on, np.ones(441) / 441, mode="same")  # 10 ms edges
+        return gain * 0.12 * sig * on
+
+    place(0, 6, music(0, 6, 1.0))
+    burst_t = t[:sr]
+    place(6, 7, 0.9 * rng.standard_normal(sr) * np.exp(-burst_t * 4))
+    place(10, 18, voice(10, 18, 1.0, 1))
+    place(18, 24, music(18, 24, 1.0))
+    place(24, 30, music(24, 30, 0.45))
+    place(24, 30, voice(24, 30, 1.0, 2))
+    out += 1e-5 * rng.standard_normal(out.shape).astype(np.float32)  # never digital silence
+    return np.clip(out, -1, 1).astype(np.float32)
+
+
+def make_soundtrack_clip(out: Path) -> None:
+    import soundfile as sf
+
+    wav = out.with_suffix(".wav")
+    sf.write(str(wav), soundtrack_audio(), SOUNDTRACK_SR, subtype="PCM_16")
+    cmd = [
+        "ffmpeg", "-hide_banner", "-nostdin", "-v", "error", "-y",
+        "-f", "lavfi", "-i", f"testsrc2=size={SIZE}:rate=25:duration=30", "-i", str(wav),
+        "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-shortest", str(out),
+    ]  # fmt: skip
+    subprocess.run(cmd, check=True)
+    wav.unlink()
+
+
 def spec_hash() -> str:
     blob = json.dumps(
         {
             "specs": SPECS, "audio": AUDIO, "srt": SRT, "ch": CHAPTERS, "v": 3,
             "cuts": [CUTS_SEGMENTS, CUTS_JOINS, CREDIT_LINES, CUTS_FPS],
+            "soundtrack": [str(SOUNDTRACK_TRUTH), SOUNDTRACK_SR, 2],
         }
     )  # fmt: skip
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
@@ -214,7 +310,7 @@ def generate(force: bool = False) -> Path:
     """Create every clip (idempotent). Returns the output directory."""
     OUT.mkdir(parents=True, exist_ok=True)
     stamp = OUT / ".stamp"
-    names = [*SPECS, "garbage.mp4", "cuts.mp4"]
+    names = [*SPECS, "garbage.mp4", "cuts.mp4", "soundtrack.mp4"]
     fresh = stamp.is_file() and stamp.read_text() == spec_hash()
     if not force and fresh and all((OUT / n).is_file() for n in names):
         return OUT
@@ -227,6 +323,7 @@ def generate(force: bool = False) -> Path:
         subprocess.run(cmd, check=True)
     (OUT / "garbage.mp4").write_bytes(os.urandom(64 * 1024))
     make_cuts_clip(OUT / "cuts.mp4")
+    make_soundtrack_clip(OUT / "soundtrack.mp4")
     stamp.write_text(spec_hash())
     return OUT
 

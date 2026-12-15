@@ -27,6 +27,11 @@ pipeline:
     shot_embeddings: 4
     credit_regions: 1
     scenes: 1
+    audio_separation: 20
+    audio_segmentation: 2
+    audio_events: 2
+    audio_features: 2
+    bgm_cues: 2
 
 stages:
   ingest:
@@ -143,12 +148,104 @@ stages:
     snap_s: 1.0               # human splits snap to a shot boundary this close
     refiners: []              # refine_scenes extension point, applied in order (P13 adds "llm")
 
+  # --- P06: audio_separation → audio_segmentation → audio_events / audio_features → bgm_cues ----
+  audio_separation:
+    backend: demucs           # demucs | hpss (weight-free approximation: tests, offline, fast profile)
+    model: htdemucs_ft        # bag of 4 fine-tuned HTDemucs (~3.5× realtime on MPS; htdemucs ≈ 4× faster)
+    device: auto
+    shifts: 0                 # Demucs random-shift averaging; > 0 is slower and non-deterministic
+    overlap: 0.25             # Demucs' own segment overlap inside a chunk
+    chunk_s: 60.0             # audio separated per step (bounded memory, resumable per chunk)…
+    context_s: 5.0            # …with this much extra audio on each side…
+    crossfade_s: 0.5          # …and neighbouring chunks crossfaded over this much
+  audio_segmentation:
+    tagger: panns             # panns (Cnn14 SED, AMM_MODEL_DIR) | heuristic (weight-free stand-in)
+    device: auto
+    tag_hz: 5.0               # stored AudioSet tag rate (PANNs predicts every 320 ms)
+    chunk_s: 60.0
+    context_s: 2.0
+    frame_hz: 10.0            # class frames per second
+    ina: true                 # inaSpeechSegmenter in a subprocess (TensorFlow); false = PANNs + stems only
+    ina_batch: 64
+    speech_labels: [Speech, "Male speech, man speaking", "Female speech, woman speaking", "Child speech, kid speaking", Conversation, "Narration, monologue", Whispering]
+    singing_labels: [Singing, Male singing, Female singing, Child singing, Choir, Chant, Rapping, Humming, Vocal music, Mantra, Opera, A capella]
+    music_labels: [Music]
+    fusion:
+      level_ref_percentile: 95.0      # RMS activity is relative to this film's loud level:
+      level_floor_below_ref_db: 40.0  # 0 at p95 − 40 dB (quiet mixes stay audible)…
+      level_floor_min_db: -70.0       # …but never below −70 dBFS…
+      level_range_db: 20.0            # …and 1 at 20 dB above the floor
+      vocal_share_db: -14.0   # vocals this far below the mix are bleed, not a voice
+      speech_norm: 0.5        # AudioSet prob that counts as full evidence
+      singing_norm: 0.35
+      music_norm: 0.5
+      effects_gain: 0.8
+      noenergy_weight: 0.5
+      ina_active_weight: 0.7  # ina hears speech/music/noise: a quiet frame, not silence
+      ina_music_singing_weight: 0.8  # ina "music" + a strong vocal stem = singing evidence
+    smoothing:
+      switch_cost: 6.0        # Viterbi: −log probability of changing class (higher = stickier)
+      floor: 0.02
+      default_min_s: 0.6
+      min_s: {singing: 3.0, music: 1.5, speech_over_music: 1.0, silence: 0.8}
+    song_regions:             # long singing → left out of the dialogue stem (P15 finds real songs)
+      merge_gap_s: 6.0
+      min_s: 20.0
+      pad_s: 1.0
+      ramp_s: 0.3
+  audio_events:
+    tagger: panns
+    device: auto
+    tag_hz: 5.0
+    chunk_s: 60.0
+    context_s: 2.0
+    hz: 1.0                   # event resolution (the prompt's 1 Hz)
+    merge_gap_s: 2.0          # same-category events this close are one event
+    tag_music_stem: true      # also tag the Demucs non-vocal sum (effects with less speech masking)
+  audio_features:
+    chunk_s: 60.0
+    dynamic_window_s: 10.0    # local loudness range window
+    music_floor_db: -55.0     # music energy 0 at this stem RMS…
+    music_ceil_db: -15.0      # …1 at this
+    silence_db: -50.0         # a 100 ms block quieter than this is silent
+    silence_window_s: 5.0
+    tempo_window_s: 8.0
+    tempo_min_bpm: 60.0
+    tempo_max_bpm: 200.0
+    tempo_min_energy: 0.25
+    speech_min_share: 0.5
+  bgm_cues:
+    embedder: clap            # clap (laion/clap-htsat-unfused; mood from text prompts) | chroma (weight-free)
+    model: laion/clap-htsat-unfused
+    device: auto
+    batch: 16
+    cues:
+      classes: [music, speech_over_music]
+      merge_gap_s: 3.0
+      min_cue_s: 6.0
+      max_cue_s: 150.0
+      window_s: 10.0
+      hop_s: 5.0
+      split_distance: 0.45    # consecutive windows this different (1 − cos) start a new cue
+    themes:
+      theme_distance: 0.25    # cues within this cosine distance (average linkage) share a theme
+      mood_temperature: 0.05
+    drops:
+      low_window_s: 4.0
+      rise_window_s: 2.0
+      low_max: 0.35           # the low before a drop is at most this energy…
+      min_rise: 0.3           # …and the next 2 s are at least this much louder
+      min_gap_s: 10.0
+      smooth_s: 0.5
+
 profiles:
   fast:
     description: Sampled frames, core emotions, no stems
     stages:
       proxy: {x264_crf: 26, videotoolbox_quality: 55}
       shots: {detector: adaptive, sample_fps: 2.0}
+      audio_separation: {backend: hpss}
+      bgm_cues: {embedder: chroma}
   standard:
     description: Full pipeline at default density
     stages: {}

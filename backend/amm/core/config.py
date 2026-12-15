@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     )
 
     amm_data_dir: Path = Field(default=REPO_ROOT / "data")
+    # Model weights that are not on the HF hub / torch hub (PANNs). Never inside the repo.
+    amm_model_dir: Path = Field(default=Path("~/.cache/amm/models"))
     aura_db_url: SecretStr | None = None
     amm_db_schema: str = "movie_metrics"
     amm_aura_predictor_secrets: Path = DEFAULT_PREDICTOR_SECRETS
@@ -61,7 +63,7 @@ class Settings(BaseSettings):
     amm_port: int = 8090
     amm_log_level: str = "INFO"
 
-    @field_validator("amm_data_dir", "amm_aura_predictor_secrets")
+    @field_validator("amm_data_dir", "amm_aura_predictor_secrets", "amm_model_dir")
     @classmethod
     def _relative_to_repo(cls, v: Path) -> Path:
         v = v.expanduser()

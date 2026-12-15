@@ -6,7 +6,6 @@ import {
   Film,
   LineChart,
   Scissors,
-  Sparkle,
   Users,
 } from 'lucide-react';
 import { useMemo } from 'react';
@@ -20,6 +19,7 @@ import { useThumbIndex, useWaveformPeaks } from '../media-data';
 import { registerTrack, type TrackData, type TrackDataCtx, type TrackDef } from '../registry';
 import type { SeriesCache, SeriesHandle } from '../series-cache';
 import type { ThumbIndex } from '../thumbnails';
+import './audio';
 import {
   segmentsData,
   type LineOptions,
@@ -152,17 +152,6 @@ export const regionTrack: TrackDef<SegmentsData, SegmentsOptions> = {
     useSegmentTrack(ctx, 'region', 'regions', { emptyNote: 'No credits found yet' }),
 };
 
-export const audioEventTrack: TrackDef<SegmentsData, SegmentsOptions> = {
-  id: 'audio-events',
-  label: 'Audio events',
-  icon: Sparkle,
-  type: 'markers',
-  height: 28,
-  order: 25,
-  description: 'Explosions, applause, whistles… (P06)',
-  useData: (ctx) => useSegmentTrack(ctx, 'audio_event', 'events'),
-};
-
 export const presenceTrack: TrackDef<SegmentsData, SegmentsOptions> = {
   id: 'presence',
   label: 'Presence',
@@ -175,7 +164,6 @@ export const presenceTrack: TrackDef<SegmentsData, SegmentsOptions> = {
 };
 
 registerTrack(sceneTrack);
-registerTrack(audioEventTrack);
 registerTrack(presenceTrack);
 registerTrack(shotTrack);
 registerTrack(regionTrack);

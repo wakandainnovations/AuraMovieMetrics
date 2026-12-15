@@ -142,6 +142,69 @@ class SceneTypeTaxonomy(_Strict):
         return [g.id for g in self.genres]
 
 
+AUDIO_CLASS_IDS = ("speech", "speech_over_music", "singing", "music", "effects", "silence")
+
+
+class AudioClass(Labeled):
+    description: str
+
+
+class AudioEventCategory(Labeled):
+    group: str
+    icon: str = Field(pattern=r"^[a-z0-9-]+$")
+    audioset: list[str] = Field(min_length=1)
+    sources: list[Literal["mix", "music"]] = Field(min_length=1)
+    threshold: float = Field(gt=0, le=1)
+    release: float = Field(gt=0, le=1)
+    min_duration_s: float = Field(default=1.0, ge=0)
+
+    @model_validator(mode="after")
+    def _hysteresis(self) -> AudioEventCategory:
+        if self.release > self.threshold:
+            raise ValueError(f"{self.id}: release must be ≤ threshold")
+        return self
+
+
+class BgmMood(Labeled):
+    label: str = ""
+    prompt: str = Field(min_length=3)
+
+
+class AudioTaxonomy(_Strict):
+    version: str
+    classes: list[AudioClass]
+    event_groups: list[Labeled]
+    events: list[AudioEventCategory] = Field(min_length=1)
+    bgm_moods: list[BgmMood] = Field(min_length=2)
+
+    @model_validator(mode="after")
+    def _validate(self) -> AudioTaxonomy:
+        from amm.ml.audioset import audioset_labels
+
+        if not _SEMVER.match(self.version):
+            raise ValueError("version must be MAJOR.MINOR.PATCH")
+        if tuple(c.id for c in self.classes) != AUDIO_CLASS_IDS:
+            raise ValueError(f"classes must be exactly {list(AUDIO_CLASS_IDS)} in that order")
+        _check_unique([g.id for g in self.event_groups], "event group ids")
+        _check_unique([e.id for e in self.events], "event ids")
+        _check_unique([m.id for m in self.bgm_moods], "bgm mood ids")
+        groups = {g.id for g in self.event_groups}
+        unknown = sorted({e.group for e in self.events} - groups)
+        if unknown:
+            raise ValueError(f"events reference unknown groups: {unknown}")
+        known = set(audioset_labels())
+        bad = sorted({a for e in self.events for a in e.audioset} - known)
+        if bad:
+            raise ValueError(f"not AudioSet display names: {bad}")
+        return self
+
+    def event(self, event_id: str) -> AudioEventCategory:
+        for e in self.events:
+            if e.id == event_id:
+                return e
+        raise KeyError(event_id)
+
+
 def _load_yaml(path: Path) -> object:
     try:
         return yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -171,3 +234,28 @@ def load_emotions() -> EmotionTaxonomy:
 @lru_cache
 def load_scene_types() -> SceneTypeTaxonomy:
     return load_scene_types_from(TAXONOMY_DIR / "scene_types.yaml")
+
+
+def load_audio_from(path: Path) -> AudioTaxonomy:
+    try:
+        return AudioTaxonomy.model_validate(_load_yaml(path))
+    except ValidationError as exc:
+        raise TaxonomyError(f"{path.name}: {exc}") from exc
+
+
+def load_audio() -> AudioTaxonomy:
+    """The audio taxonomy, re-read when the file changes (a long-running worker must use the
+    thresholds its fingerprint was computed from)."""
+    return _load_audio(audio_taxonomy_hash())
+
+
+@lru_cache(maxsize=4)
+def _load_audio(file_hash: str) -> AudioTaxonomy:
+    return load_audio_from(TAXONOMY_DIR / "audio.yaml")
+
+
+def audio_taxonomy_hash() -> str:
+    """sha256 of audio.yaml (thresholds included): the audio stages' fingerprint input."""
+    import hashlib
+
+    return hashlib.sha256((TAXONOMY_DIR / "audio.yaml").read_bytes()).hexdigest()[:16]

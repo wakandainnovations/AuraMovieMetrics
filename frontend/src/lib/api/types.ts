@@ -172,6 +172,16 @@ export interface MovieMedia {
     url: string | null;
   }[];
   chapters: { start_s: number; end_s: number; title: string | null }[];
+  /** Separated stems (P06): dialogue, music, then the four Demucs sources. Null before P06. */
+  stems?: MovieStems | null;
+}
+
+export interface MovieStems {
+  sample_rate: number;
+  model: string;
+  /** True for the weight-free HPSS fallback (rough stems, not Demucs). */
+  approximate: boolean;
+  items: { name: string; url: string }[];
 }
 
 export interface MovieDetail extends MovieSummary {

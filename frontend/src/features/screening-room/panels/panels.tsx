@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Badge, Button, Meter, Timecode } from '@/components/ui';
+import { Badge, Button, Timecode } from '@/components/ui';
 import {
   usePlaybackDerived,
   usePlaybackTime,
@@ -20,7 +20,7 @@ import {
   usePlayerState,
 } from '@/features/player/context';
 import { formatFrameTimecode } from '@/features/player/timecode';
-import { buildIntervalIndex, frameIndex, itemAt, peaksPerPixel } from '@/features/timeline/math';
+import { buildIntervalIndex, frameIndex, itemAt } from '@/features/timeline/math';
 import {
   movieMediaUrl,
   useSceneEditing,
@@ -32,6 +32,7 @@ import { formatSpan } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { useScreening } from '../context';
+import { AudioPanel } from './audio-panel';
 import { useScreeningPrefs } from '../prefs';
 import { PanelEmpty, registerPanel } from '../rail';
 import { useSceneEditActions } from '../scene-edits';
@@ -305,28 +306,6 @@ function TranscriptPanel() {
           );
         })}
       </ol>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- Audio
-function AudioPanel() {
-  const { peaks } = useScreening();
-  const t = usePlaybackTime(15);
-  if (!peaks)
-    return (
-      <PanelEmpty icon={AudioLines} prompt="P06 (audio analysis)">
-        Loudness, speech/music/effects mix and audio events at this moment.
-      </PanelEmpty>
-    );
-  const px = peaksPerPixel(peaks, { start: Math.max(0, t - 0.25), end: t + 0.25 }, 1);
-  const level = px.has[0] ? Math.max(Math.abs(px.min[0] ?? 0), Math.abs(px.max[0] ?? 0)) : 0;
-  return (
-    <div className="space-y-2">
-      <Meter label="Peak level" value={Math.round(level * 100)} max={100} format={(v) => `${v}%`} />
-      <p className="text-2xs text-ink-subtle">
-        Peak amplitude (±0.25 s) from the waveform. Loudness, stems and events arrive with P06.
-      </p>
     </div>
   );
 }

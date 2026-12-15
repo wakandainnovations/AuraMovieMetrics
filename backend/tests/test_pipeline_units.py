@@ -58,6 +58,7 @@ def test_builtin_dag_and_profiles_validate() -> None:
     reg = default_registry()
     assert reg.names == [
         "ingest", "proxy", "audio", "thumbnails", "waveform",
+        "audio_separation", "audio_segmentation", "audio_events", "audio_features", "bgm_cues",
         "shots", "shot_embeddings", "credit_regions", "scenes",
     ]  # fmt: skip
     cfg = load_pipeline_config()
@@ -86,7 +87,9 @@ def test_fingerprints_cascade_downstream() -> None:
             cls = type("AudioV2", (cls,), {"version": "99"})
         reg2.register(cls)
     bumped = cfg.fingerprints(reg2, "standard")
-    assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"}
+    audio_family = {"audio_separation", "audio_segmentation", "audio_events", "audio_features",
+                    "bgm_cues", "scenes"}  # fmt: skip
+    assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"} | audio_family
 
 
 def test_unknown_config_keys_fail_loud(tmp_path: Path) -> None:
@@ -204,3 +207,20 @@ def test_validate_source_path(tmp_path: Path) -> None:
             validate_source_path(raw)
     with pytest.raises(SourcePathError, match="generated"):
         validate_source_path(str(ours), data_dir)
+
+
+def test_taxonomy_inputs_refingerprint_only_the_audio_family(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Editing audio.yaml (thresholds) re-runs the stages that read it and their dependents;
+    stages without extra inputs keep their fingerprints (no needless proxy re-encodes)."""
+    from amm.taxonomy import loader
+
+    cfg = load_pipeline_config()
+    reg = default_registry()
+    base = cfg.fingerprints(reg, "standard")
+    monkeypatch.setattr(loader, "audio_taxonomy_hash", lambda: "changed")
+    after = cfg.fingerprints(reg, "standard")
+    assert {n for n in base if base[n] != after[n]} == {
+        "audio_segmentation", "audio_events", "audio_features", "bgm_cues", "scenes",
+    }  # fmt: skip

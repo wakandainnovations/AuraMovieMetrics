@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type PointerEvent }
 import { Button, EmptyState, IconButton, Skeleton } from '@/components/ui';
 import { PlayerProvider, usePlayer } from '@/features/player/context';
 import { Player } from '@/features/player/player';
+import { StemMixer } from '@/features/player/stem-mixer';
 import { SubtitleOverlay } from '@/features/player/subtitle-overlay';
 import { useThumbIndex, useWaveformPeaks } from '@/features/timeline/media-data';
 import type { TrackDataCtx } from '@/features/timeline/registry';
@@ -88,6 +89,14 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
   const prefs = useScreeningPrefs();
   const [seriesCache] = useState(() => new SeriesCache(new ApiSeriesSource(movie.id)));
   useEffect(() => seriesCache.onUpdate(() => engine.invalidate()), [seriesCache, engine]);
+  const stems = movie.media.stems?.items;
+  const stemKey = stems?.map((s) => s.url).join('|') ?? '';
+  const mixer = useMemo(
+    () => (stems?.length ? new StemMixer(player, stems) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt only when the stem files change
+    [player, stemKey],
+  );
+  useEffect(() => () => mixer?.destroy(), [mixer]);
   const sceneEdits = useSceneEditActions(movie.id, movie.fps);
   useScreeningShortcuts(player, engine, { sceneEdit: sceneEdits.run });
 
@@ -107,13 +116,16 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
   const registered = useSyncExternalStore(subscribeTracks, listTracks);
   const catalog = useSeriesCatalog(movie.id).data;
   const tracks = useMemo(() => {
-    const claimed = new Set(registered.map((t) => t.id));
+    const claimed = new Set(registered.flatMap((t) => [t.id, ...(t.claims ?? [])]));
     const extra = (catalog?.items ?? [])
       .map((item) => seriesTrackDef(item, seriesCache))
       .filter((d) => !claimed.has(d.id));
     return [...registered, ...extra];
   }, [registered, catalog, seriesCache]);
-  const dataCtx = useMemo<TrackDataCtx>(() => ({ movieId: movie.id, movie }), [movie]);
+  const dataCtx = useMemo<TrackDataCtx>(
+    () => ({ movieId: movie.id, movie, seriesCache }),
+    [movie, seriesCache],
+  );
 
   const subtitleChoices = movie.media.subtitles
     .map((s, index) => ({ s, index }))
@@ -150,8 +162,8 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
   };
 
   const ctx = useMemo(
-    () => ({ movieId: movie.id, movie, engine, seriesCache, peaks: overview }),
-    [movie, engine, seriesCache, overview],
+    () => ({ movieId: movie.id, movie, engine, seriesCache, peaks: overview, mixer }),
+    [movie, engine, seriesCache, overview, mixer],
   );
 
   return (

@@ -34,6 +34,7 @@ MEDIA_TYPES = {
     ".jpg": "image/jpeg",
     ".webp": "image/webp",
     ".wav": "audio/wav",
+    ".flac": "audio/flac",
     ".srt": "application/x-subrip; charset=utf-8",
     ".ass": "text/plain; charset=utf-8",
     ".mks": "video/x-matroska",
@@ -240,6 +241,7 @@ def media_view(
             "mono_16k": url(audio.get("mono_16k")),
             "stereo_44k": url(audio.get("stereo_44k")),
         },
+        "stems": stems_view(outs, url),
         "subtitles": [
             {
                 "language": s.get("language"),
@@ -252,6 +254,24 @@ def media_view(
             for s in ing.get("subtitles", [])
         ],
         "chapters": ing.get("chapters", []),
+    }
+
+
+STEM_ORDER = ("dialogue", "music", "vocals", "drums", "bass", "other")
+
+
+def stems_view(outs: dict[str, dict[str, Any]], url: Any) -> dict[str, Any] | None:
+    """Servable stems (audio_separation + the dialogue stem from audio_segmentation), FLAC."""
+    sep, seg = outs.get("audio_separation", {}), outs.get("audio_segmentation", {})
+    files = {**(sep.get("stems") or {}), **(seg.get("stems") or {})}
+    items = [{"name": n, "url": u} for n in STEM_ORDER if (u := url(files.get(n))) is not None]
+    if not items:
+        return None
+    return {
+        "sample_rate": sep.get("sample_rate"),
+        "model": sep.get("model"),
+        "approximate": bool(sep.get("approximate")),
+        "items": items,
     }
 
 

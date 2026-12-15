@@ -209,3 +209,58 @@ test('scenes (P05): ⇧→ jumps by scene, Current Scene panel, split at the pla
   await expect.poll(async () => (await scenes()).length).toBe(before.length - 1);
   expect(errors).toEqual([]);
 });
+
+test('audio (P06): tracks, stem mixer plays dialogue only in sync with the video', async ({
+  page,
+}) => {
+  const stemRequests: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/stems/')) stemRequests.push(r.url().split('/stems/')[1]!);
+  });
+  const errors = await open(page);
+  const tl = page.locator('section[aria-label=Timeline]');
+  for (const name of ['Audio classes', 'Loudness', 'Music energy', 'Audio events', 'BGM cues'])
+    await expect(tl.getByText(name, { exact: true }).first()).toBeVisible();
+
+  const panel = page.locator('[data-panel="audio"]');
+  const header = panel.locator('header button[aria-controls=panel-audio]');
+  if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+  await expect(panel.getByRole('radio', { name: 'Original' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  expect(stemRequests).toEqual([]); // nothing loads until a stem is heard
+
+  await page.keyboard.press('Home');
+  await panel.getByRole('radio', { name: 'Dialogue only' }).click();
+  await page.getByTestId('screening-video').evaluate((v: HTMLVideoElement) => v.play());
+  const sync = panel.getByTestId('stem-sync');
+  await expect(sync).toContainText('In sync', { timeout: 15_000 });
+  await page.waitForTimeout(8_000);
+  const text = (await sync.textContent()) ?? '';
+  const max = Number(/max (\d+) ms/.exec(text)?.[1] ?? NaN);
+  const mean = Number(/mean ([\d.]+)/.exec(text)?.[1] ?? NaN);
+  console.log(`stem sync after 8 s: ${text}`);
+  expect(max).toBeLessThan(80);
+  expect(mean).toBeLessThan(40);
+  expect(new Set(stemRequests.map((u) => u.split('?')[0]))).toEqual(new Set(['dialogue.flac']));
+  await expect(page.getByTestId('screening-video')).toHaveJSProperty('paused', false);
+
+  // seek while playing: the stem follows
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.waitForTimeout(2_500);
+  await expect(sync).toContainText('In sync');
+
+  // keyboard: arrows move the preset selection and focus (roving tabindex), wrapping around
+  await panel.getByRole('radio', { name: 'Dialogue only' }).click();
+  await page.keyboard.press('ArrowRight');
+  const music = panel.getByRole('radio', { name: 'Music only' });
+  await expect(music).toHaveAttribute('aria-checked', 'true');
+  await expect(music).toBeFocused();
+  await expect(music).toHaveAttribute('tabindex', '0');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(panel.getByRole('radio', { name: 'Original' })).toBeFocused();
+  await expect(sync).toContainText('original soundtrack');
+  expect(errors).toEqual([]);
+});
