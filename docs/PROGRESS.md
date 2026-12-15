@@ -13,7 +13,7 @@
 | P02 | Design system + shell + Library | ✅ done | 2026-12-14 | 9f17f5f |
 | P03 | Orchestrator + Ingest + Analysis Monitor | ✅ done | 2026-12-15 | f276583 |
 | P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (`dd41783`) |
-| P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main |
+| P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main (`a85a2af`) |
 | P06 | Audio analysis | ⬜ todo | | |
 | P07 | ASR / translation / diarization | ⬜ todo | | |
 | P08 | Credits OCR + TMDB | ⬜ todo | | |
