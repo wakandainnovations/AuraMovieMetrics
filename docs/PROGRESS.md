@@ -15,7 +15,7 @@
 | P04 | Screening Room v1 (player + timeline) | ✅ done | 2026-12-15 | branch `p04-screening-room` → main (`dd41783`) |
 | P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main (`a85a2af`) |
 | P06 | Audio analysis | ✅ done | 2026-12-16 | branch `p06-audio` → main (`dd73265`); follow-up `p06-nota-fixes` → main (`cb089c1`) |
-| P07 | ASR / translation / diarization | ⬜ todo | | |
+| P07 | ASR / translation / diarization | ✅ done | 2026-12-16 | `7baf082` |
 | P08 | Credits OCR + TMDB | ⬜ todo | | |
 | P09 | Faces + identity + leads | ⬜ todo | | |
 | P10 | Active speaker / named transcript | ⬜ todo | | |
@@ -122,6 +122,26 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-15 | FLAC stems are served without a SEEKTABLE | libsndfile doesn't write one; seeks on localhost were not noticeably slower (seek → in sync within the 6 s check) |
 | 2026-12-15 | BGM theme colours: an 8-hue cycle; a theme heard once is muted grey. Neighbours ≥ 15 ΔE (≥ 8 CVD); ≥ 12 from muted | 15 from muted was not reachable with 8 hues that also clear 3:1 on all surfaces in light mode; "appears once" is also in the hover text |
 | 2026-12-15 | Test media for audio: Tears of Steel 720p (CC BY 3.0), "Votre Toast" by the USAF Singing Sergeants (public domain) and `songmix.mp4` built from Sintel + the aria + ToS (`scripts/make_songmix.sh`, `fetch_test_media.sh --audio`) | A known song over picture with known dialogue/battle sections gives a ground truth for class separation |
+| 2026-12-16 | Speech is four stages: `asr` (gpu-heavy, after the audio family) → `diarization` (gpu-heavy; writes the `utterances` rows and the transcript scene features) → `scenes` (now depends on diarization) → `translate` (batched by scene) → `transcript_qc` | The diarization result changes the lines (splits at speaker changes), so it owns the rows. Translation needs scenes to batch by, and the scenes need the transcript signal, so translate runs after scenes |
+| 2026-12-16 | ASR: mlx-whisper **large-v3** (fallback faster-whisper on CPU int8, then the subtitle track) on **Silero VAD** chunks (≤ 28 s, joined across gaps ≤ 1.5 s) of the dialogue stem. Lyrics: song regions ∩ VAD on the vocals stem (`kind = lyrics`). `condition_on_previous_text = False`. Per-chunk language ID with priors (declared language ×3, film majority ×2) over te/ta/hi/kn/ml/en | P06 under-calls speech (Sintel 3 %), so ASR uses its own VAD. Measured on a Tamil film: large-v3 at 1.76× realtime; **turbo** is 5× but its language ID called Tamil "en 0.52" and produced English nonsense, so the `fast` profile uses turbo for decoding and large-v3 only for language ID (`lang_model`) |
+| 2026-12-16 | Whisper's compression-ratio threshold is **per script** (`taxonomy/speech.yaml`: Latin 2.4, Indic/other 3.6), and temperatures stop at 0.4 | Indic UTF-8 compresses to 2.2–3.0, so the default 2.4 sent clean Tamil into temperature fallback: 0.56× realtime and English garbage. With 3.6: 1.76× realtime and clean Tamil |
+| 2026-12-16 | Hallucination guards (all in `speech.yaml`, each rejection kept with its reason in `speech/asr.json`): no-speech (prob > 0.6 with logprob < −1), avg logprob < −1.2, compression ratio, chars/s > 28 on lines ≥ 24 chars (rate over the wider of the word and segment spans), VAD overlap < 0.3, foreign script (< 50 % own script + Latin), known phrases ("thank you for watching"…) when no-speech ≥ 0.2 or VAD overlap < 0.8. Repeat loops are collapsed to 2 (not rejected); edge words outside VAD are trimmed | Each guard maps to a failure seen in the probes. The chars/s guard first rejected Sintel's "Goodnight, scales." (DTW squeezed 2 words into 0.6 s), hence the minimum length |
+| 2026-12-16 | Silero runs in **15 s blocks** (`vad_block_s`) | On Sintel, whole-file/120 s blocks found 12/26 subtitle cues and 15 s blocks 17/26 (subtitle WER 0.55 → 0.23). Silero's LSTM state drifts over long scored stretches |
+| 2026-12-16 | No WhisperX/wav2vec2 forced alignment. Word times come from Whisper's cross-attention DTW (`word_timestamps`), trimmed to VAD at the edges | No multilingual CTC aligner covers te/ta/kn/ml well enough to be worth a third model. Measured sync is well inside the 300 ms bar (overlay 16–22 ms after the line start in e2e; real-film offsets below). Revisit if karaoke drift shows up on songs (P15) |
+| 2026-12-16 | A word may not start before the **speech onset** of its VAD region (region start + the VAD pad). Lines carry `start_snapped_to_speech` when this moved a word. `asr` v2 | Whisper's DTW puts a chunk's first word at the start of the audio it was given: the chunk and VAD pads made every chunk-initial line 0.40 s early, over the 300 ms bar. The P07 e2e test only measured the UI's render latency (16 ms), so it could not see this; the check is now against Silero onsets on real films |
+| 2026-12-16 | The Whisper output is a **keyed cache**, not a temp file: `speech/asr_raw.jsonl` + `asr_raw.meta.json` (language-ID key = model + chunk plan; decode key = + decided languages, temperatures, beam, per-script compression limits, no-speech threshold). A run with the same decode key re-applies the guards in seconds, and an interrupted run resumes at its first missing chunk. `amm rerun` (forced) decodes fresh | A guard fix on Maamannan would otherwise cost a 40-minute re-decode. The guards (`speech.yaml`) are the part that gets tuned; the decode inputs rarely change |
+| 2026-12-16 | The rate guard counts **letters and digits** (Unicode L*/N*), not code points | An Indic syllable is a letter plus vowel signs and a virama, so Tamil counted about twice its spoken rate: 54 real Maamannan lines (logprob −0.15 to −0.44) were rejected as "too fast" |
+| 2026-12-16 | MLX's buffer cache is capped at 512 MB and emptied after each chunk | Each chunk has its own length, so freed GPU buffers rarely fit again and the cache only grew: the full-film resume reached a 12 GB footprint and swapped the machine to a halt (5 chunks in 78 min). With the cap: flat at 2.9 GB active / 3.8 GB peak over 30 mixed-length chunks |
+| 2026-12-16 | **Loop repair:** a chunk whose decode loops at every temperature (compression above the script's limit) is decoded again in its VAD regions / ≤ 10 s slices, and a slice that loops again is halved (two levels, ≥ 3 s). The raw record keeps the looped output (`looped`) and a repair version (`split_v`), so a cached decode is repaired without a full re-decode. A collapsed repeat no longer escapes the compression guard when the ratio is over 2× the limit | Whisper returns its last (looping) attempt when every temperature fails, and the loop hides the real speech under it: Maamannan 709 s (one phrase ×6 over 19 s, burying "How can you vacate after three years…") and 724 s (8 s of one phrase over four real lines). 12 of 381 chunks looped |
+| 2026-12-16 | Whisper-translate output: consecutive repeated segments are dropped before mapping English to lines, and a sentence repeated back to back inside a line is dropped | The translate task says a sentence twice more often than transcribe does. Mapped by time, the copies landed on neighbouring lines ("I need my life and my wife's life." twice) |
+| 2026-12-16 | Romanization: ISO 15919 per word (`indic_transliteration`); Latin words pass through. Code-mix ratio = share of words not in the language's own script | Search finds a line by its romanization (`vanakkam` finds `vaṇakkam`), and P13 can use code-mixing |
+| 2026-12-16 | Diarization: **pyannote 3.1** when `HF_TOKEN` is set and the terms are accepted. Otherwise the open **WeSpeaker ResNet34** embeds each ASR **line** (not sliding windows): lines ≥ 1.2 s are clustered (average-linkage cosine, threshold 0.8), shorter ones join the nearest centroid, clusters under 2 s of talk fold in, and lines ≥ 4 s are scanned for an internal speaker change. MFCC statistics are the weight-free fallback. Speakers are renamed S1…SN by talk time | `HF_TOKEN` is empty here, so pyannote is gated. On Tears of Steel, 1.5 s windows gave 15 clusters with one catch-all; line embeddings gave 6–8 coherent clusters (Celia and Tom each stay in one). Embeddings must use the line's own length: zero-padding short lines to the batch length collapsed everything into 2 clusters |
+| 2026-12-16 | Overlap flags only come from backends that can see overlap (pyannote). Every line keeps its diarization margin (best − second centroid similarity) | The embedding backends assign one speaker per span; a "no overlap" claim from them would be made up |
+| 2026-12-16 | Translation: `auto` = Claude (Sonnet 5.5, structured JSON output, one call per scene ≤ 60 lines with the last 6 translated lines as context, cached on disk by request hash, every call logged in `llm_calls` with tokens and cost) when `ANTHROPIC_API_KEY` is set, else **Whisper translate** on the original audio (utterances of a scene joined ≤ 28 s with 0.8 s gaps, words mapped back by midpoint; an utterance left empty is retried alone). `ollama` and `passthrough` are selectable | No API key on this machine. Whisper translate read naturally on the Tamil probe at ~6× realtime. The cache key includes the prompt version, so changing the prompt re-translates |
+| 2026-12-16 | A **minimal LLM provider interface** now (`amm/llm/provider.py`): `LLMProvider.complete_json(system, user, schema)`, Claude / Ollama / Fixture providers, `call_json` (disk cache + `llm_calls` row), prices in `llm/models.yaml`. Claude calls send the server-side refusal fallback (`fallbacks: "default"`) and a cached system prompt | P07 asks for one if P13 is not built. P13 should extend it (budgets, batching, per-scene prompts) rather than replace it. Tests replay recorded fixtures (`tests/fixtures/llm/<hash>.json`), never the live API |
+| 2026-12-16 | Embedded subtitles are a **check**, not an input: `transcript_qc` compares every text track in the transcript's language (vs the original) or English (vs `text_en`): windowed WER, cue/line time coverage, start/end offsets of matched pairs. If no ASR model can load, `asr` falls back to the subtitle track (`source = subtitle`) and QC then reports that there is nothing independent to check | Comparing a transcript built from subtitles with the same subtitles gave a meaningless WER (found by the pipeline test) |
+| 2026-12-16 | `utterances` gained `idx, kind (dialogue or lyrics), text_roman, source, confidence, overlap, data` (migration 0005, index on movie/kind/start). Per-line evidence (ASR scores, language posterior, guard flags, diarization margin, translation source) lives in `data` | The PLAN table had no place for lyrics, romanization or the "explain this line" inputs |
+| 2026-12-16 | UI: the subtitle overlay shows the **transcript** (English by default, or the original), with embedded tracks still in the menu; prefs `subtitleSource`, `transcriptLang`, `transcriptFollow`. Speaker lanes are a `lanes` track over utterance segments grouped by speaker (no new table); speaker colours reuse the BGM theme cycle | Keeps one source of truth (`utterances`), and P10 only has to fill `character` for the lanes and the transcript to show names |
 
 ## Hand-off notes (latest first)
 
@@ -134,6 +154,145 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P07 — Speech: ASR, translation, diarization (2026-12-16)
+
+- **Built:**
+  - **`asr`** (gpu-heavy, after the audio family): Silero VAD (15 s blocks) on the P06 dialogue
+    stem, plus lyric regions (song regions ∩ VAD on the vocals stem). These are packed into
+    ≤ 28 s chunks. Language ID runs per chunk with priors (declared ×3, film majority ×2) over
+    te/ta/hi/kn/ml/en. Decoding uses mlx-whisper large-v3 (fallback faster-whisper, then the
+    embedded subtitle track) with word timestamps, and the hallucination guards in
+    `taxonomy/speech.yaml`. Each line keeps its original script, an ISO 15919 romanization and a
+    code-mix ratio. The raw decode is a keyed cache (`speech/asr_raw.jsonl` + `.meta.json`): an
+    interrupted run resumes at the next chunk, and a guard-only change re-assembles without
+    decoding again.
+  - **`diarization`** (gpu-heavy): pyannote 3.1 when `HF_TOKEN` is set. Otherwise WeSpeaker
+    clustering of **ASR lines** (long lines also scanned for a speaker change), with MFCC as
+    the weight-free fallback. Speakers are mapped onto words, lines are split at speaker
+    changes, short blips are absorbed, and speakers are renamed S1…SN by talk time. It writes the
+    `utterances` rows and `speech/scene_features.parquet` (the scenes' `transcript` signal).
+  - **`translate`**: English per utterance, batched by scene. `auto` uses Claude (structured
+    JSON, scene context, disk cache, `llm_calls` log) when a key is set, else Whisper translate
+    on the original audio. `ollama` and `passthrough` are selectable. English lines are their own
+    translation.
+  - **`transcript_qc`**: embedded text subtitles vs the transcript (windowed WER, coverage both
+    ways, start/end offsets of matched cues). Written to `speech/qc.json` and the API.
+  - **Minimal LLM provider** (`amm/llm/`): Claude / Ollama / recorded-fixture providers,
+    `call_json` with cache + cost log, and `models.yaml` prices. P13 extends it.
+  - Migration `0005_speech` (utterance `idx, kind, text_roman, source, confidence, overlap,
+    data`).
+  - API: `GET /api/movies/{id}/transcript` (time window, cursor pagination, kind/speaker
+    filters, diacritic-insensitive search, speakers, languages, subtitle check). Utterance
+    segments carry the new fields (docs/API.md).
+  - UI:
+    - **Transcript panel**: follows playback (auto-scroll, toggle), karaoke word highlight on
+      the current line, an Original/English radiogroup, search (Enter seeks, Esc clears), click
+      a line to seek, speaker labels in speaker colours, lyrics in italics, overlap badge, a
+      dotted underline and tooltip for low confidence, and romanization under the current line.
+    - **Subtitle overlay**: transcript English / original / embedded tracks / off, from the
+      player menu (C still toggles).
+    - **Speakers** lane track.
+    - Speaker colours in `design/speakers.ts` (DESIGN.md §3b).
+- **Key files:** `backend/amm/stages/{asr,diarization,translate,transcript_qc}.py`,
+  `amm/services/{transcript,translation,speech_text}.py`, `amm/ml/{asr,vad,diarize}.py`,
+  `amm/llm/{provider.py,models.yaml}`, `amm/taxonomy/speech.{yaml,py}`, `amm/api/transcript.py`,
+  migration `0005_speech.py`; `frontend/src/lib/api/transcript.ts`,
+  `features/screening-room/panels/transcript-panel.tsx`, `features/player/{subtitle-overlay,controls}.tsx`,
+  `features/timeline/tracks/speech.ts`, `design/speakers.ts`.
+- **How to verify:**
+  - `make test`: backend 203, including a **real Whisper + WeSpeaker test**. Two macOS `say`
+    voices must land in different clusters, with line starts in tolerance. It is skipped
+    without the weights or the voices. Vitest: 149.
+  - `make lint`.
+  - `cd frontend && npx playwright test` (12 pass; the 8 screenshot specs are opt-in). The
+    P07 test measures the subtitle overlay
+    in-page: the line appears 16–22 ms after its start.
+  - Real media: `amm rerun --movie N --stage asr --downstream` then `amm worker`. Open the
+    Screening Room, then the Transcript panel. Screenshots: `docs/screenshots/p07/`.
+- **Deviations:** see the decisions log:
+  - No WhisperX forced alignment.
+  - WeSpeaker line clustering instead of pyannote (no `HF_TOKEN`).
+  - Whisper translate instead of an LLM (no `ANTHROPIC_API_KEY`).
+  - Scenes now depend on diarization.
+  - Subtitles are a check, and a fallback only when no ASR model loads.
+- **Known issues / TODO:**
+  - **Set `HF_TOKEN`** (and accept the pyannote/speaker-diarization-3.1 +
+    segmentation-3.0 terms) to get pyannote with overlap detection. The embedding fallback
+    over-splits a feature film (Maamannan: 25 clusters, the top 6 hold most of the talk) and
+    misattributes short interjections ("Whatever, Tom!" in ToS).
+  - **Set `ANTHROPIC_API_KEY`** for LLM translation. Whisper translate maps English words back
+    to lines by time, and English word order differs from Tamil, so a sentence that spans two
+    lines can split oddly ("You said that we / shouldn't vacate. What / will he do?"). Read in
+    sequence it is fine, but per-line accuracy is approximate. Some lines (short
+    exclamations) get no English; the UI shows the original. Measured on the final run: 4 %
+    (60 lines, median 0.6 s).
+  - On a film with **burned-in subtitles** (Maamannan) our overlay draws over them. Switch it
+    off (C or the player menu). P08's text detection can find the band and move the overlay.
+  - Whisper sometimes loops on a stretch even in 3 s pieces: 6 of 381 Maamannan chunks still
+    lose a few seconds of speech. Rejected, never shown as garbage.
+  - Without `HF_TOKEN`, WeSpeaker gives 25 clusters on Maamannan; the main characters are
+    stable, but the tail is over-split.
+  - Lines at a chunk edge can overlap by less than half and both survive the dedupe (Maamannan
+    732 s: two takes of "if you want to vacate, vacate").
+  - The Sintel VAD still misses quiet, reverberant lines (17/26 subtitle cues found), and a
+    quiet line is never decoded. A second, lower-threshold VAD pass inside music-only stretches
+    is the next thing to try.
+  - Burned-in subtitles (Maamannan) are a free reference: P08's OCR can feed `transcript_qc`.
+  - Disk: 30 GB free now (17.5 GB at the worst point), under the app's 50 GB warning, so `/api/health` reports "degraded".
+    A feature film's speech outputs are small (Maamannan `speech/` 2.3 MB), but stems and
+    proxies are not.
+  - Speakers are clusters, not people: P10 maps them to faces and names (fills
+    `utterances.character` / `person_id`).
+- **Metrics recorded (M3 Pro, MPS):**
+  - **Sintel (English, 14.8 min):** 0.9 min of speech, 24 dialogue + 8 lyric lines, ASR 76 s
+    (1.6× realtime). Against the embedded English track: **WER 0.23** (0.55 before the VAD
+    block fix), 17 cues matched. First pass: **start offset median −0.61 s**. Against Silero's
+    speech onsets, line starts were a steady **0.40 s early** on Sintel and ToS (20/24 first
+    words sat exactly on the chunk start), while the subtitle cues were within 0.13 s of the
+    onsets. Fixed by the onset snap (decisions log). After it: subtitle start offset **median
+    −0.25 s**, and against the **energy onset of the dialogue stem** (12 lines measured), our line
+    starts are within **0.08 s median** (two outliers are a breath before the line), while the
+    track's cues are 0.36 s late. Line timing now follows the audio, inside the 300 ms bar.
+    Overlay render latency in the browser: 16–22 ms after the line start. Re-assembling from the
+    cached decode took 8 s (no Whisper calls).
+  - **Tears of Steel (English, 12.2 min):** 2.0 min of speech, 61 lines, ASR 93 s (1.7×);
+    re-assembly from the cache 4 s.
+    6 speakers (WeSpeaker, 8 s). **Spot check, two scenes (23–43 s, 298–392 s):** all of
+    Celia's lines are S3 ("You're a jerk, Tom", "robot hand", "You broke my heart", "crush
+    you") and all of Tom's lines are S1 ("Look, Celia", "I'm freaked out", "Listen Celia", "The
+    world's changed, Celia"). The errors are 1–2 word interjections (2 of 21 lines). With
+    1.5 s windows (the first design) the same film gave 15 clusters with Tom and Celia mixed.
+  - **Maamannan (Tamil, 2 h 8 min), full film:**
+    - VAD: 53.7 min of speech (42 %), 381 chunks.
+    - ASR: full decode 2358 s (**1.6× realtime**). Film language ta (96.7 %; en 1.4 %, the rest
+      code-mixed lines).
+    - Lines: 1,384 on the first pass → **1,481 dialogue + 1 lyric** after the fixes. The rate
+      guard (letters, not code points) gave back 54 lines (rejections 54 → 1), and the loop
+      repair gave back 59 more (rejections for compression 10, from 7 chunks re-decoded in
+      pieces). 6 of 381 chunks still loop in some ≤ 3 s piece; that speech is missing (e.g.
+      728–733 s).
+    - Each fix re-assembled from the cached decode: 3–4 min (only the looping chunks are
+      decoded again), not 40.
+    - Diarization (WeSpeaker): 23 s, 25 clusters, 1,490 utterances (15 split at speaker changes).
+      Talk time of the top 6: 8.7 / 8.6 / 5.9 / 3.9 / 3.5 / 2.8 min. The tail is over-split;
+      pyannote (HF_TOKEN) or P10's faces should merge it.
+    - Translation (Whisper translate): **1,394/1,454 lines in 815 s** (9.4× realtime of
+      speech). 60 lines (4 %) have no English: one- or two-word interjections, median 0.6 s.
+    - Memory: worker peak **2.8 GB RSS**, MLX 2.9 GB active / 3.8 GB peak with the cache cap.
+      Without the cap the decode reached a 12 GB footprint and stalled the machine in swap.
+    - Total speech chain on a fresh film ≈ 55 min (ASR 40, diarization 0.5, translation 14).
+    - **Speaker spot check** (eviction scene 699–771 s, checked against frames with the film's
+      burned-in English subtitles): 5/5 lines right on the first run. The final run has the same
+      turns under new numbers: the heroine is S6/S7 ("How can you go and vacate after three
+      years…", "Tell them who they are…"), and the landlord is S1/S2 ("My life and my wife's
+      life is important to me", "I'll pay you…"). A 0.3 s "Don't worry about" went to a third
+      cluster.
+    - **English** (14 lines sampled across the film): 11 readable and right in meaning, 1
+      shifted from a neighbour line (55:20), 2 wrong where the ASR misheard (113:11 low
+      confidence 0.37; a Thirukkural line at 126:09). After the repeat filter: 0 lines repeat a
+      sentence inside them. Screenshots: `maamannan-overlay-en.png`,
+      `maamannan-transcript-{tamil,en}.png`.
 
 ### P06 follow-up — second feature film fixes (2026-12-16)
 - **Built:**

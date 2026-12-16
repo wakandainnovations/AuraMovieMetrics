@@ -116,6 +116,10 @@ def fast_pconfig() -> PipelineConfig:
         "audio_segmentation": {"tagger": "heuristic", "ina": False, "chunk_s": 8.0},
         "audio_events": {"tagger": "heuristic", "chunk_s": 8.0},
         "bgm_cues": {"embedder": "chroma"},
+        # P07: no Whisper / WeSpeaker; transcripts come from the clip's embedded subtitles
+        "asr": {"backend": "subtitles", "vad": "energy"},
+        "diarization": {"backend": "mfcc"},
+        "translate": {"provider": "passthrough"},
     }
     stages = dict(cfg.data.stages)
     for name, override in light.items():

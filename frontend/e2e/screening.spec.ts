@@ -264,3 +264,88 @@ test('audio (P06): tracks, stem mixer plays dialogue only in sync with the video
   await expect(sync).toContainText('original soundtrack');
   expect(errors).toEqual([]);
 });
+
+test('speech (P07): transcript panel, subtitle overlay sync + modes, speaker lanes', async ({
+  page,
+}) => {
+  const errors = await open(page);
+  const tl = page.locator('section[aria-label=Timeline]');
+  await expect(tl.getByText('Speakers', { exact: true }).first()).toBeVisible();
+
+  type U = {
+    start_s: number;
+    end_s: number;
+    kind: string;
+    text_original: string;
+    text_en: string | null;
+  };
+  const items = await page.evaluate(async () => {
+    const r = await fetch('/api/movies/1/transcript?limit=5000');
+    return (await r.json()).items as U[];
+  }); // prettier-ignore
+  const pick = items.find(
+    (u, k) => k > 2 && u.kind === 'dialogue' && u.text_en !== u.text_original,
+  )!;
+  const video = page.getByTestId('screening-video');
+  const cue = page.getByTestId('subtitle-cue');
+
+  // overlay sync: play into the line from 1 s before; the English line shows within ~300 ms
+  await video.evaluate((v: HTMLVideoElement, t) => (v.currentTime = t), pick.start_s - 1);
+  await expect(cue).toHaveCount(0);
+  // record the video time at the moment the line's text lands in the DOM (no polling latency)
+  await page.evaluate((text) => {
+    const w = window as unknown as { __cueAt?: number };
+    const v = document.querySelector<HTMLVideoElement>('[data-testid=screening-video]')!;
+    new MutationObserver((_, obs) => {
+      const el = document.querySelector('[data-testid=subtitle-cue]');
+      if (el?.textContent === text) {
+        w.__cueAt = v.currentTime;
+        obs.disconnect();
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, pick.text_en!);
+  await video.evaluate((v: HTMLVideoElement) => v.play());
+  await expect(cue).toHaveText(pick.text_en!, { timeout: 5_000 });
+  await video.evaluate((v: HTMLVideoElement) => v.pause());
+  const shownAt = await page.evaluate(() => (window as unknown as { __cueAt: number }).__cueAt);
+  const lag = shownAt - pick.start_s;
+  console.log(`subtitle appeared ${Math.round(lag * 1000)} ms after the line start`);
+  expect(lag).toBeLessThan(0.3);
+  expect(lag).toBeGreaterThan(-0.05);
+
+  // subtitle modes from the player menu: original language, then off
+  await page.getByRole('button', { name: /^Subtitles: / }).click();
+  await page.getByRole('menuitemradio', { name: 'Transcript: Telugu' }).click();
+  await video.evaluate((v: HTMLVideoElement, t) => (v.currentTime = t), pick.start_s + 0.05);
+  await expect(cue).toHaveText(pick.text_original);
+  await page.getByRole('button', { name: /^Subtitles: / }).click();
+  await page.getByRole('menuitemradio', { name: 'Off' }).click();
+  await expect(cue).toHaveCount(0);
+
+  // transcript panel: current line, language toggle (keyboard), search, click to seek
+  const panel = page.locator('[data-panel="transcript"]');
+  const header = panel.locator('header button[aria-controls=panel-transcript]');
+  if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+  const list = panel.getByRole('list', { name: 'Transcript' });
+  await expect(list.locator('[aria-current=true]')).toContainText(pick.text_en!);
+  await panel.getByRole('radio', { name: 'English' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(panel.getByRole('radio', { name: 'Telugu' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(panel.getByRole('radio', { name: 'Telugu' })).toBeFocused();
+  await expect(list.locator('[aria-current=true]')).toContainText(
+    pick.text_original.split(' ')[0]!,
+  );
+
+  await panel.getByRole('searchbox', { name: 'Search the transcript' }).fill('dawn');
+  await expect(panel.getByRole('status')).toContainText('lines match');
+  const first = items.find((u) => (u.text_en ?? u.text_original).includes('dawn'))!;
+  await list.getByRole('button').first().click();
+  await expect
+    .poll(async () => Math.abs((await videoTime(page)) - first.start_s))
+    .toBeLessThan(0.05);
+  await panel.getByRole('button', { name: 'Clear the search' }).click();
+  expect(errors).toEqual([]);
+});

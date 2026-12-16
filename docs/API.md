@@ -255,6 +255,61 @@ scores, 1 Hz), `audio.loudness` (`short_term`, `momentary` LUFS, 10 Hz), `audio.
 `tempo_strength`), `audio.silence`, and `audio.intelligibility` (`snr_db`, dialogue vs music stem,
 NaN outside speech).
 
+P07 data fields:
+
+- **utterance**: `label` = the English line (or the original when there is no translation), and
+  `group` = the speaker lane: the character once P10 names them, else the diarization cluster
+  (`S1…SN`, numbered by talk time). Lyrics have no speaker. `data = {idx, kind (dialogue|lyrics),
+  speaker_cluster, person_id, character, language, text_original, text_roman, text_en,
+  confidence, overlap, source (asr|subtitle)}`. Word timings are only in `/transcript`.
+
+P07 scene features: the `diarization` stage writes `speech/scene_features.parquet` (per second:
+speech density, top speakers' shares, top languages' shares). The `scenes` stage reads it as its
+`transcript` signal.
+
+## Transcript (P07)
+
+### GET /api/movies/{id}/transcript?from=&to=&kind=all|dialogue|lyrics&speaker=&q=&limit=2000&cursor=
+
+Utterances in time order, with words, translation and speaker. Pagination works by time.
+
+- `from` / `to` (seconds) select the utterances that overlap the window.
+- `limit` caps a page (at most 10 000). `next_cursor` continues the same query (pass it back as
+  `cursor`), and `next_from_s` is where the next page starts. Both are `null` on the last page.
+- `speaker` filters by cluster (`S2`).
+- `q` searches the original, romanized and English text. The match ignores case and Latin
+  diacritics, so `vanakkam` finds `vaṇakkam`. Indic text is matched as written. Each hit lists the
+  fields that matched in `match`.
+
+```
+{ movie_id, from_s, to_s, count, next_cursor, next_from_s,
+  items: [{ id, idx, start_s, end_s, kind, speaker, person_id, character, language,
+            text_original, text_roman, text_en, words: [[start_s, end_s, word, prob]],
+            confidence, overlap, source, translation: {source, provider, model, …},
+            code_mix: {ratio, own_script}, flags: [...], match }],
+  speakers: [{ id, talk_s, lines, first_s }],
+  languages: { <code>: share }, film_language,
+  asr_backend, diarization_backend, translation_provider,
+  subtitle_check: [{ track, language, compared (text_original|text_en), wer, cues, matched,
+                     cue_time_covered, line_time_covered, start_offset_s: {median, median_abs,
+                     p90_abs}, end_offset_s }] }
+```
+
+Every line explains itself:
+
+- `confidence` is the mean word probability × (1 − ½ × the no-speech probability).
+- `flags` record what the guards did: `repeats_collapsed`, `edge_word_outside_vad`,
+  `start_snapped_to_speech`, `split_at_speaker_change`.
+- `translation.source` is one of `whisper | llm | original | none`, plus the provider and model
+  for LLM translations.
+- The raw ASR scores (`avg_logprob`, `no_speech_prob`, `compression_ratio`, `temperature`) and the
+  language posterior are kept in `data.asr` and `data.lang_probs` on the row. Rejected segments,
+  and the guard that rejected each one, are in `speech/asr.json`.
+
+`subtitle_check` stays empty when no embedded track is comparable. It is also empty when the
+transcript was built from the subtitles themselves (the ASR fallback). Responses carry an ETag
+(`304` on `If-None-Match`).
+
 ## Scene corrections (P05)
 
 A person corrects scenes by splitting or merging them. Each edit is saved as an annotation

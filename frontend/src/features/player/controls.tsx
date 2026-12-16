@@ -27,16 +27,43 @@ import {
   MenuTrigger,
   Tooltip,
 } from '@/components/ui';
-import { useScreeningPrefs } from '@/features/screening-room/prefs';
+import { useScreeningPrefs, type ScreeningPrefs } from '@/features/screening-room/prefs';
 import { cn } from '@/lib/cn';
 
 import { useClockEffect, usePlayer, usePlayerState } from './context';
 import { PLAYBACK_RATES } from './controller';
 import { formatFrameTimecode } from './timecode';
 
+/**
+ * A subtitle menu entry. `value` is `en` / `original` (the transcript, P07) or `track:<n>` (an
+ * embedded subtitle track, index into media.subtitles).
+ */
 export interface SubtitleChoice {
-  index: number;
+  value: string;
   label: string;
+}
+
+/** The menu value for the current prefs ('off' when subtitles are off). */
+export function subtitleValue(p: {
+  subtitles: boolean;
+  subtitleSource: string;
+  subtitleTrack: number | null;
+}): string {
+  if (!p.subtitles) return 'off';
+  if (p.subtitleSource !== 'embedded') return p.subtitleSource;
+  return p.subtitleTrack == null ? 'track:default' : `track:${p.subtitleTrack}`;
+}
+
+/** Prefs for a menu value. */
+export function subtitlePrefs(v: string): Partial<ScreeningPrefs> {
+  if (v === 'off') return { subtitles: false };
+  if (v === 'en' || v === 'original') return { subtitles: true, subtitleSource: v };
+  const n = v.slice('track:'.length);
+  return {
+    subtitles: true,
+    subtitleSource: 'embedded',
+    subtitleTrack: n === 'default' ? null : Number(n),
+  };
 }
 
 const btn = 'text-white/85 hover:bg-white/15 hover:text-white';
@@ -80,6 +107,9 @@ export function PlayerControls({
   const prefs = useScreeningPrefs();
   const VolIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   const subsOn = prefs.subtitles && subtitles.length > 0;
+  const current = subtitleValue(prefs);
+  const transcriptChoices = subtitles.filter((s) => !s.value.startsWith('track:'));
+  const embeddedChoices = subtitles.filter((s) => s.value.startsWith('track:'));
 
   return (
     <div
@@ -179,18 +209,22 @@ export function PlayerControls({
         <MenuContent>
           <MenuLabel>Subtitles</MenuLabel>
           <MenuRadioGroup
-            value={subsOn ? String(prefs.subtitleTrack ?? 'default') : 'off'}
-            onValueChange={(v) =>
-              v === 'off'
-                ? prefs.set({ subtitles: false })
-                : prefs.set({ subtitles: true, subtitleTrack: v === 'default' ? null : Number(v) })
-            }
+            value={subsOn ? current : 'off'}
+            onValueChange={(v) => prefs.set(subtitlePrefs(v))}
           >
             <MenuRadioItem value="off">Off</MenuRadioItem>
-            <MenuSeparator />
-            <MenuRadioItem value="default">Default track</MenuRadioItem>
-            {subtitles.map((s) => (
-              <MenuRadioItem key={s.index} value={String(s.index)}>
+            {transcriptChoices.length > 0 && <MenuSeparator />}
+            {transcriptChoices.map((s) => (
+              <MenuRadioItem key={s.value} value={s.value}>
+                {s.label}
+              </MenuRadioItem>
+            ))}
+            {embeddedChoices.length > 0 && <MenuSeparator />}
+            {embeddedChoices.length > 0 && (
+              <MenuRadioItem value="track:default">Embedded: default track</MenuRadioItem>
+            )}
+            {embeddedChoices.map((s) => (
+              <MenuRadioItem key={s.value} value={s.value}>
                 {s.label}
               </MenuRadioItem>
             ))}

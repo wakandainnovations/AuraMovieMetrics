@@ -431,6 +431,49 @@ function timelineHandlers(db: MockDb) {
       }
       return HttpResponse.json({ movie_id: id, from_s: from, to_s: to, kinds: out });
     }),
+    http.get('/api/movies/:id/transcript', ({ params, request }) => {
+      const id = Number(params.id);
+      if (!db.movies.some((m) => m.id === id))
+        return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      const tl = timelineFor(db, id);
+      const q = new URL(request.url).searchParams;
+      const from = q.has('from') ? Number(q.get('from')) : null;
+      const to = q.has('to') ? Number(q.get('to')) : null;
+      const kind = q.get('kind') ?? 'all';
+      const cursor = q.has('cursor') ? Number(q.get('cursor')) : null;
+      const limit = Number(q.get('limit') ?? 2000);
+      const needle = (q.get('q') ?? '').toLowerCase();
+      const all = (tl?.transcript ?? []).filter(
+        (u) =>
+          (from === null || u.end_s > from) &&
+          (to === null || u.start_s < to) &&
+          (kind === 'all' || u.kind === kind) &&
+          (cursor === null || u.idx >= cursor) &&
+          (!needle ||
+            [u.text_original, u.text_roman, u.text_en].some((t) =>
+              t?.toLowerCase().includes(needle),
+            )),
+      );
+      const items = all.slice(0, limit);
+      const next = all[limit];
+      const speakers = ['S1', 'S2', 'S3'].map((sid) => {
+        const mine = (tl?.transcript ?? []).filter((u) => u.speaker === sid);
+        return {
+          id: sid,
+          talk_s: mine.reduce((acc, u) => acc + u.end_s - u.start_s, 0),
+          lines: mine.length,
+          first_s: mine[0]?.start_s ?? 0,
+        };
+      });
+      return HttpResponse.json({
+        movie_id: id, from_s: from, to_s: to, count: items.length, items,
+        next_cursor: next ? next.idx : null, next_from_s: next ? next.start_s : null,
+        speakers: tl ? speakers : [], languages: tl ? { te: 0.8, en: 0.2 } : {},
+        film_language: tl ? 'te' : null, asr_backend: tl ? 'mlx:whisper-large-v3-mlx' : null,
+        diarization_backend: tl ? 'wespeaker' : null, translation_provider: tl ? 'whisper' : null,
+        subtitle_check: [],
+      }); // prettier-ignore
+    }),
   ];
 }
 

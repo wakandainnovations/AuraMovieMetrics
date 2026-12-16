@@ -10,7 +10,7 @@ import {
   Scissors,
   Users,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Badge, Button, Timecode } from '@/components/ui';
 import {
@@ -29,11 +29,10 @@ import {
   type Segment,
 } from '@/lib/api';
 import { formatSpan } from '@/lib/format';
-import { cn } from '@/lib/cn';
 
 import { useScreening } from '../context';
 import { AudioPanel } from './audio-panel';
-import { useScreeningPrefs } from '../prefs';
+import { TranscriptPanel } from './transcript-panel';
 import { PanelEmpty, registerPanel } from '../rail';
 import { useSceneEditActions } from '../scene-edits';
 
@@ -247,68 +246,6 @@ const LyricsPanel = () => (
     Karaoke-style lyrics with the original and English lines during songs.
   </PanelEmpty>
 );
-
-// ---------------------------------------------------------------- Transcript
-function TranscriptPanel() {
-  const { movieId } = useScreening();
-  const player = usePlayer();
-  const track = useScreeningPrefs((s) => s.subtitleTrack);
-  const utt = useSegments(movieId, 'utterance').data;
-  const subs = useSegments(movieId, 'subtitle', { subtitleTrack: track }).data;
-  const fromAsr = !!utt?.items.length;
-  const items = fromAsr ? utt.items : (subs?.items ?? []);
-  const i = useCurrent(items, 10);
-  const listRef = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    // scroll only the list (scrollIntoView would also scroll the rail and the page)
-    const list = listRef.current;
-    const el = list?.querySelector<HTMLElement>('[data-current]');
-    if (list && el) list.scrollTop = el.offsetTop - list.offsetTop - list.clientHeight / 3;
-  }, [i]);
-  if (!items.length)
-    return (
-      <PanelEmpty icon={MessageSquareText} prompt="P07 (ASR) and P10 (named speakers)">
-        A live, speaker-named transcript with karaoke word highlighting.
-      </PanelEmpty>
-    );
-  // a window of cues around the current one keeps the DOM small on 2 000-cue films
-  const anchor = i >= 0 ? i : 0;
-  const from = Math.max(0, anchor - 3);
-  const shown = items.slice(from, anchor + 8);
-  return (
-    <div className="space-y-2">
-      {!fromAsr && (
-        <p className="text-2xs text-ink-subtle">
-          From embedded subtitles until speech recognition (P07).
-        </p>
-      )}
-      <ol ref={listRef} className="max-h-56 space-y-1 overflow-y-auto pr-1" aria-label="Transcript">
-        {shown.map((s, k) => {
-          const current = from + k === i;
-          return (
-            <li key={s.id} data-current={current || undefined}>
-              <button
-                type="button"
-                onClick={() => player.seek(s.start_s)}
-                aria-current={current || undefined}
-                className={cn(
-                  'w-full rounded-md px-2 py-1 text-left text-xs transition-colors duration-fast',
-                  current ? 'bg-accent/15 text-ink' : 'text-ink-muted hover:bg-surface-2',
-                )}
-              >
-                <span className="tabular mr-2 font-mono text-2xs text-ink-subtle">
-                  {formatFrameTimecode(s.start_s)}
-                </span>
-                {s.group && <span className="mr-1 font-medium text-accent-fg">{s.group}:</span>}
-                <span className="whitespace-pre-line">{s.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- Debug
 function DebugPanel() {

@@ -34,6 +34,11 @@ dependencies = [
     "inaspeechsegmenter==0.7.6",
     "tf-keras~=2.22.0",
     "torchlibrosa>=0.1",
+    "mlx-whisper>=0.4.3",
+    "faster-whisper>=1.2.1",
+    "pyannote-audio>=4.0",
+    "indic-transliteration>=2.3.117",
+    "anthropic>=2.21.0",
 ]
 
 [dependency-groups]
@@ -77,7 +82,8 @@ module = [
     "torch", "torch.*", "pyarrow", "pyarrow.*", "transnetv2_pytorch", "open_clip", "open_clip.*",
     "scenedetect", "scenedetect.*", "soundfile", "soxr", "torchlibrosa", "torchlibrosa.*",
     "librosa", "librosa.*", "sklearn", "sklearn.*", "scipy", "scipy.*", "demucs", "demucs.*",
-    "transformers", "transformers.*", "pyloudnorm",
+    "transformers", "transformers.*", "pyloudnorm", "mlx", "mlx.*", "mlx_whisper", "mlx_whisper.*",
+    "faster_whisper", "faster_whisper.*", "indic_transliteration", "indic_transliteration.*",
 ]
 ignore_missing_imports = true
 

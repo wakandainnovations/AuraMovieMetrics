@@ -32,6 +32,10 @@ pipeline:
     audio_events: 2
     audio_features: 2
     bgm_cues: 2
+    asr: 30
+    diarization: 4
+    translate: 10
+    transcript_qc: 1
 
 stages:
   ingest:
@@ -246,6 +250,59 @@ stages:
       min_gap_s: 10.0
       smooth_s: 0.5
 
+  # --- P07: asr → diarization (→ scenes) → translate → transcript_qc ------------------------
+  asr:
+    backend: auto             # auto (mlx on Apple Silicon, else faster) | mlx | faster | subtitles
+    mlx_model: mlx-community/whisper-large-v3-mlx   # turbo is 5× faster but mis-IDs Tamil as English
+    faster_model: large-v3
+    lang_model: null          # a separate mlx model for language ID only (null = the same)
+    vad: silero               # silero (bundled ONNX) | energy (weight-free)
+    vad_threshold: 0.5
+    vad_min_speech_s: 0.25
+    vad_min_silence_s: 0.3
+    vad_pad_s: 0.2
+    vad_block_s: 15.0         # Silero runs in blocks this long: its LSTM state drifts over long
+                              # scored stretches (Sintel: 120 s blocks hit 12/26 subtitle cues, 15 s 17/26)
+    retry_piece_s: 10.0       # a chunk that loops at every temperature is decoded again in VAD regions / slices this long
+    chunk_max_s: 28.0         # Whisper sees ≤ 30 s; one language decision per chunk
+    chunk_join_gap_s: 1.5     # VAD regions this close share a chunk
+    chunk_pad_s: 0.2
+    chunk_min_s: 0.3
+    temperatures: [0.0, 0.2, 0.4]
+    beam_size: null           # null = greedy (mlx); faster-whisper uses 5
+    lyrics: true              # also transcribe the vocals stem inside song regions (kind=lyrics)
+    lyrics_vad_threshold: 0.3 # singing reads as weaker speech to Silero
+    subtitle_fallback: true   # no ASR model → embedded subtitles become the transcript
+  diarization:
+    backend: auto             # auto (pyannote with HF_TOKEN, else wespeaker) | pyannote | wespeaker | mfcc | none
+    pyannote_model: pyannote/speaker-diarization-3.1
+    device: auto
+    threshold: 0.8            # embedding backends: average-linkage cosine distance between voices
+                              # (one embedding per ASR line; ToS: 0.7 → 24 clusters, 0.8 → 8 coherent)
+    line_min_s: 1.2           # lines this long define the clusters; shorter ones are assigned
+    max_embed_s: 10.0         # a longer line is embedded from its central 10 s
+    min_speaker_s: 2.0        # a cluster with less talk time is folded into its nearest one
+    max_speakers: null
+    window_s: 1.5             # speaker-change scan inside long lines: 1.5 s windows…
+    hop_s: 0.5
+    split_check_s: 4.0        # …in lines ≥ 4 s…
+    split_min_s: 2.0          # …a different voice must hold ≥ 2 s…
+    split_margin: 0.15        # …with a clear margin
+    min_run_words: 2          # a speaker change inside a line needs ≥ 2 words…
+    min_run_s: 0.6            # …or ≥ 0.6 s, else it is absorbed
+    overlap_min_s: 0.15       # a word overlapped this much by a second speaker → overlap
+  translate:
+    provider: auto            # auto (claude with ANTHROPIC_API_KEY, else whisper) | whisper | claude | ollama | passthrough
+    model: null               # LLM model override (amm/llm/models.yaml has the defaults)
+    window_max_s: 28.0        # whisper: utterance audio joined into windows of at most this…
+    gap_s: 0.8                # …with this much silence between utterances
+    context_lines: 6          # llm: previous lines (with English) sent as context
+    max_lines_per_call: 60    # llm: a long scene is sent in batches of this many lines
+  transcript_qc:
+    window_s: 60.0            # WER is summed over windows of this length
+    match_within_s: 3.0       # a cue ↔ line pair for timing must start this close…
+    min_jaccard: 0.5          # …and share this much of its words
+
 profiles:
   fast:
     description: Sampled frames, core emotions, no stems
@@ -254,6 +311,7 @@ profiles:
       shots: {detector: adaptive, sample_fps: 2.0}
       audio_separation: {backend: hpss}
       bgm_cues: {embedder: chroma}
+      asr: {mlx_model: mlx-community/whisper-large-v3-turbo, lang_model: mlx-community/whisper-large-v3-mlx}
   standard:
     description: Full pipeline at default density
     stages: {}

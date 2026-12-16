@@ -20,6 +20,7 @@ import { registerTrack, type TrackData, type TrackDataCtx, type TrackDef } from 
 import type { SeriesCache, SeriesHandle } from '../series-cache';
 import type { ThumbIndex } from '../thumbnails';
 import './audio';
+import './speech';
 import {
   segmentsData,
   type LineOptions,

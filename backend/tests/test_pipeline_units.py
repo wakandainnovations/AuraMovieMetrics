@@ -59,7 +59,8 @@ def test_builtin_dag_and_profiles_validate() -> None:
     assert reg.names == [
         "ingest", "proxy", "audio", "thumbnails", "waveform",
         "audio_separation", "audio_segmentation", "audio_events", "audio_features", "bgm_cues",
-        "shots", "shot_embeddings", "credit_regions", "scenes",
+        "asr", "diarization", "shots", "shot_embeddings", "credit_regions", "scenes",
+        "translate", "transcript_qc",
     ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
@@ -78,6 +79,7 @@ def test_fingerprints_cascade_downstream() -> None:
     # deep only changes proxy config → proxy and everything that reads the proxy change
     assert {n for n in base if base[n] != deep[n]} == {
         "proxy", "thumbnails", "shots", "shot_embeddings", "credit_regions", "scenes",
+        "translate", "transcript_qc",  # translate reads scenes
     }  # fmt: skip
 
     reg2 = Registry()
@@ -88,7 +90,8 @@ def test_fingerprints_cascade_downstream() -> None:
         reg2.register(cls)
     bumped = cfg.fingerprints(reg2, "standard")
     audio_family = {"audio_separation", "audio_segmentation", "audio_events", "audio_features",
-                    "bgm_cues", "scenes"}  # fmt: skip
+                    "bgm_cues", "scenes", "asr", "diarization", "translate",
+                    "transcript_qc"}  # fmt: skip
     assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"} | audio_family
 
 
@@ -223,4 +226,5 @@ def test_taxonomy_inputs_refingerprint_only_the_audio_family(
     after = cfg.fingerprints(reg, "standard")
     assert {n for n in base if base[n] != after[n]} == {
         "audio_segmentation", "audio_events", "audio_features", "bgm_cues", "scenes",
+        "asr", "diarization", "translate", "transcript_qc",  # all read the dialogue stem
     }  # fmt: skip

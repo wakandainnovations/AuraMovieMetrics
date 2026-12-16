@@ -151,6 +151,23 @@ radiogroup (arrow keys). Each channel has a labelled slider and M/S toggle butto
 `aria-pressed`. The sync state is plain text (`In sync: drift 6 ms …`). The fallback separator
 shows an "approximate" badge.
 
+**Speakers (P07).** `S1…SN`, numbered by talk time, take the BGM theme cycle (`design/speakers.ts`).
+Neighbours in the cycle meet the CVD bar above, and the main voices of a scene are usually
+neighbours. The label always comes with the colour: the lane name in the Speakers track, and the
+`S2:` prefix in the Transcript panel. Lyrics have no speaker. They are set in italics with a note
+icon, and with ♪ marks in the subtitle overlay.
+
+**Transcript panel (P07).** The panel has a search box (Enter seeks to the first match, Esc
+clears it), an Original / English radiogroup (arrow keys, roving tabindex) and a Follow toggle
+(`aria-pressed`). Scrolling the list by hand turns Follow off. Every line is a button that seeks
+to the line's start. The current line has `aria-current` and highlights each word as it is spoken
+(karaoke, in the original language only). Its romanization is shown under it. A line whose
+confidence is under 0.45 gets a dotted underline and a tooltip with the score. It is not dimmed,
+so its contrast is unchanged. The `lang` attribute is
+set per line for screen readers. The subtitle menu offers Off, Transcript English, Transcript in
+the original language, and the embedded tracks. A cue lands within one 15 Hz tick of its start
+(measured at 16–22 ms in e2e; the bar is 300 ms).
+
 ## 4. Typography
 
 | Role | Face | Notes |
