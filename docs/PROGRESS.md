@@ -16,7 +16,7 @@
 | P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main (`a85a2af`) |
 | P06 | Audio analysis | ✅ done | 2026-12-16 | branch `p06-audio` → main (`dd73265`); follow-up `p06-nota-fixes` → main (`cb089c1`) |
 | P07 | ASR / translation / diarization | ✅ done | 2026-12-16 | `7baf082` |
-| P08 | Credits OCR + TMDB | ✅ done | 2026-12-16 | branch `p08-credits-tmdb` → main (`COMMIT`) |
+| P08 | Credits OCR + TMDB | ✅ done | 2026-12-16 | branch `p08-credits-tmdb` → main (`72c87f1`) |
 | P09 | Faces + identity + leads | ⬜ todo | | |
 | P10 | Active speaker / named transcript | ⬜ todo | | |
 | P11 | Emotion engine | ⬜ todo | | |
