@@ -21,6 +21,7 @@ import type { SceneEdit } from '@/lib/api/scenes';
 import { SEGMENT_KINDS, type Segment, type SegmentKindName } from '@/lib/api/timeline';
 
 import { mockCredits } from './credits';
+import { faceHandlers } from './faces';
 import { seedMovies } from './data';
 import {
   DEMO_MEDIA_BASE,
@@ -647,6 +648,7 @@ export function createHandlers(db: MockDb) {
     ...timelineHandlers(db),
     ...sceneEditHandlers(db),
     ...creditHandlers(db),
+    ...faceHandlers((id) => timelineFor(db, id)),
     http.get('/api/movies', async ({ request }) => {
       await delay(db.latencyMs);
       tick(db);

@@ -28,8 +28,13 @@ export default tseslint.config(
   },
   {
     // Hot rendering paths (per-pixel / per-sample loops over bounds-checked typed arrays) and
-    // modules that co-export hooks with their components. See PROGRESS decisions (P04).
-    files: ['src/features/timeline/**/*.{ts,tsx}', 'src/features/player/**/*.{ts,tsx}'],
+    // modules that co-export hooks with their components. See PROGRESS decisions (P04, P09:
+    // the face-box overlay interpolates per frame).
+    files: [
+      'src/features/timeline/**/*.{ts,tsx}',
+      'src/features/player/**/*.{ts,tsx}',
+      'src/features/faces/**/*.{ts,tsx}',
+    ],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
       'react-refresh/only-export-components': 'off',

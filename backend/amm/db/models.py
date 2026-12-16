@@ -293,8 +293,17 @@ class FaceTrack(Base):
     embedding: Mapped[list[float] | None] = mapped_column(Embedding)
     bbox_series_path: Mapped[str | None] = mapped_column(Text)
     quality: Mapped[float | None] = mapped_column(Float)
+    # P09: the shot the track lies in, its detection count, and detail (thumb, best face time and
+    # box, max quality, embedded faces, mean face height)
+    shot_idx: Mapped[int | None] = mapped_column(Integer)
+    n_dets: Mapped[int] = mapped_column(Integer, server_default="0")
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
-    __table_args__ = (UniqueConstraint("movie_id", "track_id"),)
+    __table_args__ = (
+        UniqueConstraint("movie_id", "track_id"),
+        Index("ix_face_tracks_movie_start", "movie_id", "start_s"),
+        Index("ix_face_tracks_movie_character", "movie_id", "character_id"),
+    )
 
 
 class Utterance(Base):

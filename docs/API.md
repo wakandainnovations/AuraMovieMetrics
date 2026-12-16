@@ -382,3 +382,68 @@ replaced, so a re-run of `tmdb_enrich` does not add the old reading back. Every 
 
 A TMDB image cached by `tmdb_enrich` under `$AMM_DATA_DIR/_cache/tmdb/images/` (sizes w185, w342,
 w780…). Only cached files are served (no proxying to TMDB); anything else is 404.
+
+## Faces & characters (P09)
+
+Faces are detected (`faces`), tracked within shots (`face_tracks`), clustered movie-wide
+(`face_clusters`), matched to the cast's TMDB photos (`identity`) and summed into characters with a
+lead ranking (`characters`). Face boxes are fractions of the video frame `[x0, y0, x1, y1]`. They
+can run slightly outside 0–1 for faces cut by the frame edge.
+
+### GET /api/movies/{id}/characters
+
+`{ movie_id, ready, characters: [Character], scenes: [ScenePresence], speaker_map }`. Characters are
+ordered by `lead_rank`. `ready: false` with empty lists before the `characters` stage has run.
+
+| Character field | |
+|---|---|
+| `id, label, name` | `label` is `"Character (Actor)"`, the actor, or `"Unknown #n"`; `name` is the character name (credits, dialogue mention or manual) |
+| `person` | `{id, name, tmdb_id, photo_url, gender}` or null |
+| `thumb_url` | the best face crop |
+| `screen_time_s, screen_share, first_appearance_s, scenes` | presence (end-credit regions excluded) |
+| `dialogue_s, speakers` | talk time from the provisional speaker→character map (P10 refines it) |
+| `lead_rank, is_lead, lead_role` | `lead_role`: `hero` \| `heroine` \| `lead` (story roles are settled in P13) |
+| `score, score_parts, rationale` | lead score = screen^w · billing^w · dialogue^w, with its inputs |
+| `confidence, source, clusters, billing_order` | identity: `auto` (photo match) \| `mention` \| `manual` \| `none` |
+
+`ScenePresence = {idx, start_s, end_s, characters: [{id, key, screen_s}], n_characters, max_faces,
+mean_faces}`.
+
+### GET /api/movies/{id}/faces/boxes?from=&to=
+
+Face boxes per sample (default 4/s) in `[from, to)`, at most 600 s, columnar:
+`{from, to, fps, t: [s], track: [id], box: [[x0,y0,x1,y1]], tracks: {"<id>": {character_id,
+cluster_id, start_s, end_s}}}`. The player fetches 60 s chunks and interpolates between samples.
+
+### GET /api/movies/{id}/faces/clusters?extras=false&samples=8
+
+The face clusters to review, by screen time: `{movie_id, clusters: [FaceCluster], counts: {clusters,
+shown, extras, matched, edits, stale_edits}}`. `FaceCluster = {id, label, person, character,
+source, name_source, confidence, score, rationale, candidates: [{person_id, name, score,
+photo_url}], mentions, screen_s, first_s, n_tracks, discarded, extra, samples: [{track_id, t,
+start_s, end_s, quality, thumb_url}]}`. Tiny unnamed clusters (`extra`) are hidden unless
+`extras=true`. `409` before the `identity` stage has run.
+
+### GET /api/movies/{id}/faces/clusters/{cluster_id}
+
+One cluster with all of its tracks (`tracks: [{track_id, start_s, end_s, quality, n, thumb_url}]`),
+for splitting.
+
+### GET /api/movies/{id}/faces/edits · POST → 201 · DELETE /{edit_id}
+
+Cluster corrections, saved as annotations (`target_type = face_cluster`, `field = identity`).
+Identity and characters are re-derived at once from the saved plans, with no models. Each edit
+stores the tracks of the clusters it names (anchors), so it still applies after `face_clusters`
+re-runs and renumbers the clusters. An edit whose tracks are gone is reported as stale.
+
+POST body: `{op, cluster?, clusters?, tracks?, into?, person_id?, person_name?, name?, note?}`
+
+- **merge** `cluster` + `clusters`: one person.
+- **split** `tracks` (+ `into`: another cluster; omit for a new one).
+- **discard** `cluster`: not a person (a poster, a statue).
+- **assign** `cluster` + `person_id` (null: nobody in the cast) or `person_name` (a new person).
+- **rename** `cluster` + `name`: the character name.
+
+Returns `{edit: FaceEdit, cluster}`. `FaceEdit = {id, op, cluster, summary, note, created_at,
+applied, reason}`. Errors: `404` for an unknown cluster, `422` for bad tracks or person, `409` when
+the faces stages have not run yet.

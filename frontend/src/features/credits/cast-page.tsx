@@ -14,6 +14,7 @@ import {
 import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
 import { Page, PageHeader } from '@/components/layout/page-header';
+import { FacesSection } from '@/features/faces/cluster-review';
 import {
   Avatar,
   Badge,
@@ -109,7 +110,7 @@ export function CastCrewPage() {
       <PageHeader
         eyebrow="Cast & Crew"
         title="Cast & Crew"
-        description="Credits read from the film’s title cards (OCR) and matched to TMDB. Confirm, reject or correct any credit; your decisions survive re-analysis."
+        description="Who is on screen and who made the film: faces matched to the cast, and credits read from the title cards (OCR) and matched to TMDB. Correct anything; your decisions survive re-analysis."
         actions={
           <Button variant="outline" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
             <Plus /> Add credit
@@ -118,6 +119,7 @@ export function CastCrewPage() {
       />
       {d && <MovieFacts d={d} />}
       {adding && d && <AddCreditForm movieId={id} d={d} onDone={() => setAdding(false)} />}
+      <FacesSection movieId={id} />
 
       <div role="search" className="mt-6 flex flex-wrap items-center gap-3">
         <Input

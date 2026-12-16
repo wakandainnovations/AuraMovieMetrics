@@ -41,6 +41,7 @@ dependencies = [
     "anthropic>=2.21.0",
     "ocrmac>=1.0.1",
     "rapidfuzz>=3.14.7",
+    "insightface>=2.2",
 ]
 
 
@@ -92,6 +93,7 @@ module = [
     "transformers", "transformers.*", "pyloudnorm", "mlx", "mlx.*", "mlx_whisper", "mlx_whisper.*",
     "faster_whisper", "faster_whisper.*", "indic_transliteration", "indic_transliteration.*",
     "objc", "Vision", "Quartz", "ocrmac", "ocrmac.*", "easyocr", "easyocr.*",
+    "insightface", "insightface.*", "onnxruntime", "onnxruntime.*",
 ]
 ignore_missing_imports = true
 

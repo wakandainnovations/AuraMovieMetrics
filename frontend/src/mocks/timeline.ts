@@ -94,7 +94,7 @@ const SCENE_TYPES = [
   'confrontation',
   'climax',
 ];
-const CHARACTERS = ['Hero', 'Heroine', 'Villain', 'Mentor', 'Friend', 'Mother'];
+export const CHARACTERS = ['Hero', 'Heroine', 'Villain', 'Mentor', 'Friend', 'Mother'];
 /** [category, display, group, icon] as in backend/amm/taxonomy/audio.yaml. */
 const EVENTS = [
   ['explosion', 'Explosion', 'action', 'bomb'],
@@ -255,10 +255,14 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
   const face_track: Segment[] = [];
   let ft = 0;
   for (const s of shot) {
-    for (const c of CHARACTERS) {
+    CHARACTERS.forEach((c, k) => {
       if (r() < (c === 'Hero' ? 0.55 : 0.18))
-        face_track.push(seg('face_track', ft++, s.start_s, s.end_s, c, c, { track_id: ft }));
-    }
+        face_track.push(
+          seg('face_track', ft, s.start_s, s.end_s, c, `character:${k + 1}`, {
+            track_id: ft++, character_id: k + 1, cluster_id: k, quality: 0.8,
+          }),
+        ); // prettier-ignore
+    });
   }
 
   // 1 Hz series
