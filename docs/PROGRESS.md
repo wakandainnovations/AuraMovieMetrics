@@ -17,7 +17,7 @@
 | P06 | Audio analysis | ✅ done | 2026-12-16 | branch `p06-audio` → main (`dd73265`); follow-up `p06-nota-fixes` → main (`cb089c1`) |
 | P07 | ASR / translation / diarization | ✅ done | 2026-12-16 | `7baf082` |
 | P08 | Credits OCR + TMDB | ✅ done | 2026-12-16 | branch `p08-credits-tmdb` → main (`72c87f1`) |
-| P09 | Faces + identity + leads | ✅ done | 2026-12-16 | branch `p09-faces` → main (see git log) |
+| P09 | Faces + identity + leads | ✅ done | 2026-12-16 | branch `p09-faces` → main (`34bc33f`) |
 | P10 | Active speaker / named transcript | ⬜ todo | | |
 | P11 | Emotion engine | ⬜ todo | | |
 | P12 | Visual & cinematography | ⬜ todo | | |
