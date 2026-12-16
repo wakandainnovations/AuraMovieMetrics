@@ -420,6 +420,8 @@ stages:
     min_unknown_s: 5.0        # unmatched clusters with this much screen time are "Unknown #n"
     min_cluster_quality: 0.08 # unnamed clusters below this mean face quality are extras (junk)
     full_confidence_sim: 0.6  # match confidence ramps from 0.5 at accept_sim to 1.0 here
+    recover_sim: 0.4          # unclustered (low-quality) tracks join a matched person at this similarity…
+    recover_margin: 0.1       # …when it beats the next person by this much (0.3-0.4 was ~50% right)
     names:                    # character names from the transcript
       pad_s: 1.0
       min_mentions: 3

@@ -133,6 +133,7 @@ def list_characters(
                 "thumb_url": thumbs[0]["thumb_url"] if thumbs else None,
                 "screen_time_s": r.screen_time_s,
                 "screen_share": round(r.screen_time_s / film, 4),
+                "shot_time_s": st.get("shot_s"),
                 "first_appearance_s": r.first_appearance_s,
                 "scenes": st.get("scenes") or [],
                 "dialogue_s": st.get("dialogue_s"),

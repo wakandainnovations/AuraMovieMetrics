@@ -72,6 +72,8 @@ class IdentityParams:
     min_unknown_s: float = 5.0
     min_cluster_quality: float = 0.08
     full_confidence_sim: float = 0.6  # confidence ramps 0.5 → 1 from accept_sim to this
+    recover_sim: float = 0.4  # unclustered track → matched person (0 disables)
+    recover_margin: float = 0.1
     names: NameParams = field(default_factory=NameParams)
 
     @classmethod
@@ -120,6 +122,7 @@ class ClusterIdentity:
     discarded: bool = False
     extra: bool = False  # unnamed and tiny or low-quality: counted, not a character
     quality: float | None = None  # screen-weighted mean track quality
+    recovered: list[int] = field(default_factory=list)  # unclustered tracks attached by similarity
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -141,6 +144,7 @@ class ClusterIdentity:
             "discarded": self.discarded,
             "extra": self.extra,
             "quality": None if self.quality is None else round(self.quality, 3),
+            "recovered": self.recovered,
         }
 
 
@@ -462,6 +466,79 @@ def intervals(td: TrackData, members: np.ndarray) -> list[tuple[float, float]]:
     return out
 
 
+def _overlap(spans: list[tuple[float, float]], a: float, b: float) -> float:
+    return sum(max(0.0, min(b, y) - max(a, x)) for x, y in spans)
+
+
+def recover_tracks(
+    td: TrackData,
+    labels: np.ndarray,
+    out: dict[int, ClusterIdentity],
+    members_of: dict[int, np.ndarray],
+    p: IdentityParams,
+) -> None:
+    """Attach unclustered tracks to a matched person (their biggest cluster).
+
+    Clustering leaves most low-quality tracks (small, profile, blurred, dark faces) unclustered,
+    and with them a real share of the leads' screen time (~20 min across people on a 2 h film).
+    Once people are known, such a track joins the person whose tracks it resembles most, when the
+    similarity to their centroid is ≥ `recover_sim` and beats the next person by
+    `recover_margin`, and never while that person is already on screen in another track (one
+    face per person at a time). Recovered tracks keep label -1, so edits never anchor on them.
+    """
+    if p.recover_sim <= 0:
+        return
+    norm = td.embedding / np.maximum(np.linalg.norm(td.embedding, axis=1, keepdims=True), 1e-6)
+    main: dict[int, int] = {}  # person → their biggest cluster
+    idx_of_person: dict[int, list[int]] = {}
+    for cid, ci in out.items():
+        if ci.discarded or ci.person_id is None:
+            continue
+        idx_of_person.setdefault(ci.person_id, []).extend(members_of[cid].tolist())
+        if ci.person_id not in main or ci.screen_s > out[main[ci.person_id]].screen_s:
+            main[ci.person_id] = cid
+    people = [pid for pid, ii in idx_of_person.items() if td.has_emb[ii].any()]
+    if len(people) < 1:
+        return
+    cents = []
+    for pid in people:
+        ii = [i for i in idx_of_person[pid] if td.has_emb[i]]
+        v = norm[ii].mean(0)
+        cents.append(v / max(float(np.linalg.norm(v)), 1e-6))
+    cand = np.flatnonzero((labels < 0) & td.has_emb)
+    if not len(cand):
+        return
+    sims = norm[cand] @ np.stack(cents).T
+    order = np.sort(sims, axis=1)
+    best = order[:, -1]
+    margin = best - (order[:, -2] if len(people) > 1 else 0.0)
+    who = sims.argmax(axis=1)
+    spans = {pid: intervals(td, np.asarray(idx_of_person[pid])) for pid in people}
+    for j in np.argsort(-best):
+        if best[j] < p.recover_sim or margin[j] < p.recover_margin:
+            continue
+        i, pid = int(cand[j]), people[int(who[j])]
+        a, b = float(td.start_s[i]), float(td.end_s[i])
+        if _overlap(spans[pid], a, b) > 0.1 * max(b - a, 1e-6):
+            continue  # that person is already on screen in another face
+        spans[pid] = sorted([*spans[pid], (a, b)])
+        ci = out[main[pid]]
+        ci.recovered.append(int(td.track_id[i]))
+        ci.tracks.append(int(td.track_id[i]))
+        members_of[ci.id] = np.append(members_of[ci.id], i)
+    for cid in set(main.values()):
+        ci = out[cid]
+        if not ci.recovered:
+            continue
+        before = ci.screen_s
+        ci.screen_s = float(sum(y - x for x, y in intervals(td, members_of[cid])))
+        ci.first_s = float(td.start_s[members_of[cid]].min())
+        ci.rationale += (
+            f"; +{len(ci.recovered)} low-quality track(s) ({(ci.screen_s - before) / 60:.1f} min)"
+            f" attached by similarity ≥ {p.recover_sim:g}"
+        )
+
+
 def identify(
     td: TrackData,
     refs: dict[int, np.ndarray],
@@ -573,6 +650,8 @@ def identify(
         if ov.get("character"):
             out[c].character = ov["character"]
             out[c].name_source = "manual"
+
+    recover_tracks(td, labels, out, members_of, p)
 
     # labels: character (actor) / actor / Unknown #n / extra
     ordered = sorted(out.values(), key=lambda x: (-x.screen_s, x.id))

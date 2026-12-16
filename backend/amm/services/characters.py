@@ -70,7 +70,8 @@ class CharacterRow:
     label: str
     actor: str | None
     intervals: list[tuple[float, float]]
-    screen_s: float = 0.0
+    screen_s: float = 0.0  # face visible (track spans)
+    shot_s: float = 0.0  # in the shot: whole shots in which the face is seen
     first_s: float | None = None
     scenes: list[int] = field(default_factory=list)
     dialogue_s: float = 0.0
@@ -132,8 +133,17 @@ def build_characters(
     utterances: list[dict[str, Any]],
     regions: list[dict[str, Any]],
     p: CharacterParams,
+    shots: list[tuple[float, float]] | None = None,
 ) -> tuple[list[CharacterRow], dict[str, Any]]:
-    """Character rows (ranked) and a summary (speaker map, per-scene presence)."""
+    """Character rows (ranked) and a summary (speaker map, per-scene presence).
+
+    Two screen times: `screen_s` counts only the time the face is visible (detected); `shot_s`
+    counts every shot the face is seen in, whole, which includes the moments within a shot when
+    the person turns away, is occluded or out of focus (end-credit regions excluded from both).
+    """
+    import bisect
+
+    shot_starts = [a for a, _ in shots or []]
     by_pid = {c.person_id: c for c in cast}
     cut = [(float(r["start_s"]), float(r["end_s"])) for r in regions
            if r.get("kind") in p.exclude_regions]  # fmt: skip
@@ -150,6 +160,14 @@ def build_characters(
         tracks = sorted(t for c in cl for t in c.tracks)
         iv = subtract(union([track_spans[t] for t in tracks if t in track_spans]), cut)
         screen = float(sum(b - a for a, b in iv))
+        in_shots: list[tuple[float, float]] = []
+        for a, b in iv:
+            k = max(0, bisect.bisect_right(shot_starts, a) - 1)
+            while shots and k < len(shots) and shots[k][0] < b:
+                if shots[k][1] > a:
+                    in_shots.append(shots[k])
+                k += 1
+        shot_s = float(sum(y - x for x, y in subtract(union(in_shots), cut))) if shots else screen
         if screen <= 0 or (
             main.person_id is None and not main.character and screen < p.min_character_s
         ):
@@ -167,6 +185,7 @@ def build_characters(
                 actor=people.get(main.person_id) if main.person_id is not None else None,
                 intervals=iv,
                 screen_s=screen,
+                shot_s=max(shot_s, screen),
                 first_s=iv[0][0] if iv else None,
                 billing_order=cm.billing_order if cm else None,
                 gender=cm.gender if cm else None,
@@ -301,6 +320,7 @@ def persist_characters(
                 "tracks": len(r.tracks),
                 "scenes": r.scenes,
                 "dialogue_s": round(r.dialogue_s, 2),
+                "shot_s": round(r.shot_s, 2),
                 "speakers": r.speakers,
                 "billing_order": r.billing_order,
                 "gender": r.gender,

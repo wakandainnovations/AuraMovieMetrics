@@ -166,6 +166,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-16 | Leads: score = screen^1 · billing^0.6 · dialogue^0.6 (billing = 1/(1 + order/3); dialogue from a **provisional** speaker→character map by on-screen overlap). Among the top 6, hero = best male (TMDB gender 2), heroine = best female (gender 1), then fill to 3 leads (`lead`, the likely villain). Story roles are settled in P13 | P10 replaces the provisional dialogue map with active-speaker detection |
 | 2026-12-16 | Cluster corrections follow the scenes pattern: annotations (`face_cluster` / `identity`) replayed over saved plans by `rederive` without models. Each edit stores **anchor tracks**, and a cluster is resolved by majority vote of its anchors, so corrections survive a `face_clusters` re-run that renumbers clusters (tested) | Cluster ids are not stable across runs; track ids are (same detections → same tracks) |
 | 2026-12-16 | Schema (migration 0007): `face_tracks.shot_idx, n_dets, data` (thumb, best box, quality detail) + indexes (movie_id, start_s) and (movie_id, character_id). Face boxes stay in `faces/tracks.parquet` (served by `/faces/boxes`, 4 samples/s) and are interpolated in the player | Millions of box rows would bloat Postgres; the overlay reads 60 s chunks |
+| 2026-12-16 | **Screen-time recall (P09 follow-up):** after people are matched, each *unclustered* track joins the closest matched person when similarity to that person's centroid is ≥ `recover_sim` 0.40 and beats the next person by `recover_margin` 0.10, never while that person is already on screen in another track. Recovered tracks keep label −1, so edits don't anchor on them | On Maamannan 61% of detected faces were never clustered (low quality: small, profile, blurred, dark faces, mean quality 0.09). By contact sheet the ≥ 0.40 band is ~85–90% right and the 0.30–0.40 band ~50%. Recovery added 745 tracks: Vadivelu +5.1 min, Udhayanidhi +3.7, Fahadh +2.0, Keerthy +1.9 |
+| 2026-12-16 | Two screen times per character: `screen_time_s` = face visible (detected samples); `shot_time_s` = every shot the face is seen in, counted whole (end credits excluded from both). Leads rank by face time | Face time alone undercounts a lead who turns away or is occluded within a shot. Filling gaps between sightings within a shot changed < 1%; scenes (avg 2.5 min) are too coarse (Vadivelu "in scenes" 101 min) |
 
 ## Hand-off notes (latest first)
 
@@ -178,6 +180,40 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P09 follow-up — Screen-time audit + NOTA (2026-12-16)
+
+- **Question:** the Maamannan leads' screen times (24.0 / 22.8 / 19.5 min) looked low.
+- **Audit (Maamannan):** only 25% of detected faces were attributed to a person; 61% sat in
+  unclustered tracks with mean face quality 0.09 (assigned: 0.33). By duration-weighted sample
+  those are mostly crowds, uncredited supporting actors and blur, *not* the leads. Frames with no
+  detected face (20%, 25.5 min) are landscapes, dogs, objects and backs: true negatives. Filling
+  gaps between sightings within a shot changed < 1%. The real gap was low-quality lead tracks that
+  never clustered → **track recovery** (decisions log) and a second measure, **in-shot time**.
+- **Built:** `face_identity.recover_tracks` (+ `recover_sim`, `recover_margin` in
+  `profiles.yaml`, `identity` v3); `CharacterRow.shot_s` / API `shot_time_s` (`characters` v2);
+  Cast & Crew strip and On Screen panel show both times. Tests in `test_faces_units.py`.
+- **Recorded metrics (face visible / in shot, minutes):**
+
+  | Film | #1 | #2 | #3 | heroine |
+  |---|---|---|---|---|
+  | **Maamannan** (128 min) | Vadivelu 27.9 / 35.8 (hero) | Fahadh Faasil 26.4 / 34.0 | Udhayanidhi Stalin 23.2 / 33.2 | Keerthy Suresh 8.9 / 13.3 |
+  | **NOTA** (144 min) | Vijay Deverakonda 41.1 / 53.1 (hero) | Sathyaraj 16.8 / 21.7 | Nassar 16.4 / 20.9 | Mehreen Pirzada 3.0 / 4.1 |
+
+  Before recovery Maamannan was 22.8 / 24.0 / 19.5 / 7.0. "In scenes" (scenes average 2.5 min)
+  would be 90–100 min per Maamannan lead, too coarse to call screen time.
+- **NOTA first full run:** ASR 2224 dialogue + 72 lyric lines at 1.7× realtime (62 min; Tamil
+  0.97), 32 speakers (wespeaker; pyannote needs `HF_TOKEN`), 99 scenes, Claude translation of
+  2197 lines in 8 min; faces 118,483 in 34,490 samples (89% with a face) at 38.7 fps; 18,805
+  tracks; 551 clusters (173 ≥ 10 s), 346 re-merges, 15 must-not-link splits; references for
+  15/15 cast; 19 clusters matched (52% of character screen time), 237 characters. Contact sheet:
+  top clusters pure; Vijay Deverakonda, Sathyaraj, Nassar, M. S. Bhaskar, Mehreen Pirzada,
+  Karunakaran, Yashika Anand, Sanchana Natarajan correct. Leads: Vijay Deverakonda (hero),
+  Sathyaraj (lead), Mehreen Pirzada (heroine, 3 min: a small role in the film).
+- **Known issues:** "Robert Tony (Gopi Kannadasan)" on NOTA (confidence 0.88) groups a police
+  officer who doesn't clearly match the TMDB photo; verify in the review UI. "Unknown #3" on NOTA
+  is faces under the "Thamizh Padam" channel watermark. Crowded political films leave long tails
+  of Unknowns (237 characters on NOTA).
 
 ### P09 — Faces, identity and leads (2026-12-16)
 
