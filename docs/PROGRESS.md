@@ -16,7 +16,7 @@
 | P05 | Shots & scenes | ✅ done | 2026-12-15 | branch `p05-shots-scenes` → main (`a85a2af`) |
 | P06 | Audio analysis | ✅ done | 2026-12-16 | branch `p06-audio` → main (`dd73265`); follow-up `p06-nota-fixes` → main (`cb089c1`) |
 | P07 | ASR / translation / diarization | ✅ done | 2026-12-16 | `7baf082` |
-| P08 | Credits OCR + TMDB | ⬜ todo | | |
+| P08 | Credits OCR + TMDB | ✅ done | 2026-12-16 | branch `p08-credits-tmdb` → main (`COMMIT`) |
 | P09 | Faces + identity + leads | ⬜ todo | | |
 | P10 | Active speaker / named transcript | ⬜ todo | | |
 | P11 | Emotion engine | ⬜ todo | | |
@@ -143,6 +143,20 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-16 | `utterances` gained `idx, kind (dialogue or lyrics), text_roman, source, confidence, overlap, data` (migration 0005, index on movie/kind/start). Per-line evidence (ASR scores, language posterior, guard flags, diarization margin, translation source) lives in `data` | The PLAN table had no place for lyrics, romanization or the "explain this line" inputs |
 | 2026-12-16 | UI: the subtitle overlay shows the **transcript** (English by default, or the original), with embedded tracks still in the menu; prefs `subtitleSource`, `transcriptLang`, `transcriptFollow`. Speaker lanes are a `lanes` track over utterance segments grouped by speaker (no new table); speaker colours reuse the BGM theme cycle | Keeps one source of truth (`utterances`), and P10 only has to fill `character` for the lanes and the transcript to show names |
 
+| 2026-12-16 | P08 is three stages: `credits_ocr` (frames → cards), `credits_parse` (cards → role/name), `tmdb_enrich` (find the film, merge, photos, track records, store) | OCR is the slow part (2 min on a feature); parsing rules and TMDB matching are what gets tuned, and re-run in seconds from `credits/ocr.json` |
+| 2026-12-16 | OCR is **Apple Vision** via pyobjc (`ocrmac` helpers) with language correction **off**. EasyOCR for Indic scripts is an optional extra (`uv sync --extra indic`), loaded lazily; without it, frames with text Vision could not read are counted (`unread_frames`) | Vision has no Indic scripts on macOS 14.3. Language correction "fixed" names into dictionary words. EasyOCR pulls `opencv-python-headless`, which overwrites our `cv2` |
+| 2026-12-16 | Credit cards: a frame is read only when it changed (downscaled diff) or every 2 s; still cards group by confident-word Jaccard; crawls are stitched by phase-correlation offset into content coordinates. Text under P05's persistent-text mask, foreign-script Vision guesses and lines < 0.3 confidence are dropped | NOTA went from 938 noisy cards to 277; one card per title card instead of one per frame |
+| 2026-12-16 | **Logo filter:** text seen in ≥ 3 separate 10-minute buckets and ≥ 20 % of cards is a channel/production logo, dropped with partial readings near its box | "Thamizh Padam" (NOTA) and "KYRA TALKIES" (Maamannan) were read as people on every card |
+| 2026-12-16 | Parsing: rules first (labels from `credits.yaml` incl. fuzzy misreads, label above/below/same-row, two-column crawls, "A … FILM", "… PRESENTS", CAST pairs, helper prefixes like ASSOCIATE/ASSISTANT ignored); the LLM (provider interface) is optional and its names must appear on the card (partial ratio ≥ 88). `auto` = Claude when the key is set, else rules | No `ANTHROPIC_API_KEY` here; the rules alone get every acceptance role right on both films. The on-card check keeps an LLM from inventing credits |
+| 2026-12-16 | Names on cards without a label (lead cast on opening cards, "THENI ESWAR") are kept as `unlabeled` and take their role from TMDB when matched; unmatched ones are dropped | Tamil films credit stars by name alone; guessing "actor" would mislabel crew |
+| 2026-12-16 | Movie search score = title .45, year .15, language .15, **people** .25 where people = min(1, found / 5) (not a share); accept ≥ 0.55 with a 0.08 margin, else unresolved (OCR-only credits). A user-given `tmdb_id` skips the search | A share was diluted by OCR noise: NOTA was "ambiguous" (0.656 vs 0.60) against a same-titled film; with the count it resolves at 0.85 |
+| 2026-12-16 | Person match: fuzzy (token-sort/ratio) + phonetic key (aa→a, th→t, zh→l, w→v, doubled letters) + transliteration of Indic script, −15 when initials differ; a one-word TMDB name (≥ 6 letters) matches a token of a longer reading (honorifics: "VAIGAI PUYAL VADIVELU") | "THENI ESWAR"→Theni Eashwar, "SAM -CS"→Sam C S, while "C Raja" ≠ "K Raja" |
+| 2026-12-16 | Status: `unverified` = OCR-only from the end crawl and not on TMDB (hidden by default in the UI); `conflict` = a key role (director, music director, DOP, editor, producer, writer, composer) where the cards and TMDB name different people and TMDB's person is read nowhere on the cards | End crawls list dozens of unit/department heads with misreads; flagging all of them as conflicts would bury real disagreements. Neither film shows a false conflict |
+| 2026-12-16 | Human decisions win: re-running `tmdb_enrich` keeps `manual`, `confirmed` and `rejected` credits, and an edited credit also suppresses the reading it replaced (`data.replaces`) | Corrections are ground truth (annotations) and must survive re-analysis |
+| 2026-12-16 | TMDB client: v3 with the read token (env only), 20 req/s limiter, retries 429/5xx with Retry-After, every GET cached as JSON (30-day TTL) and images under `$AMM_DATA_DIR/_cache/tmdb/` (shared across movies), served by `/api/images/tmdb/…` (cached files only). Tests use an offline client over recorded responses (`tests/fixtures/tmdb/api/`) | No live calls in tests; posters and photos work offline once fetched |
+| 2026-12-16 | Track records come from AuraPredictor's `actors_data_collection` (by TMDB person id) and `india_movies_data_collection` (by letters-only name key), read-only, limited to films released **before** this one (`career` unlimited). Skipped with a warning when the tables are absent | Avoids leaking the film's own result into P18 features |
+| 2026-12-16 | Schema (migration 0006): `movies.tmdb` JSONB (poster/backdrop files, genres, keywords, match note), `people.original_name/data`, `credits.sources/status/department/data` + index (movie_id, role). The title card found by OCR is stored as a `title_card` region (source `ocr`) | The PLAN tables had no room for provenance, conflicts or evidence |
+
 ## Hand-off notes (latest first)
 
 <!-- Each prompt appends a block like this:
@@ -154,6 +168,66 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P08 — Credits OCR + TMDB (2026-12-16)
+
+- **Built:**
+  - `credits_ocr`: samples the P05 opening/end-credit and title-card regions (plus short dark
+    text-heavy inline spans) at 2 fps, dedupes unchanged frames, stitches crawls, reads with
+    Apple Vision, drops logos and masked text, saves one JPEG per card → `credits/ocr.json`.
+  - `credits_parse`: rules parser (+ optional LLM via the provider interface) → role, name,
+    character, song, evidence; OCR variants merged → `credits/parsed.json`.
+  - `tmdb_enrich`: finds the film (given id or scored search), fetches credits, keywords,
+    genres, images; matches people (fuzzy + phonetic + transliteration); merges with
+    confidence, rationale, conflicts; caches poster/backdrop/profile images; pulls track
+    records from AuraPredictor (read-only); stores `people` + `credits` (keeping human
+    decisions) → `credits/credits.json`.
+  - API: `GET/POST /api/movies/{id}/credits`, `PATCH …/credits/{id}`,
+    `GET /api/images/tmdb/{size}/{file}`; Library `poster_url` (docs/API.md).
+  - UI: **Cast & Crew** page (`/movies/:id/cast`): role groups, photos, OCR/TMDB/Manual badges,
+    status and confidence, conflict notes, "Why" popover with the credit frame and track
+    record, filter, show-unverified toggle, inline confirm/reject/edit (keys C/X/E on a focused
+    card), add credit. Library cards show TMDB posters.
+- **Key files:** `backend/amm/stages/{credits_ocr,credits_parse,tmdb_enrich}.py`,
+  `amm/services/{credits_ocr,credits_parse,credits_merge,names,tmdb,track_record}.py`,
+  `amm/ml/ocr.py`, `amm/taxonomy/credits.{yaml,py}`, `amm/api/credits.py`, migration
+  `0006_credits.py`; `frontend/src/features/credits/cast-page.tsx`, `src/lib/api/credits.ts`,
+  `src/mocks/credits.ts`.
+- **How to verify:**
+  - `make test`: backend 236 (`test_credits_units.py`: names, labels, parser, Vision reader on
+    rendered frames, logos, offline TMDB client, search scoring, the Maamannan merge on recorded
+    TMDB data; `test_credits_pipeline.py`: the real runner on `cuts.mp4` with a recorded TMDB id,
+    then the API, edits and a re-run that keeps them. Vision tests skip off macOS). Vitest 154,
+    Playwright 12. `make lint`.
+  - Real media: `amm rerun --movie N --stage credits_ocr --downstream`, `amm worker`, then open
+    Cast & Crew. Screenshots: `docs/screenshots/p08/`.
+- **Recorded metrics (acceptance spot-check against TMDB):**
+  - **Maamannan** (2023, ta): resolved by search, TMDB 906223. 49 credits (OCR+TMDB 26, OCR 2,
+    TMDB 21), no conflicts. Director **Mari Selvaraj** ✓, music director **A.R. Rahman** ✓,
+    DOP **Theni Eashwar** ✓ (read "THENI ESWAR", unlabeled, resolved via TMDB), editor
+    R. K. Selva ✓; top-billed cast **Vadivelu, Udhayanidhi Stalin, Fahadh Faasil, Keerthy
+    Suresh** ✓ (all read on opening cards and matched). OCR: 488 of 645 frames read in 44 s,
+    129 cards.
+  - **NOTA** (2018, ta): resolved by search, TMDB 512534 at 0.85 (title 1.0, people 1.0).
+    80 credits (OCR+TMDB 20, OCR 49, TMDB 11); 43 auto, 37 unverified (end-crawl readings not
+    on TMDB), no conflicts. Director **Anand Shankar** ✓, music **Sam C S** ✓ (read "SAM -CS"),
+    DOP **Santhana Krishnan Ravichandran** ✓, editor Raymond Derrick Crasta ✓, producer
+    K. E. Gnanavelraja ✓, Studio Green ✓; top cast **Vijay Deverakonda, Mehreen Pirzada,
+    Sathyaraj** ✓ (Nassar from TMDB). OCR: 1466 of 1875 frames in 129 s, 277 cards (42 spans).
+- **Deviations:** see the decisions log (EasyOCR optional; rules parser by default since no
+  Anthropic key; conflicts only when TMDB's person is unread).
+- **Known issues / TODO:**
+  - **Set `ANTHROPIC_API_KEY`** to let the LLM structure messy crawl cards; the rules leave
+    unverified noise in end crawls ("Vex Director Srirengarajj" = a split VFX label, some
+    character|actor pairs read in the wrong orientation on NOTA).
+  - **Indic-script credits are not read** without the `indic` extra (Maamannan's Tamil cards:
+    their English twins are read instead). Installing it replaces `cv2`; it needs an isolated
+    env or `opencv-contrib` pin first.
+  - Profile photos are fetched for the first 60 people (TMDB cast first), so some crew show
+    initials (NOTA's director). Raise `max_profile_images` if wanted.
+  - Burned-in subtitle band detection (to move the P07 overlay) was not done here.
+  - Track records match box-office rows by name; namesakes can merge (rare in practice;
+    acting records use TMDB ids and are exact).
 
 ### P07 — Speech: ASR, translation, diarization (2026-12-16)
 

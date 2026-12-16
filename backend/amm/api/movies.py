@@ -101,7 +101,11 @@ def summary(
         "status": m.status,
         "analysis_profile": m.analysis_profile,
         "tmdb_id": m.tmdb_id,
-        "poster_url": None,  # TMDB art arrives in P08
+        "poster_url": (
+            f"/api/images/tmdb/{(m.tmdb or {})['poster_file']}"
+            if (m.tmdb or {}).get("poster_file")
+            else None
+        ),
         "overall_rating": rating,
         "verdict": verdict,
         "progress": progress if m.status in ("queued", "analyzing") else None,

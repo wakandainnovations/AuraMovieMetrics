@@ -60,7 +60,7 @@ def test_builtin_dag_and_profiles_validate() -> None:
         "ingest", "proxy", "audio", "thumbnails", "waveform",
         "audio_separation", "audio_segmentation", "audio_events", "audio_features", "bgm_cues",
         "asr", "diarization", "shots", "shot_embeddings", "credit_regions", "scenes",
-        "translate", "transcript_qc",
+        "translate", "transcript_qc", "credits_ocr", "credits_parse", "tmdb_enrich",
     ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
@@ -80,6 +80,7 @@ def test_fingerprints_cascade_downstream() -> None:
     assert {n for n in base if base[n] != deep[n]} == {
         "proxy", "thumbnails", "shots", "shot_embeddings", "credit_regions", "scenes",
         "translate", "transcript_qc",  # translate reads scenes
+        "credits_ocr", "credits_parse", "tmdb_enrich",  # credits_ocr sizes frames by the proxy
     }  # fmt: skip
 
     reg2 = Registry()

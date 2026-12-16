@@ -133,15 +133,6 @@ export const SongsPage = () => (
     layout="cards"
   />
 );
-export const CastPage = () => (
-  <PlannedPage
-    eyebrow="Cast & Crew"
-    title="Cast & Crew"
-    description="People from credits + TMDB, screen time, emotional range, track record and identity correction."
-    prompt="P17"
-    layout="cards"
-  />
-);
 export function NotFoundPage() {
   return (
     <div className="mx-auto max-w-lg px-6 py-24 text-center">

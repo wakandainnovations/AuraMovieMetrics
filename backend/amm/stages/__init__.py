@@ -10,6 +10,8 @@ must be registered before it, so keep this order):
                                                                 └─ asr ─ diarization
     (scenes also depends on audio_features and diarization: its audio and transcript continuity
     signals), then  scenes + diarization ─ translate ─ transcript_qc
+
+    credit_regions ─ credits_ocr ─ credits_parse ─ tmdb_enrich   (P08)
 """
 
 # isort: off
@@ -31,5 +33,8 @@ from amm.stages import credit_regions  # noqa: F401
 from amm.stages import scenes  # noqa: F401
 from amm.stages import translate  # noqa: F401
 from amm.stages import transcript_qc  # noqa: F401
+from amm.stages import credits_ocr  # noqa: F401
+from amm.stages import credits_parse  # noqa: F401
+from amm.stages import tmdb_enrich  # noqa: F401
 
 # isort: on

@@ -54,6 +54,8 @@ class Movie(Base, TimestampMixin):
     tmdb_id: Mapped[int | None] = mapped_column(Integer, index=True)
     status: Mapped[str] = mapped_column(String(32), server_default="new")
     analysis_profile: Mapped[str] = mapped_column(String(16), server_default="standard")
+    # TMDB details (P08): poster/backdrop paths + cached files, genres, keywords, release date…
+    tmdb: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -227,6 +229,9 @@ class Person(Base, TimestampMixin):
     profile_path: Mapped[str | None] = mapped_column(Text)
     popularity: Mapped[float | None] = mapped_column(Float)
     track_record: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P08: native-script name, aliases (TMDB also_known_as + OCR variants), cached photo, gender
+    original_name: Mapped[str | None] = mapped_column(Text)
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
 
 class Credit(Base):
@@ -243,6 +248,14 @@ class Credit(Base):
     billing_order: Mapped[int | None] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(String(16))  # ocr | tmdb | manual
     confidence: Mapped[float | None] = mapped_column(Float)
+    # P08: every source that supports the credit, a review status, the role's department and the
+    # evidence (OCR lines + timecodes, TMDB credit id, match scores, conflicts, rationale)
+    sources: Mapped[list[str]] = mapped_column(ARRAY(String(16)), server_default="{}")
+    status: Mapped[str] = mapped_column(String(16), server_default="auto")
+    department: Mapped[str | None] = mapped_column(String(32))
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (Index("ix_credits_movie_role", "movie_id", "role"),)
 
 
 class Character(Base):
