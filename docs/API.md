@@ -42,7 +42,7 @@ languages), `year`, `sort` (`recent` (default) | `title` | `year` | `rating` | `
 | `status` | `new\|queued\|analyzing\|analyzed\|failed` | `movies.status` |
 | `analysis_profile` | `fast\|standard\|deep` | `movies.analysis_profile` |
 | `tmdb_id` | int \| null | `movies.tmdb_id` |
-| `poster_url` | str \| null | TMDB poster (null → the UI generates key art) |
+| `poster_url` | str \| null | TMDB poster, `/api/images/tmdb/w342/<file>` once `tmdb_enrich` has run (null → the UI generates key art) |
 | `overall_rating` | 0–100 \| null | latest `movie_scorecards` |
 | `verdict` | str \| null | one-line verdict from the scorecard |
 | `progress` | 0–1 \| null | active job progress while queued/analyzing |
@@ -336,3 +336,49 @@ there (nothing is saved).
 ### DELETE /api/movies/{id}/scenes/edits/{edit_id}
 
 Undoes one edit and re-derives the scenes. Returns the remaining edits, like GET.
+
+## Cast & crew (P08)
+
+### GET /api/movies/{id}/credits
+
+```json
+{ "movie": { "id": 5, "title": "Maamannan", "tmdb_id": 906223, "poster_url": "/api/images/tmdb/w342/….jpg",
+             "backdrop_url": "…", "release_date": "2023-06-29", "original_title": "…", "original_language": "ta",
+             "genres": ["Drama", "Thriller"], "keywords": ["…"], "overview": "…",
+             "match": { "status": "ok", "method": "search|given", "score": 0.85, "parts": {…}, "candidates": […] } },
+  "roles":  [{ "id": "director", "label": "Director", "group": "direction" }, …],
+  "groups": [{ "id": "cast", "label": "Cast", "credits": [Credit, …] }, …],
+  "counts": { "total": 49, "auto": 45, "conflict": 2, "unverified": 0, "confirmed": 2, "rejected": 0 } }
+```
+
+Groups and roles follow `taxonomy/credits.yaml`. Within a group credits are ordered by role, billing
+order, status and confidence. A **Credit**:
+
+| field | |
+|---|---|
+| `id, role, department, name, raw_name, character, billing_order, song` | `name` is TMDB's spelling when matched, else the cleaned OCR reading |
+| `source` | `ocr` \| `tmdb` \| `ocr+tmdb` \| `manual` |
+| `sources` | badges: any of `ocr`, `tmdb`, `manual` |
+| `status` | `auto` \| `conflict` (a key role where cards and TMDB name different people) \| `unverified` (OCR-only, end crawl, not on TMDB) \| `confirmed` \| `rejected` |
+| `confidence, rationale, match_score` | the explanation shown under "Why" |
+| `conflict` | `{role, ocr: [names], tmdb: [names], note}` or null |
+| `ocr` | `{evidence: [{card, t, text, label, parser, conf, frame, frame_url}], raw, variants, parsers, span, first_t}` |
+| `tmdb` | `[{job, character, order}]` |
+| `person` | `{id, tmdb_id, name, original_name, known_for, popularity, photo_url, aliases}` |
+| `track_record` | AuraPredictor history **before** this film's release: `{acting, as_lead, director, music_director: {career, prior}, before, source}` |
+
+### PATCH /api/movies/{id}/credits/{credit_id}
+
+`{action: confirm|reject|restore|edit, name?, role?, character?, billing_order?, note?}` → the
+updated Credit. `edit` makes the credit `source: manual`, `status: confirmed` and remembers what it
+replaced, so a re-run of `tmdb_enrich` does not add the old reading back. Every call writes an
+`annotations` row (`target_type: credit`). Unknown role → 422; unknown credit → 404.
+
+### POST /api/movies/{id}/credits
+
+`{name, role, character?, billing_order?, note?}` → 201 with the new manual Credit.
+
+### GET|HEAD /api/images/tmdb/{size}/{file}
+
+A TMDB image cached by `tmdb_enrich` under `$AMM_DATA_DIR/_cache/tmdb/images/` (sizes w185, w342,
+w780…). Only cached files are served (no proxying to TMDB); anything else is 404.

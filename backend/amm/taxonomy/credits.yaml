@@ -1,0 +1,197 @@
+# Credits taxonomy (P08): the roles we keep, how credit cards say them, how TMDB names them, how
+# the Cast & Crew page groups them, and the thresholds for name matching and conflicts.
+#
+# Labels are matched on normalised OCR text (upper case, punctuation → space, "&"/"AND" kept as a
+# word). The longest label that prefixes a line wins, so "MUSIC PRODUCER" beats "MUSIC".
+# A label listed under `ignore_labels` is recognised as a label (so the names after it are not
+# given to the previous role) but not kept.
+version: "1.0.0"
+
+groups:   # page order
+  - {id: cast, label: Cast}
+  - {id: direction, label: Direction & writing}
+  - {id: music, label: Music}
+  - {id: camera, label: Camera & editing}
+  - {id: design, label: "Art, costume & VFX"}
+  - {id: action, label: Action & dance}
+  - {id: sound, label: Sound}
+  - {id: production, label: Production & distribution}
+
+roles:
+  - id: actor
+    label: Actor
+    group: cast
+    department: Acting
+    labels: [STARRING, CAST, INTRODUCING, FEATURING, SPECIAL APPEARANCE, GUEST APPEARANCE, ALSO STARRING, WITH, AND]
+    tmdb_jobs: []          # TMDB `cast` entries map here
+  - id: director
+    label: Director
+    group: direction
+    department: Directing
+    labels: [DIRECTED BY, DIRECTOR, DIRECTION, A FILM BY, FILM BY, WRITTEN AND DIRECTED BY, STORY SCREENPLAY DIRECTION, STORY SCREENPLAY AND DIRECTION, SCREENPLAY AND DIRECTION, STORY SCREENPLAY DIALOGUES DIRECTION, WRITER DIRECTOR]
+    also: {WRITTEN AND DIRECTED BY: [writer], STORY SCREENPLAY DIRECTION: [writer], STORY SCREENPLAY AND DIRECTION: [writer], SCREENPLAY AND DIRECTION: [writer], STORY SCREENPLAY DIALOGUES DIRECTION: [writer, dialogue], WRITER DIRECTOR: [writer]}
+    tmdb_jobs: [Director]
+  - id: writer
+    label: Writer
+    group: direction
+    department: Writing
+    labels: [WRITTEN BY, WRITER, WRITERS, STORY, STORY BY, SCREENPLAY, SCREENPLAY BY, STORY AND SCREENPLAY, STORY SCREENPLAY, ADDITIONAL SCREENPLAY]
+    tmdb_jobs: [Writer, Screenplay, Story, Novel, Author, Original Story]
+  - id: dialogue
+    label: Dialogue
+    group: direction
+    department: Writing
+    labels: [DIALOGUE, DIALOGUES, DIALOGUE BY, DIALOGUES BY, DIALOGUE WRITER]
+    tmdb_jobs: [Dialogue]
+  - id: music_director
+    label: Music director
+    group: music
+    department: Sound
+    labels: [MUSIC, MUSIC BY, MUSIC DIRECTOR, MUSIC COMPOSED BY, MUSIC COMPOSER, ORIGINAL MUSIC, ORIGINAL MUSIC BY, A MUSICAL BY]
+    tmdb_jobs: [Original Music Composer, Music, Music Director, Songs]
+  - id: composer
+    label: Background score
+    group: music
+    department: Sound
+    labels: [BACKGROUND SCORE, BACKGROUND SCORE BY, ORIGINAL SCORE, ORIGINAL BACKGROUND SCORE, BGM, SCORE, SCORE BY]
+    tmdb_jobs: [Composer, Background Score]
+  - id: lyricist
+    label: Lyricist
+    group: music
+    department: Writing
+    labels: [LYRICS, LYRICS BY, LYRICIST, LYRICISTS, SONG LYRICS, LYRIC]
+    tmdb_jobs: [Lyricist]
+  - id: singer
+    label: Singer
+    group: music
+    department: Sound
+    labels: [SINGERS, SINGER, SUNG BY, VOCALS, VOCALS BY, PLAYBACK SINGERS, PLAYBACK, LEAD VOCALS]
+    tmdb_jobs: [Playback Singer, Singer, Vocals]
+  - id: cinematographer
+    label: Cinematographer (DOP)
+    group: camera
+    department: Camera
+    labels: [DIRECTOR OF PHOTOGRAPHY, CINEMATOGRAPHY, CINEMATOGRAPHY BY, CINEMATOGRAPHER, DOP, D O P, PHOTOGRAPHY, CAMERA]
+    tmdb_jobs: [Director of Photography, Cinematography, Cinematographer]
+  - id: editor
+    label: Editor
+    group: camera
+    department: Editing
+    labels: [EDITOR, EDITED BY, EDITING, FILM EDITOR, EDITOR AND COLOURIST]
+    tmdb_jobs: [Editor]
+  - id: art_director
+    label: Art director
+    group: design
+    department: Art
+    labels: [ART DIRECTOR, ART DIRECTION, ART, PRODUCTION DESIGNER, PRODUCTION DESIGN, PRODUCTION DESIGNED BY]
+    tmdb_jobs: [Art Direction, Production Design, Production Designer, Art Director]
+  - id: costume
+    label: Costume
+    group: design
+    department: Costume & Make-Up
+    labels: [COSTUME DESIGNER, COSTUME DESIGN, COSTUMES, COSTUME, COSTUME DESIGNED BY, COSTUMES BY, STYLIST, STYLING]
+    tmdb_jobs: [Costume Design, Costume Designer, Stylist]
+  - id: vfx
+    label: VFX
+    group: design
+    department: Visual Effects
+    labels: [VFX, VISUAL EFFECTS, VFX SUPERVISOR, VFX HEAD, VISUAL EFFECTS SUPERVISOR, VFX STUDIO, VFX BY, CGI]
+    tmdb_jobs: [Visual Effects Supervisor, VFX Supervisor, Visual Effects, Visual Effects Producer]
+  - id: choreographer
+    label: Choreographer
+    group: action
+    department: Crew
+    labels: [CHOREOGRAPHY, CHOREOGRAPHER, CHOREOGRAPHERS, DANCE CHOREOGRAPHY, DANCE MASTER, DANCE, DANCE CHOREOGRAPHER]
+    tmdb_jobs: [Choreographer, Dance Choreographer]
+  - id: stunt_director
+    label: Stunts / action
+    group: action
+    department: Crew
+    labels: [STUNTS, STUNT, ACTION, ACTION DIRECTOR, STUNT DIRECTOR, STUNT CHOREOGRAPHY, FIGHTS, STUNT MASTER, ACTION CHOREOGRAPHY, ACTION CHOREOGRAPHER, STUNT CHOREOGRAPHER, STUNT COORDINATOR]
+    tmdb_jobs: [Stunt Coordinator, Fight Choreographer, Action Director, Stunt Director, Stunts]
+  - id: sound_design
+    label: Sound design
+    group: sound
+    department: Sound
+    labels: [SOUND DESIGN, SOUND DESIGNER, SOUND DESIGNED BY, SOUND MIXING, SOUND MIX, AUDIOGRAPHY, AUDIOGRAPHER, RE RECORDING MIXER, SOUND, SOUND MIXED BY, SOUND EFFECTS]
+    tmdb_jobs: [Sound Designer, Sound Design, Supervising Sound Editor, Sound Re-Recording Mixer, Audiographer]
+  - id: producer
+    label: Producer
+    group: production
+    department: Production
+    labels: [PRODUCER, PRODUCED BY, PRODUCERS, EXECUTIVE PRODUCER, EXECUTIVE PRODUCERS, CO PRODUCER, CO PRODUCERS, CREATIVE PRODUCER]
+    tmdb_jobs: [Producer, Executive Producer, Co-Producer, Creative Producer]
+  - id: production_house
+    label: Production house
+    group: production
+    department: Production
+    labels: [PRODUCTION, PRODUCTION HOUSE, BANNER, IN ASSOCIATION WITH, PRESENTED BY, A PRODUCTION OF]
+    tmdb_jobs: []          # TMDB production_companies map here
+  - id: distributor
+    label: Distributor
+    group: production
+    department: Production
+    labels: [DISTRIBUTED BY, DISTRIBUTION, RELEASED BY, WORLDWIDE RELEASE, WORLDWIDE RELEASE BY, THEATRICAL RELEASE BY, RELEASE BY, OVERSEAS RELEASE]
+    tmdb_jobs: []
+
+# Labels that end the previous role's names but are not roles we keep (orchestra, assistants…).
+ignore_labels: [ASSISTANT DIRECTOR, ASSISTANT DIRECTORS, ASSOCIATE DIRECTOR, ASSOCIATE DIRECTORS, CO DIRECTOR, ASSISTANT EDITOR, ASSOCIATE EDITOR, COLOURIST, COLORIST, DI, DI COLORIST, MAKE UP, MAKEUP, HAIR, SPOT EDITOR, PUBLICITY DESIGNS, PUBLICITY DESIGNER, DESIGNS, PRO, STILLS, STILL PHOTOGRAPHY, PUBLICITY, MUSIC PRODUCER, MUSIC PRODUCERS, SOUND ENGINEER, SOUND ENGINEERS, MIXED AND MASTERED BY, MIXED AND MASTERED, MASTERED BY, RECORDED AT, RECORDED BY, CONDUCTOR, ORCHESTRA, STRINGS, STRINGS BRASS AND HORNS, SOLO VIOLIN, SOLO CELLO, SOLO FLUTE, ALL GUITARS, GUITARS, BASS, KEYBOARDS, PROGRAMMING, INDIAN PERCUSSIONS, PERCUSSIONS, BACKING VOCALS, CHORUS, PRO TOOLS OPERATOR, STAGE MANAGERS, ORCHESTRA CO ORDINATOR, ORCHESTRA CO ORDINATOR INDIA, MUSIC CO ORDINATOR, MUSICIANS, DUBBING, DUBBING ARTISTS, FOLEY, FOLEY ARTIST, LINE PRODUCER, PRODUCTION CONTROLLER, PRODUCTION EXECUTIVE, PRODUCTION MANAGER, LEGAL, ACCOUNTS, CATERING, TRANSPORT, SPECIAL THANKS, THANKS, LOCATIONS, CASTING, CASTING DIRECTOR, SUBTITLES, TITLE DESIGN, TITLES, DIGITAL INTERMEDIATE, CAMERA ASSISTANT, CAMERA ASSISTANTS, FOCUS PULLER, GAFFER, GRIP, DRONE, STEADICAM, SET DESIGN, ASSISTANT ART DIRECTOR, VFX PRODUCER, VFX COORDINATOR, SONG, SONGS, SINGERS AND CHORUS]
+
+# A label starting with one of these is a helper role we do not keep ("ASSISTANT CINEMATOGRAPHERS").
+ignore_prefixes: [ASSISTANT, ASSISTANTS, ASSOCIATE, ASSOCIATES, ADDITIONAL, SECOND, CHIEF ASSISTANT, FIRST ASSISTANT, FIRST ASSOCIATE, JUNIOR, SENIOR, SR, ON SITE, VFX LINE, VFX EXECUTIVE, POST PRODUCTION, DI LINE]
+
+# A line with one of these words that is not a known label is some other label ("ROTO TEAM"): it
+# ends the previous role's names instead of being read as a name.
+label_words: [TEAM, TEAMS, MUSICIANS, ASSOCIATES, SUPERVISOR, FIXER, BASE, OPTICAL, TECHNICAL, OPERATIONS, COORDINATOR, COORDINATORS, CO ORDINATOR, MANAGER, MANAGERS, OPERATOR, OPERATORS, SUPERVISOR, SUPERVISORS, HEAD, DEPARTMENT, ARTISTS, DRIVERS, CREW, UNIT, TECHNICIAN, TECHNICIANS, ENGINEER, ENGINEERS, CONSULTANT, CONSULTANTS, EXECUTIVE, EXECUTIVES, ADVISOR, ADVISORS, ASSISTANTS, ASSISTANT, INCHARGE, IN CHARGE, BOYS, STAFF, OFFICERS, ELECTRICIANS, ELECTRICIAN, SECURITY, LEGAL, AUDITORS, AUDITOR, SPONSORS, PARTNERS, PARTNER, THANKS, PUBLICITY, MARKETING, PROMOTIONS, DESIGNS, PAINT, ROTO, MATTE, COMPOSITING, LIGHTING, RIGS, GRIPS, VEHICLES, CARAVAN, CATERING, DUBBING, MIXING, RECORDING, CEO, PRESIDENT, GM]
+
+# "AN ANAND SHANKAR FILM" → director; "A RED GIANT MOVIES PRODUCTION" / "X PRESENTS" → company.
+patterns:
+  director_film: '^(?:A|AN)\s+(.{3,60}?)\s+(?:FILM|MOVIE|PICTURE|CINEMA|VENTURE)$'
+  company_production: '^(?:A|AN)\s+(.{3,60}?)\s+(?:PRODUCTION|PRODUCTIONS|RELEASE|PRESENTATION|ENTERPRISE)$'
+  presents: '^(.{3,60}?)\s+(?:PRESENTS|PRESENT|PRESENTATION)$'
+  as_character: '^(.{3,50}?)\s+AS\s+(.{2,50})$'
+
+# A name containing one of these words is a company (production house / distributor / studio).
+company_words: [TALKIES, PICTURES, PICTURE, PRODUCTIONS, PRODUCTION, FILMS, FILM, STUDIOS, STUDIO, ENTERTAINMENT, ENTERTAINMENTS, MOVIES, CREATIONS, ARTS, MEDIA, MEDIAWORKS, RELEASE, RELEASING, DISTRIBUTORS, DISTRIBUTION, CINEMAS, CINEMA, NETWORK, INTERNATIONAL, PVT, LTD, LLP, INC, COMBINES, FRAMES, PRODUCTIONZ, VENTURES, CORPORATION, WORKS]
+
+# Words that never make a person's name (OCR of a card's decoration, notices, story text).
+not_name_words: [THE, OF, IN, "ON", FOR, IS, ARE, WAS, ALL, RIGHTS, RESERVED, COPYRIGHT, CERTIFICATE, CBFC, SMOKING, ALCOHOL, INJURIOUS, HEALTH, CAUSES, CANCER, DISCLAIMER, FICTION, FICTIONAL, RESEMBLANCE, ANIMALS, HARMED, PERSONS, LIVING, DEAD, PURELY, COINCIDENTAL, THANKS, YEARS, LATER, INTERVAL, END, LOADING, WWW, COM, HTTP]
+
+parse:
+  min_name_chars: 3            # a name has at least this many letters
+  max_name_words: 6
+  max_line_words: 14           # longer lines are prose (disclaimers), not credits
+  min_line_confidence: 0.3     # OCR confidence below this is dropped (Vision: 0.3 / 0.5 / 1.0)…
+  min_name_confidence: 0.5     # …and a name needs this (a 0.3 reading can still be a label)
+  label_fuzzy: 80              # rapidfuzz ratio for an OCR-damaged label ("CESTUME DESIENER")
+  variant_merge: 88            # same role: OCR variants of one name at or above this merge
+  unlabeled_min_height: 0.035  # a lone name card (no label) needs lettering this tall (frame h)
+
+match:                         # OCR name ↔ TMDB person
+  accept: 86                   # name similarity (0–100) to accept a match…
+  accept_role_bonus: 6         # …a match in the same role gets this bonus…
+  min_initials_ratio: 94       # …initials-only names ("KR") need this
+  phonetic_accept: 92          # transliteration-folded keys (aa→a, th→t, zh→l…) compared too
+  title_accept: 85             # the film's title read on a card (title card detection)
+
+movie_search:                  # choosing the TMDB movie when no tmdb_id is given
+  max_candidates: 5
+  w_title: 0.45                # title similarity
+  w_year: 0.15                 # year match (±1)
+  w_language: 0.15             # original_language in the movie's languages
+  w_people: 0.25               # OCR names found in the candidate's credits…
+  people_saturation: 5         # …this many count fully
+  min_score: 0.55              # below this the movie stays unresolved (flagged for review)
+  min_margin: 0.08             # …or when the runner-up is this close
+
+conflicts:
+  # roles where OCR and TMDB disagreeing about *who* is a conflict to review
+  key_roles: [director, music_director, cinematographer, editor, producer, writer, composer]
+
+confidence:
+  ocr_base: 0.55               # an OCR-only credit (label + name on a card)
+  ocr_unlabeled: 0.35          # a lone name card without a role label
+  ocr_llm_bonus: 0.1           # the LLM parse agreed
+  tmdb_only: 0.7               # TMDB lists it, no card shows it
+  both: 0.95                   # OCR and TMDB agree
+  manual: 1.0

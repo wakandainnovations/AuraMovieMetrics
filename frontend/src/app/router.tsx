@@ -14,7 +14,6 @@ import { LibraryPage } from '@/features/library/library-page';
 import { validateLibrarySearch } from '@/features/library/search';
 import { HealthPage } from '@/pages/HealthPage';
 import {
-  CastPage,
   ComparePage,
   MovieLayout,
   NotFoundPage,
@@ -25,6 +24,7 @@ import {
   StudioPage,
   ValidationPage,
 } from '@/pages/planned-pages';
+import { CastCrewPage } from '@/features/credits/cast-page';
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -89,7 +89,7 @@ export const routeTree = rootRoute.addChildren([
     movieChild('/report', 'Report', ReportPage),
     movieChild('/scenes', 'Scenes', ScenesPage),
     movieChild('/songs', 'Songs', SongsPage),
-    movieChild('/cast', 'Cast & Crew', CastPage),
+    movieChild('/cast', 'Cast & Crew', CastCrewPage),
     createRoute({
       getParentRoute: () => movieRoute,
       path: '/analysis',

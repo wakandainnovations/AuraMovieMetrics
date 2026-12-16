@@ -16,9 +16,11 @@ import type {
 import { ANALYSIS_PROFILES, MOVIE_SORTS, MOVIE_STATUSES } from '@/lib/api/types';
 
 import { downsampleSeries } from '@/features/timeline/series-cache';
+import type { Credit, CreditNew, CreditPatch, CreditsResponse } from '@/lib/api/credits';
 import type { SceneEdit } from '@/lib/api/scenes';
 import { SEGMENT_KINDS, type Segment, type SegmentKindName } from '@/lib/api/timeline';
 
+import { mockCredits } from './credits';
 import { seedMovies } from './data';
 import {
   DEMO_MEDIA_BASE,
@@ -578,10 +580,73 @@ function sceneEditHandlers(db: MockDb) {
   ];
 }
 
+function creditHandlers(db: MockDb) {
+  const store = new Map<number, CreditsResponse>();
+  const get = (id: number) => {
+    const m = db.movies.find((x) => x.id === id);
+    if (!m) return null;
+    let d = store.get(id);
+    if (!d) store.set(id, (d = mockCredits(id, m.title)));
+    return d;
+  };
+  const find = (d: CreditsResponse, cid: number) =>
+    d.groups.flatMap((g) => g.credits).find((c) => c.id === cid);
+  return [
+    http.get('/api/movies/:id/credits', ({ params }) => {
+      const d = get(Number(params.id));
+      return d
+        ? HttpResponse.json(d)
+        : HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+    }),
+    http.patch('/api/movies/:id/credits/:cid', async ({ params, request }) => {
+      const d = get(Number(params.id));
+      const c = d && find(d, Number(params.cid));
+      if (!d || !c) return HttpResponse.json({ detail: 'credit not found' }, { status: 404 });
+      const body = (await request.json()) as CreditPatch;
+      if (body.action === 'confirm') c.status = 'confirmed';
+      else if (body.action === 'reject') c.status = 'rejected';
+      else if (body.action === 'restore') c.status = 'auto';
+      else {
+        if (body.name) c.name = body.name;
+        if (body.character !== undefined) c.character = body.character || null;
+        if (body.billing_order !== undefined) c.billing_order = body.billing_order;
+        if (body.role) c.role = body.role;
+        c.status = 'confirmed';
+        c.source = 'manual';
+        if (!c.sources.includes('manual')) c.sources = [...c.sources, 'manual'];
+        c.confidence = 1;
+      }
+      return HttpResponse.json(c);
+    }),
+    http.post('/api/movies/:id/credits', async ({ params, request }) => {
+      const d = get(Number(params.id));
+      if (!d) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      const body = (await request.json()) as CreditNew;
+      const g = d.roles.find((r) => r.id === body.role)?.group;
+      const group = d.groups.find((x) => x.id === g);
+      if (!group)
+        return HttpResponse.json({ detail: `unknown role ${body.role}` }, { status: 422 });
+      const id = Math.max(0, ...d.groups.flatMap((x) => x.credits.map((c) => c.id))) + 1;
+      const c: Credit = {
+        id, role: body.role, department: null, name: body.name, raw_name: body.name,
+        character: body.character ?? null, billing_order: body.billing_order ?? null,
+        source: 'manual', sources: ['manual'], status: 'confirmed', confidence: 1,
+        rationale: 'Added by hand', match_score: null, conflict: null, song: null, ocr: null,
+        tmdb: null, person: { id: 9999 + id, tmdb_id: null, name: body.name, original_name: null,
+          known_for: null, popularity: null, photo_url: null, aliases: [] },
+        track_record: null,
+      }; // prettier-ignore
+      group.credits.push(c);
+      return HttpResponse.json(c, { status: 201 });
+    }),
+  ];
+}
+
 export function createHandlers(db: MockDb) {
   return [
     ...timelineHandlers(db),
     ...sceneEditHandlers(db),
+    ...creditHandlers(db),
     http.get('/api/movies', async ({ request }) => {
       await delay(db.latencyMs);
       tick(db);

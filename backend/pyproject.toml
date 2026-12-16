@@ -39,8 +39,15 @@ dependencies = [
     "pyannote-audio>=4.0",
     "indic-transliteration>=2.3.117",
     "anthropic>=2.21.0",
+    "ocrmac>=1.0.1",
+    "rapidfuzz>=3.14.7",
 ]
 
+
+[project.optional-dependencies]
+# Indic-script credit OCR (P08). Installs opencv-python-headless, which replaces opencv-python's
+# cv2: use a separate environment, see docs/PROGRESS.md (P08 known issues).
+indic = ["easyocr>=1.7"]
 [dependency-groups]
 dev = [
     "pytest>=8.3",
@@ -84,6 +91,7 @@ module = [
     "librosa", "librosa.*", "sklearn", "sklearn.*", "scipy", "scipy.*", "demucs", "demucs.*",
     "transformers", "transformers.*", "pyloudnorm", "mlx", "mlx.*", "mlx_whisper", "mlx_whisper.*",
     "faster_whisper", "faster_whisper.*", "indic_transliteration", "indic_transliteration.*",
+    "objc", "Vision", "Quartz", "ocrmac", "ocrmac.*", "easyocr", "easyocr.*",
 ]
 ignore_missing_imports = true
 

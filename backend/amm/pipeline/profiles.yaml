@@ -36,6 +36,9 @@ pipeline:
     diarization: 4
     translate: 10
     transcript_qc: 1
+    credits_ocr: 6
+    credits_parse: 1
+    tmdb_enrich: 2
 
 stages:
   ingest:
@@ -302,6 +305,56 @@ stages:
     window_s: 60.0            # WER is summed over windows of this length
     match_within_s: 3.0       # a cue ↔ line pair for timing must start this close…
     min_jaccard: 0.5          # …and share this much of its words
+
+  # --- P08: credits_ocr → credits_parse → tmdb_enrich ----------------------------------------
+  credits_ocr:
+    engine: vision            # vision (Apple Vision via pyobjc/ocrmac) | none (no OCR; TMDB only)
+    languages: [en-US]        # Vision recognition languages (it has no Indic scripts on macOS 14)
+    accurate: true
+    language_correction: false  # Vision's correction "fixes" names into dictionary words
+    indic: auto               # auto (EasyOCR for the movie's Indic languages when Vision leaves
+                              #   visible text unread, if installed: `uv sync --extra indic`) | off
+    sample_fps: 2.0           # decode rate inside the spans
+    max_width: 1920           # decode width cap (small crawl text needs pixels)
+    pad_s: 1.0                # read a little before/after each region
+    card_frame_width: 640     # JPEG of each card's fullest frame (UI evidence)
+    reader:
+      change_level: 28        # grey levels a pixel must move to count as changed…
+      change_frac: 0.004      # …and this share of pixels must change to read the frame again
+      max_ocr_gap_s: 2.0      # a still card is read again this often (fade-ins)
+      scroll_min_s: 0.02      # frame heights / s that count as a crawl
+      scroll_ocr_step: 0.3    # a crawl is read again after moving this many frame heights
+      scroll_min_response: 0.2
+      same_card_jaccard: 0.5  # text read from a still frame joins the card when its words overlap
+      line_merge_ratio: 80    # rapidfuzz ratio: two readings of the same line
+      mask_overlap_max: 0.5   # a line this much on the persistent-text mask is dropped
+      min_conf: 0.3
+      unread_coverage: 0.5    # text boxes read below this share → the Indic engine (or "unread")
+      latin_only: true        # Vision reads Latin here: Cyrillic/Vietnamese from it are misreads
+    logos:                    # text at one place through the film (channel logo, watermark)
+      min_spans: 3            #   seen in this many spans (10-min buckets)…
+      min_share: 0.2          #   …and this share of cards
+      pad: 0.03               #   partial readings this close to it go too
+    inline:                   # title cards anywhere: short text-on-dark runs outside the regions
+      text_min: 0.004
+      dark_min: 0.7
+      min_s: 1.0
+      max_s: 12.0
+      max_cards: 40
+  credits_parse:
+    parser: auto              # auto (claude with ANTHROPIC_API_KEY, else rules) | rules | claude | ollama
+    model: null               # LLM model override (amm/llm/models.yaml)
+    max_cards_per_call: 40    # LLM: cards per request
+  tmdb_enrich:
+    enabled: true             # false: OCR credits only
+    rate_per_s: 20            # TMDB allows ~50 req/s; stay well under
+    timeout_s: 20
+    cache_ttl_days: 30        # API responses cached on disk under $AMM_DATA_DIR/_cache/tmdb
+    image_sizes: {poster: w342, backdrop: w780, profile: w185}
+    max_cast: 40              # TMDB cast kept (by order); OCR-matched cast is always kept
+    max_profile_images: 60    # profile photos downloaded per movie
+    image_language: [en, null]
+    track_record: true        # AuraPredictor tables (read-only)
 
 profiles:
   fast:
