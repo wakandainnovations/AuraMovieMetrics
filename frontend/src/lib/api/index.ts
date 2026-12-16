@@ -5,3 +5,4 @@ export * from './movies';
 export * from './scenes';
 export * from './types';
 export * from './timeline';
+export * from './transcript';

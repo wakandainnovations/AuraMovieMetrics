@@ -125,20 +125,33 @@ registerTrackType<SegmentsData, SegmentsOptions>({
   },
 });
 
+/** Per-lane items + interval index, built once per data object (not on every frame). */
+const laneCache = new WeakMap<SegmentsData, { items: Segment[]; index: IntervalIndex }[]>();
+function lanesOf(d: SegmentsData) {
+  let lanes = laneCache.get(d);
+  if (!lanes) {
+    lanes = d.groups.map((g) => {
+      const items = d.items.filter((s) => (s.group ?? '') === g);
+      return { items, index: buildIntervalIndex(items) };
+    });
+    laneCache.set(d, lanes);
+  }
+  return lanes;
+}
+
 registerTrackType<SegmentsData, SegmentsOptions>({
   type: 'lanes',
   draw: (rc, d, o) => {
     const n = Math.max(1, d.groups.length);
     const laneH = (rc.height - 4) / n;
     const { ctx, colors } = rc;
-    d.groups.forEach((g, k) => {
-      const items = d.items.filter((s) => (s.group ?? '') === g);
+    lanesOf(d).forEach((lane, k) => {
       const y = 2 + k * laneH;
       if (k % 2 === 0) {
         ctx.fillStyle = colors.s2;
         ctx.fillRect(0, y, rc.width, laneH);
       }
-      drawBlocks(rc, d, o ?? {}, y + 1, Math.max(2, laneH - 2), items, buildIntervalIndex(items));
+      drawBlocks(rc, d, o ?? {}, y + 1, Math.max(2, laneH - 2), lane.items, lane.index);
     });
   },
   hit: (d, o, t, y, height) => {

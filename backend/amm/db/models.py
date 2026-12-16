@@ -304,8 +304,19 @@ class Utterance(Base):
     prosody: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     text_emotion: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     impact: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P07
+    idx: Mapped[int] = mapped_column(Integer, server_default="0")
+    kind: Mapped[str] = mapped_column(String(16), server_default="dialogue")  # dialogue | lyrics
+    text_roman: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(16), server_default="asr")  # asr | subtitle
+    confidence: Mapped[float | None] = mapped_column(Float)
+    overlap: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
-    __table_args__ = (Index("ix_utterances_movie_start", "movie_id", "start_s"),)
+    __table_args__ = (
+        Index("ix_utterances_movie_start", "movie_id", "start_s"),
+        Index("ix_utterances_movie_kind_start", "movie_id", "kind", "start_s"),
+    )
 
 
 class Song(Base):

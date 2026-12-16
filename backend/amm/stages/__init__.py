@@ -6,8 +6,10 @@ must be registered before it, so keep this order):
             │                   ├─ credit_regions ──┴─ scenes ◄─┐
             └─ audio ─┬─ waveform                               │
                       └─ audio_separation ─ audio_segmentation ─┬─ audio_events
-                                                                └─ audio_features ─ bgm_cues
-    (scenes also depends on audio_features: its audio continuity signal)
+                                                                ├─ audio_features ─ bgm_cues
+                                                                └─ asr ─ diarization
+    (scenes also depends on audio_features and diarization: its audio and transcript continuity
+    signals), then  scenes + diarization ─ translate ─ transcript_qc
 """
 
 # isort: off
@@ -21,9 +23,13 @@ from amm.stages import audio_segmentation  # noqa: F401
 from amm.stages import audio_events  # noqa: F401
 from amm.stages import audio_features  # noqa: F401
 from amm.stages import bgm_cues  # noqa: F401
+from amm.stages import asr  # noqa: F401
+from amm.stages import diarization  # noqa: F401
 from amm.stages import shots  # noqa: F401
 from amm.stages import shot_embeddings  # noqa: F401
 from amm.stages import credit_regions  # noqa: F401
 from amm.stages import scenes  # noqa: F401
+from amm.stages import translate  # noqa: F401
+from amm.stages import transcript_qc  # noqa: F401
 
 # isort: on

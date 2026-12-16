@@ -1,0 +1,75 @@
+# Speech taxonomy (P07): the languages ASR expects, their scripts and romanization, and the
+# hallucination guards that depend on the script. Editing this file re-runs the speech stages
+# (its hash is part of their fingerprint).
+version: 1.1.0
+
+# Whisper language codes. `candidates` is the set language detection chooses from (Indian films:
+# the five big South/North Indian languages + English for code-mixing). A movie's own
+# `languages` (from ingest / the user) are always added and get `movie_language_prior`.
+candidates: [te, ta, hi, kn, ml, en]
+movie_language_prior: 3.0       # probability multiplier for the movie's declared languages
+film_language_prior: 2.0        # …and for the language most chunks were detected as (2nd pass)
+
+# iso3 = ISO 639-2 (container subtitle tags)
+languages:
+  - {code: te, iso3: tel, name: Telugu,    script: telugu,     roman: iso}
+  - {code: ta, iso3: tam, name: Tamil,     script: tamil,      roman: iso}
+  - {code: hi, iso3: hin, name: Hindi,     script: devanagari, roman: iso}
+  - {code: kn, iso3: kan, name: Kannada,   script: kannada,    roman: iso}
+  - {code: ml, iso3: mal, name: Malayalam, script: malayalam,  roman: iso}
+  - {code: mr, iso3: mar, name: Marathi,   script: devanagari, roman: iso}
+  - {code: bn, iso3: ben, name: Bengali,   script: bengali,    roman: iso}
+  - {code: pa, iso3: pan, name: Punjabi,   script: gurmukhi,   roman: iso}
+  - {code: gu, iso3: guj, name: Gujarati,  script: gujarati,   roman: iso}
+  - {code: ur, iso3: urd, name: Urdu,      script: arabic,     roman: none}
+  - {code: en, iso3: eng, name: English,   script: latin,      roman: none}
+
+# Unicode blocks per script (inclusive, hex). Used for code-mixing and script sanity checks.
+scripts:
+  latin:      [[0x0041, 0x024F]]
+  devanagari: [[0x0900, 0x097F]]
+  bengali:    [[0x0980, 0x09FF]]
+  gurmukhi:   [[0x0A00, 0x0A7F]]
+  gujarati:   [[0x0A80, 0x0AFF]]
+  tamil:      [[0x0B80, 0x0BFF]]
+  telugu:     [[0x0C00, 0x0C7F]]
+  kannada:    [[0x0C80, 0x0CFF]]
+  malayalam:  [[0x0D00, 0x0D7F]]
+  arabic:     [[0x0600, 0x06FF]]
+
+guards:
+  # zlib compression ratio of the UTF-8 text above which a segment is a repetition loop.
+  # Indic scripts are 3 bytes/char in UTF-8 and compress better, so fluent Tamil sits at 2.2–3.0:
+  # Whisper's 2.4 default flags normal Indic speech and triggers needless temperature fallback
+  # (measured on a Tamil film: 2.4 → 0.56× realtime and invented English; 3.6 → 1.76×, clean).
+  compression_ratio: {latin: 2.4, default: 3.6}
+  no_speech_prob: 0.6           # Whisper's rule: drop when no_speech_prob > this…
+  no_speech_logprob: -1.0       # …and avg_logprob < this
+  min_avg_logprob: -1.2         # drop outright below this
+  max_chars_per_s: 28.0         # letters/s (marks excluded) faster than anyone talks: hallucinated…
+  rate_min_chars: 24            # …judged only on lines this long (short ones mis-time easily)
+  min_vad_overlap: 0.3          # share of a segment that must lie inside VAD speech
+  max_ngram_repeats: 4          # the same 1–4-word n-gram this many times in a row → collapse
+  min_script_share: 0.5         # an Indic-language segment whose letters are mostly another,
+                                # non-Latin script (e.g. Korean in Tamil) is dropped
+  # Whisper's well-known silence hallucinations (case/punctuation-insensitive, whole segment).
+  # A match is dropped only when the audio is doubtful too ("you" can be a real line):
+  phrase_min_no_speech: 0.2     # no_speech_prob at least this…
+  phrase_min_vad_overlap: 0.8   # …or less than this share inside VAD speech
+  phrases:
+    - thank you for watching
+    - thanks for watching
+    - please subscribe
+    - subscribe to my channel
+    - like and subscribe
+    - subtitles by
+    - subtitles by the amara org community
+    - transcribed by
+    - translated by
+    - copyright
+    - www
+    - amara org
+    - you
+    - ご視聴ありがとうございました
+    - 字幕
+    - продолжение следует

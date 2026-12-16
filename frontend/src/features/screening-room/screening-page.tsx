@@ -6,20 +6,29 @@ import { Button, EmptyState, IconButton, Skeleton } from '@/components/ui';
 import { PlayerProvider, usePlayer } from '@/features/player/context';
 import { Player } from '@/features/player/player';
 import { StemMixer } from '@/features/player/stem-mixer';
-import { SubtitleOverlay } from '@/features/player/subtitle-overlay';
+import type { SubtitleChoice } from '@/features/player/controls';
+import { SubtitleOverlay, type OverlayCue } from '@/features/player/subtitle-overlay';
 import { useThumbIndex, useWaveformPeaks } from '@/features/timeline/media-data';
 import type { TrackDataCtx } from '@/features/timeline/registry';
 import { listTracks, subscribeTracks } from '@/features/timeline/registry';
 import { ApiSeriesSource, SeriesCache } from '@/features/timeline/series-cache';
 import { Timeline, useTimelineEngine } from '@/features/timeline/timeline';
 import { seriesTrackDef } from '@/features/timeline/tracks/builtin';
-import { useMovie, useSegments, useSeriesCatalog, type MovieDetail } from '@/lib/api';
+import {
+  useMovie,
+  useSegments,
+  useSeriesCatalog,
+  useTranscript,
+  utteranceText,
+  type MovieDetail,
+  type TranscriptResponse,
+} from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { languageName } from '@/lib/format';
 
 import { ScreeningContext } from './context';
 import './panels/panels';
-import { useScreeningPrefs } from './prefs';
+import { useScreeningPrefs, type SubtitleSource } from './prefs';
 import { PanelDock, dockOf, usePanelLayout, usePanels } from './rail';
 import { useSceneEditActions } from './scene-edits';
 import { useScreeningShortcuts } from './shortcuts';
@@ -105,7 +114,27 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
   const overview = useWaveformPeaks(movie, false).levels;
   const shots = useSegments(movie.id, 'shot').data;
   const scenes = useSegments(movie.id, 'scene').data;
-  const subs = useSegments(movie.id, 'subtitle', { subtitleTrack: prefs.subtitleTrack }).data;
+  const transcript = useTranscript(movie.id).data;
+  const hasTranscript = !!transcript?.items.length;
+  // the transcript wins once it exists, unless an embedded track was picked
+  const source: SubtitleSource = hasTranscript ? prefs.subtitleSource : 'embedded';
+  const subs = useSegments(movie.id, 'subtitle', {
+    subtitleTrack: prefs.subtitleTrack,
+    enabled: source === 'embedded',
+  }).data;
+  const overlayCues = useMemo<OverlayCue[]>(() => {
+    if (source !== 'embedded' && transcript) {
+      const lang = source;
+      return transcript.items.map((u) => ({
+        start_s: u.start_s,
+        end_s: u.end_s,
+        text: utteranceText(u, lang),
+        lyrics: u.kind === 'lyrics',
+        lang: lang === 'en' && u.text_en ? 'en' : u.language,
+      }));
+    }
+    return (subs?.items ?? []).map((c) => ({ start_s: c.start_s, end_s: c.end_s, text: c.label }));
+  }, [source, transcript, subs]);
   useEffect(() => {
     player.setBoundaries(
       (shots?.items ?? []).map((s) => s.start_s),
@@ -127,13 +156,21 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
     [movie, seriesCache],
   );
 
-  const subtitleChoices = movie.media.subtitles
-    .map((s, index) => ({ s, index }))
-    .filter(({ s }) => s.kind === 'text' && s.url)
-    .map(({ s, index }) => ({
-      index,
-      label: s.title ?? (s.language ? languageName(s.language) : `Track ${index + 1}`),
-    }));
+  const subtitleChoices: SubtitleChoice[] = [
+    ...(hasTranscript
+      ? [
+          { value: 'en', label: 'Transcript: English' },
+          { value: 'original', label: `Transcript: ${transcriptLanguageLabel(transcript)}` },
+        ]
+      : []),
+    ...movie.media.subtitles
+      .map((s, index) => ({ s, index }))
+      .filter(({ s }) => s.kind === 'text' && s.url)
+      .map(({ s, index }) => ({
+        value: `track:${index}`,
+        label: `Embedded: ${s.title ?? (s.language ? languageName(s.language) : `Track ${index + 1}`)}`,
+      })),
+  ];
 
   const panels = usePanels();
   const panelLayout = usePanelLayout();
@@ -193,8 +230,8 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
               compact={follow}
               className={follow ? 'aspect-video w-full' : 'size-full min-h-[200px]'}
               subtitleSlot={
-                prefs.subtitles && subs?.items.length ? (
-                  <SubtitleOverlay cues={subs.items} raised={!follow} />
+                prefs.subtitles && overlayCues.length ? (
+                  <SubtitleOverlay cues={overlayCues} raised={!follow} />
                 ) : null
               }
             >
@@ -270,4 +307,9 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
       </div>
     </ScreeningContext.Provider>
   );
+}
+
+/** "Tamil" (or "Original" when the film's language is unknown or mixed). */
+function transcriptLanguageLabel(t: TranscriptResponse | undefined): string {
+  return t?.film_language ? languageName(t.film_language) : 'Original';
 }

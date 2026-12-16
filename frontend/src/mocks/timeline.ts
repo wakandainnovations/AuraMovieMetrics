@@ -5,6 +5,7 @@
  */
 import { EMOTION_STACK_ORDER, type EmotionFamilyId } from '@/design/emotions';
 import type { Segment, SegmentKindName, SeriesCatalogItem } from '@/lib/api/timeline';
+import type { Utterance } from '@/lib/api/transcript';
 
 /** Mock movie with demo media (`npm run demo-media` writes it to e2e/media/). */
 export const DEMO_MOVIE_ID = 1;
@@ -25,6 +26,61 @@ export interface SyntheticTimeline {
   segments: Record<SegmentKindName, Segment[]>;
   series: Record<string, { t: Float64Array; columns: Record<string, Float64Array>; dt: number }>;
   catalog: SeriesCatalogItem[];
+  /** P07: the speech transcript (utterances with words, translation and speakers). */
+  transcript: Utterance[];
+}
+
+/** Fictional Telugu lines with romanization and English, plus English and code-mixed lines. */
+const LINES: [string, string | null, string, string][] = [
+  ['te', 'ఎక్కడికి వెళ్తున్నావు?', 'ekkaḍiki veḷtunnāvu?', 'Where are you going?'],
+  ['te', 'నాకు తెలీదు, కానీ వెళ్ళాలి.', 'nāku telīdu, kānī veḷḷāli.', "I don't know, but I have to go."],
+  ['en', null, 'Trust me, this time it works.', 'Trust me, this time it works.'],
+  ['te', 'ఇది okay కాదు అన్నా.', 'idi okay kādu annā.', 'This is not okay, brother.'],
+  ['te', 'అమ్మ ఎదురు చూస్తోంది.', 'amma eduru cūstōndi.', 'Mother is waiting.'],
+  ['en', null, 'We leave at dawn.', 'We leave at dawn.'],
+  ['te', 'ఈ ఊరు మనది.', 'ī ūru manadi.', 'This village is ours.'],
+]; // prettier-ignore
+const LYRICS: [string, string, string][] = [
+  ['ఓ చెలీ ఓ చెలీ', 'ō celī ō celī', 'Oh beloved, oh beloved'],
+  ['నీ నవ్వే నా వెలుగు', 'nī navvē nā velugu', 'Your smile is my light'],
+]; // prettier-ignore
+
+function syntheticTranscript(
+  subtitle: Segment[],
+  songScenes: Segment[],
+  r: () => number,
+): Utterance[] {
+  const out: Utterance[] = [];
+  const words = (text: string, a: number, b: number): Utterance['words'] => {
+    const ws = text.split(/\s+/).filter(Boolean);
+    const step = (b - a) / Math.max(1, ws.length);
+    return ws.map((w, k) => [a + k * step, a + (k + 1) * step, w, 0.7 + r() * 0.3]);
+  };
+  subtitle.forEach((c, k) => {
+    const inSong = songScenes.some((sc) => sc.start_s <= c.start_s && sc.end_s > c.start_s);
+    if (inSong) {
+      const [orig, roman, en] = LYRICS[k % LYRICS.length] ?? ['', '', ''];
+      out.push({
+        id: out.length + 1, idx: out.length, start_s: c.start_s, end_s: c.end_s, kind: 'lyrics',
+        speaker: null, person_id: null, character: null, language: 'te', text_original: orig,
+        text_roman: roman, text_en: en, words: words(orig, c.start_s, c.end_s), confidence: 0.6,
+        overlap: false, source: 'asr', translation: { source: 'whisper' }, code_mix: {}, flags: [],
+        match: null,
+      }); // prettier-ignore
+      return;
+    }
+    const [lang, orig, roman, en] = LINES[k % LINES.length] ?? ['en', null, '', ''];
+    const text = orig ?? roman;
+    out.push({
+      id: out.length + 1, idx: out.length, start_s: c.start_s, end_s: c.end_s, kind: 'dialogue',
+      speaker: `S${1 + (k % 4 === 3 ? 2 : k % 3)}`, person_id: null, character: null,
+      language: lang, text_original: text, text_roman: orig ? roman : null, text_en: en,
+      words: words(text, c.start_s, c.end_s), confidence: 0.55 + r() * 0.4, overlap: k % 23 === 7,
+      source: 'asr', translation: lang === 'en' ? { source: 'original' } : { source: 'whisper' },
+      code_mix: {}, flags: [], match: null,
+    }); // prettier-ignore
+  });
+  return out;
 }
 
 const SCENE_TYPES = [
@@ -259,6 +315,18 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       summary: { n: n10, label: 'Music energy', unit: '0-1' } },
   ]; // prettier-ignore
 
+  const songScenes = scene.filter(
+    (sc) => (sc.data.scene_types as { type: string }[] | undefined)?.[0]?.type === 'song',
+  );
+  const transcript = syntheticTranscript(subtitle, songScenes, r);
+  const utterance = transcript.map((u) =>
+    seg('utterance', u.id, u.start_s, u.end_s, u.text_en ?? u.text_original, u.speaker, {
+      idx: u.idx, kind: u.kind, speaker_cluster: u.speaker, language: u.language,
+      text_original: u.text_original, text_roman: u.text_roman, text_en: u.text_en,
+      confidence: u.confidence, overlap: u.overlap, source: u.source,
+    }),
+  ); // prettier-ignore
+
   const out: SyntheticTimeline = {
     duration,
     segments: {
@@ -270,7 +338,7 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       audio_event,
       face_track,
       song: [],
-      utterance: [],
+      utterance,
       bgm_cue,
       bgm_drop,
       region: [
@@ -280,6 +348,7 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
     },
     series,
     catalog,
+    transcript,
   };
   cache.set(key, out);
   return out;

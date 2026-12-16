@@ -141,6 +141,8 @@ def _song(r: Song) -> Segment:
 
 
 def _utterance(r: Utterance) -> Segment:
+    """Words are left out here (the transcript endpoint has them); `group` is the speaker lane
+    (the character once P10 names it). Lyrics have no speaker."""
     return Segment(
         f"utterance:{r.id}",
         "utterance",
@@ -149,12 +151,18 @@ def _utterance(r: Utterance) -> Segment:
         r.text_en or r.text_original,
         r.character or r.speaker_cluster,
         {
+            "idx": r.idx,
+            "kind": r.kind,
             "speaker_cluster": r.speaker_cluster,
             "person_id": r.person_id,
             "character": r.character,
             "language": r.language,
             "text_original": r.text_original,
+            "text_roman": r.text_roman,
             "text_en": r.text_en,
+            "confidence": r.confidence,
+            "overlap": r.overlap,
+            "source": r.source,
         },
     )
 

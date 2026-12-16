@@ -1,0 +1,8 @@
+# LLM defaults and prices (USD per million tokens). P13 adds per-purpose models and budgets.
+defaults:
+  claude: claude-sonnet-5-5   # PLAN §2: Sonnet 5.5 per scene
+  ollama: gemma4:e2b          # small local model that fits next to nothing else in 18 GB
+pricing:
+  claude-sonnet-5-5: {input: 2.0, output: 10.0, cache_read: 0.10}
+  claude-opus-5-5: {input: 4.0, output: 20.0, cache_read: 0.20}
+  claude-haiku-5-5: {input: 0.10, output: 0.50, cache_read: 0.01}
