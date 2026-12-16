@@ -217,7 +217,10 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - **Deviations:** see the decisions log (EasyOCR optional; rules parser by default since no
   Anthropic key; conflicts only when TMDB's person is unread).
 - **Known issues / TODO:**
-  - **Set `ANTHROPIC_API_KEY`** to let the LLM structure messy crawl cards; the rules leave
+  - `ANTHROPIC_API_KEY` was set on 2026-12-16 as a **30-day key (expires ~2027-01-15)**. An
+    expired key or an empty credit balance now fails with a message saying what to do (new key
+    at platform.claude.com/keys/api-keys, or add credits under Billing).
+  - With the key set, `parser: auto` uses Claude to structure messy crawl cards; the rules leave
     unverified noise in end crawls ("Vex Director Srirengarajj" = a split VFX label, some
     character|actor pairs read in the wrong orientation on NOTA).
   - **Indic-script credits are not read** without the `indic` extra (Maamannan's Tamil cards:

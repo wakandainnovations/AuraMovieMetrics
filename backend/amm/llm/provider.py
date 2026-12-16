@@ -125,8 +125,15 @@ class ClaudeProvider:
             )
             resp = self._client.beta.messages.create(**params)
         except a.AuthenticationError as exc:
-            raise LLMUnavailable(f"Claude authentication failed: {exc.message}") from exc
+            raise LLMUnavailable(
+                f"Claude authentication failed ({exc.message}): ANTHROPIC_API_KEY is invalid or "
+                "expired. Create a new key at platform.claude.com/keys/api-keys and update .env"
+            ) from exc
         except a.APIStatusError as exc:
+            if "credit balance" in str(exc.message).lower():
+                raise LLMUnavailable(
+                    f"Claude API: {exc.message}. Add credits at platform.claude.com (Billing)"
+                ) from exc
             raise LLMError(f"Claude API error {exc.status_code}: {exc.message}") from exc
         except a.APIConnectionError as exc:
             raise LLMError(f"Claude connection error: {exc}") from exc
