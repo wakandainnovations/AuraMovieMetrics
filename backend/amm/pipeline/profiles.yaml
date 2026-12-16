@@ -39,6 +39,11 @@ pipeline:
     credits_ocr: 6
     credits_parse: 1
     tmdb_enrich: 2
+    faces: 14
+    face_tracks: 2
+    face_clusters: 1
+    identity: 2
+    characters: 1
 
 stages:
   ingest:
@@ -356,6 +361,88 @@ stages:
     image_language: [en, null]
     track_record: true        # AuraPredictor tables (read-only)
 
+  # --- P09: faces → face_tracks → face_clusters → identity → characters -----------------------
+  faces:
+    backend: insightface      # insightface (buffalo_l: SCRFD + ArcFace, $AMM_MODEL_DIR/insightface) | none
+    device: auto              # auto (CoreML: ~88 det fps, ~570 embeddings/s on the M3 Pro) | cpu
+    fps: 4.0                  # samples per second (the profile's face rate)
+    det_size: 640             # detector input (letterboxed square)
+    det_thresh: 0.5
+    min_face_px: 12           # smaller boxes (in decoded pixels) are noise
+    embed_min_px: 20          # faces at least this tall get an ArcFace embedding
+    max_height: 720           # decode height (the proxy is 720p by default)
+    rec_batch: 64
+    part_s: 600.0             # decoded + saved in parts this long (resume point)
+    quality:                  # 0-1 quality = det · size · blur · pose factors
+      size_lo_px: 24.0
+      size_hi_px: 96.0
+      blur_lo: 15.0           # Laplacian variance of the aligned 112 px crop
+      blur_hi: 120.0
+      yaw_max_deg: 75.0
+      pitch_max_deg: 60.0
+  face_tracks:
+    tracker:                  # ByteTrack-style, within shots
+      high_score: 0.6         # faces at least this confident start tracks (lower ones only continue)
+      iou_min: 0.2
+      emb_min: 0.45           # …or look alike (ArcFace cosine) and moved less than…
+      max_jump: 1.5           # …this many face widths between samples
+      w_iou: 0.5
+      w_emb: 0.5
+      max_gap: 2              # samples a track may miss before it ends
+      top_k: 5                # track embedding: quality-weighted mean of its best faces
+      ema: 0.7
+    thumbs:
+      size: 128
+      scale: 1.6              # crop side = 1.6 × the face box
+      quality: 80
+  face_clusters:
+    min_quality: 0.25         # tracks below this are only attached at the end (weak_attach_sim)
+    min_cluster_size: 3       # HDBSCAN (tracks)
+    min_samples: 2
+    selection: leaf           # leaf (finer, re-merged below) | eom
+    attach_sim: 0.5           # noise track → nearest cluster centroid
+    weak_attach_sim: 0.6
+    remerge_sim: 0.45         # variants (makeup/age/beard): linkage of the 5 closest pairs
+    link_top_k: 5
+    candidate_margin: 0.2
+  identity:
+    references: tmdb          # tmdb (profile photos) | none
+    device: auto
+    max_people: 30            # cast by billing
+    images_per_person: 5
+    image_size: h632
+    min_photo_face_score: 0.6
+    top_tracks: 10            # a cluster's best tracks compared with the photos…
+    top_m: 5                  # …score = mean of the best m (each track: its best photo)
+    accept_sim: 0.3           # ArcFace cosine, film frame vs press photo
+    strong_sim: 0.45          # accepted even without a margin over the next person
+    margin: 0.05
+    min_unknown_s: 5.0        # unmatched clusters with this much screen time are "Unknown #n"
+    min_cluster_quality: 0.08 # unnamed clusters below this mean face quality are extras (junk)
+    full_confidence_sim: 0.6  # match confidence ramps from 0.5 at accept_sim to 1.0 here
+    names:                    # character names from the transcript
+      pad_s: 1.0
+      min_mentions: 3
+      min_share: 0.4
+      min_lift: 2.0
+      prefix_min_len: 4
+      mention_confidence: 0.55
+  characters:
+    min_character_s: 5.0
+    min_scene_overlap_s: 1.0
+    exclude_regions: [end_credits]
+    speaker_min_share: 0.4    # provisional dialogue time (P10 replaces with lip activity)
+    speaker_min_overlap_s: 3.0
+    lead:                     # score = screen^w · billing^w · dialogue^w (normalised to the top)
+      w_screen: 1.0
+      w_billing: 0.6
+      w_dialogue: 0.6
+      billing_half: 3.0       # billing factor 1 / (1 + order / this)
+      billing_unknown: 0.3
+      dialogue_floor: 0.05
+      n_leads: 3              # hero, heroine, third lead (P13 finalises story roles)
+      role_pool: 6
+
 profiles:
   fast:
     description: Sampled frames, core emotions, no stems
@@ -365,6 +452,7 @@ profiles:
       audio_separation: {backend: hpss}
       bgm_cues: {embedder: chroma}
       asr: {mlx_model: mlx-community/whisper-large-v3-turbo, lang_model: mlx-community/whisper-large-v3-mlx}
+      faces: {fps: 2.0}
   standard:
     description: Full pipeline at default density
     stages: {}
@@ -372,3 +460,4 @@ profiles:
     description: Every frame, stems, LLM per scene
     stages:
       proxy: {height: 1080, x264_crf: 20, x264_preset: medium, videotoolbox_quality: 68}
+      faces: {fps: 8.0, max_height: 1080, det_size: 960}

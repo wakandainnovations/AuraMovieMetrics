@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from amm import __version__
-from amm.api import credits, health, jobs, movies, scenes, timeline, transcript
+from amm.api import credits, faces, health, jobs, movies, scenes, timeline, transcript
 
 
 def create_app() -> FastAPI:
@@ -15,6 +15,7 @@ def create_app() -> FastAPI:
     app.include_router(scenes.router, prefix="/api")
     app.include_router(transcript.router, prefix="/api")
     app.include_router(credits.router, prefix="/api")
+    app.include_router(faces.router, prefix="/api")
     return app
 
 

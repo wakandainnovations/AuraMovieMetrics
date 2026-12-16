@@ -67,15 +67,31 @@ export function useClockEffect(fn: (t: number) => void, hz = 60): void {
 }
 
 /** A derived value from playback time that only re-renders when the value itself changes. */
-export function usePlaybackDerived<T>(fn: (t: number) => T, hz = 10, deps: unknown[] = []): T {
+export function usePlaybackDerived<T>(
+  fn: (t: number) => T,
+  hz = 10,
+  deps: unknown[] = [],
+  /** Keep the previous value (no re-render) when this says it is unchanged. */
+  equal?: (a: T, b: T) => boolean,
+): T {
   const { clock } = usePlayer();
   const ref = useRef(fn);
+  const eq = useRef(equal);
   useLayoutEffect(() => {
     ref.current = fn;
+    eq.current = equal;
   });
   const [v, setV] = useState(() => fn(clock.now()));
   useEffect(
-    () => clock.subscribe((t) => setV(() => ref.current(t)), hz),
+    () =>
+      clock.subscribe(
+        (t) =>
+          setV((prev) => {
+            const next = ref.current(t);
+            return eq.current?.(prev, next) ? prev : next;
+          }),
+        hz,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [clock, hz, ...deps],
   );

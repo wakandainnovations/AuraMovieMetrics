@@ -3,6 +3,7 @@ import { Film, Maximize2, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore, type PointerEvent } from 'react';
 
 import { Button, EmptyState, IconButton, Skeleton } from '@/components/ui';
+import { useFaceOverlay } from '@/features/faces/face-overlay';
 import { PlayerProvider, usePlayer } from '@/features/player/context';
 import { Player } from '@/features/player/player';
 import { StemMixer } from '@/features/player/stem-mixer';
@@ -107,6 +108,7 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
   );
   useEffect(() => () => mixer?.destroy(), [mixer]);
   const sceneEdits = useSceneEditActions(movie.id, movie.fps);
+  useFaceOverlay(movie.id);
   useScreeningShortcuts(player, engine, { sceneEdit: sceneEdits.run });
 
   // data shared by the timeline, the player and the panels

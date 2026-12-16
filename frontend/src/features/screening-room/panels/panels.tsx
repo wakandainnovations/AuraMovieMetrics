@@ -31,6 +31,8 @@ import {
 import { formatSpan } from '@/lib/format';
 
 import { useScreening } from '../context';
+import { OnScreenPanel } from '@/features/faces/onscreen-panel';
+
 import { AudioPanel } from './audio-panel';
 import { TranscriptPanel } from './transcript-panel';
 import { PanelEmpty, registerPanel } from '../rail';
@@ -234,11 +236,6 @@ function SceneEditLog({ movieId, fps }: { movieId: number; fps: number | null })
 const EmotionPanel = () => (
   <PanelEmpty icon={HeartPulse} prompt="P11 (emotion engine)">
     The emotion radar for this moment: audience vs expressed, families with a nuance drill-down.
-  </PanelEmpty>
-);
-const OnScreenPanel = () => (
-  <PanelEmpty icon={Users} prompt="P09 (faces) and P10 (active speaker)">
-    Faces on screen with names, lead badges and a speaking indicator.
   </PanelEmpty>
 );
 const LyricsPanel = () => (

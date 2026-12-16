@@ -61,6 +61,7 @@ def test_builtin_dag_and_profiles_validate() -> None:
         "audio_separation", "audio_segmentation", "audio_events", "audio_features", "bgm_cues",
         "asr", "diarization", "shots", "shot_embeddings", "credit_regions", "scenes",
         "translate", "transcript_qc", "credits_ocr", "credits_parse", "tmdb_enrich",
+        "faces", "face_tracks", "face_clusters", "identity", "characters",
     ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
@@ -81,6 +82,7 @@ def test_fingerprints_cascade_downstream() -> None:
         "proxy", "thumbnails", "shots", "shot_embeddings", "credit_regions", "scenes",
         "translate", "transcript_qc",  # translate reads scenes
         "credits_ocr", "credits_parse", "tmdb_enrich",  # credits_ocr sizes frames by the proxy
+        "faces", "face_tracks", "face_clusters", "identity", "characters",  # deep faces config
     }  # fmt: skip
 
     reg2 = Registry()
@@ -92,7 +94,8 @@ def test_fingerprints_cascade_downstream() -> None:
     bumped = cfg.fingerprints(reg2, "standard")
     audio_family = {"audio_separation", "audio_segmentation", "audio_events", "audio_features",
                     "bgm_cues", "scenes", "asr", "diarization", "translate",
-                    "transcript_qc"}  # fmt: skip
+                    "transcript_qc",
+                    "identity", "characters"}  # fmt: skip  # names from the transcript
     assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"} | audio_family
 
 
@@ -228,4 +231,5 @@ def test_taxonomy_inputs_refingerprint_only_the_audio_family(
     assert {n for n in base if base[n] != after[n]} == {
         "audio_segmentation", "audio_events", "audio_features", "bgm_cues", "scenes",
         "asr", "diarization", "translate", "transcript_qc",  # all read the dialogue stem
+        "identity", "characters",  # names and dialogue time come from the transcript
     }  # fmt: skip

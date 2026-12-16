@@ -12,6 +12,10 @@ must be registered before it, so keep this order):
     signals), then  scenes + diarization ─ translate ─ transcript_qc
 
     credit_regions ─ credits_ocr ─ credits_parse ─ tmdb_enrich   (P08)
+
+    proxy + shots ─ faces ─ face_tracks ─ face_clusters ─┐                         (P09)
+                    tmdb_enrich + translate ──────── identity ─ characters
+    (characters also reads scenes and diarization)
 """
 
 # isort: off
@@ -36,5 +40,10 @@ from amm.stages import transcript_qc  # noqa: F401
 from amm.stages import credits_ocr  # noqa: F401
 from amm.stages import credits_parse  # noqa: F401
 from amm.stages import tmdb_enrich  # noqa: F401
+from amm.stages import faces  # noqa: F401
+from amm.stages import face_tracks  # noqa: F401
+from amm.stages import face_clusters  # noqa: F401
+from amm.stages import identity  # noqa: F401
+from amm.stages import characters  # noqa: F401
 
 # isort: on

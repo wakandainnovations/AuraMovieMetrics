@@ -262,9 +262,11 @@ def _bgm_drops(r: BgmCue) -> list[Segment]:
 
 
 def _face_track(r: FaceTrack) -> Segment:
+    """Presence lanes group by character (P09). Tracks of extras or unclustered faces keep their
+    cluster (or no) group; the client shows the characters' lanes."""
     group = (
-        f"person:{r.person_id}"
-        if r.person_id is not None
+        f"character:{r.character_id}"
+        if r.character_id is not None
         else (f"cluster:{r.cluster_id}" if r.cluster_id is not None else None)
     )
     return Segment(
@@ -279,6 +281,7 @@ def _face_track(r: FaceTrack) -> Segment:
             "cluster_id": r.cluster_id,
             "person_id": r.person_id,
             "character_id": r.character_id,
+            "quality": r.quality,
         },
     )
 

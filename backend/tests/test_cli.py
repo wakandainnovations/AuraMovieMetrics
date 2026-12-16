@@ -91,7 +91,7 @@ def test_cli_analyze_worker_rerun_jobs_cancel(
 
     res = runner.invoke(cli.app, ["rerun", "--movie", str(mid), "--stage", "proxy", "--downstream"])
     assert res.exit_code == 0, res.output
-    assert "forced: proxy, thumbnails" in res.output
+    assert "forced: proxy, thumbnails" in " ".join(res.output.split())  # rich wraps lines
     again = runner.invoke(cli.app, ["rerun", "--movie", str(mid), "--stage", "proxy"])
     assert again.exit_code == 2 and "already has job" in again.output
     jid = int(res.output.split("job #")[1].split()[0].rstrip(":"))

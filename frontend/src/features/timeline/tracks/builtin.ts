@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 
+import { characterColor } from '@/design/characters';
 import { EMOTION_BY_ID, type EmotionFamilyId } from '@/design/emotions';
 import { useScreeningPrefs } from '@/features/screening-room/prefs';
 import { languageName } from '@/lib/format';
@@ -21,6 +22,7 @@ import type { SeriesCache, SeriesHandle } from '../series-cache';
 import type { ThumbIndex } from '../thumbnails';
 import './audio';
 import './speech';
+import { PRESENCE_LANES, usePresenceData } from './presence';
 import {
   segmentsData,
   type LineOptions,
@@ -158,10 +160,14 @@ export const presenceTrack: TrackDef<SegmentsData, SegmentsOptions> = {
   label: 'Presence',
   icon: Users,
   type: 'lanes',
-  height: 72,
+  height: 120,
   order: 15,
-  description: 'Who is on screen, one lane per person (P09)',
-  useData: (ctx) => useSegmentTrack(ctx, 'face_track', 'face tracks'),
+  description: `Who is on screen: a lane per character, leads first (top ${PRESENCE_LANES}, P09)`,
+  options: {
+    colorOf: (s, p) => characterColor(s.data.rank as number | null, p.theme),
+    labelOf: (s) => s.label,
+  },
+  useData: (ctx) => usePresenceData(ctx.movieId),
 };
 
 registerTrack(sceneTrack);

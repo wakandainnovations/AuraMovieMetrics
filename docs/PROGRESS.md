@@ -17,7 +17,7 @@
 | P06 | Audio analysis | ✅ done | 2026-12-16 | branch `p06-audio` → main (`dd73265`); follow-up `p06-nota-fixes` → main (`cb089c1`) |
 | P07 | ASR / translation / diarization | ✅ done | 2026-12-16 | `7baf082` |
 | P08 | Credits OCR + TMDB | ✅ done | 2026-12-16 | branch `p08-credits-tmdb` → main (`72c87f1`) |
-| P09 | Faces + identity + leads | ⬜ todo | | |
+| P09 | Faces + identity + leads | ✅ done | 2026-12-16 | branch `p09-faces` → main (`34bc33f`) |
 | P10 | Active speaker / named transcript | ⬜ todo | | |
 | P11 | Emotion engine | ⬜ todo | | |
 | P12 | Visual & cinematography | ⬜ todo | | |
@@ -156,6 +156,16 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-16 | TMDB client: v3 with the read token (env only), 20 req/s limiter, retries 429/5xx with Retry-After, every GET cached as JSON (30-day TTL) and images under `$AMM_DATA_DIR/_cache/tmdb/` (shared across movies), served by `/api/images/tmdb/…` (cached files only). Tests use an offline client over recorded responses (`tests/fixtures/tmdb/api/`) | No live calls in tests; posters and photos work offline once fetched |
 | 2026-12-16 | Track records come from AuraPredictor's `actors_data_collection` (by TMDB person id) and `india_movies_data_collection` (by letters-only name key), read-only, limited to films released **before** this one (`career` unlimited). Skipped with a warning when the tables are absent | Avoids leaking the film's own result into P18 features |
 | 2026-12-16 | Schema (migration 0006): `movies.tmdb` JSONB (poster/backdrop files, genres, keywords, match note), `people.original_name/data`, `credits.sources/status/department/data` + index (movie_id, role). The title card found by OCR is stored as a `title_card` region (source `ocr`) | The PLAN tables had no room for provenance, conflicts or evidence |
+| 2026-12-16 | P09 is five stages: `faces` (detect + embed, gpu-heavy), `face_tracks` (tracker + thumbnails), `face_clusters` (movie-wide), `identity` (cast photos, gpu-heavy), `characters` (screen time, leads). Detection is resumable in 600 s parts (`faces/parts/`) | Detection is the only slow part (≈13 min for a 2 h film at 4 fps); tracking, clustering, naming and lead ranking re-run in seconds |
+| 2026-12-16 | Faces: **InsightFace buffalo_l** via ONNX Runtime with the **CoreML** provider (SCRFD det_10g at 640², ArcFace w600k_r50 batched). M3 Pro: detection 88 fps (CPU 12.7), embeddings ≈570 faces/s (CPU 25); CoreML embeddings match CPU (min cosine 0.997). `backend: insightface \| none`; a model that cannot load fails the stage (no weight-free fallback: this OpenCV wheel ships no Haar cascades). Weights ~330 MB in `~/.cache/amm/models/insightface` | **Licence: InsightFace's pretrained models are for non-commercial research only.** A commercial deployment needs licensed or retrained weights |
+| 2026-12-16 | Tracker: ByteTrack-style two passes per frame (high-score detections by IoU + ArcFace similarity, then low-score by IoU only), Hungarian assignment, tracks never cross a shot cut. A track's embedding is the quality-weighted mean of its best faces | Cuts are where identity switches happen; embedding gating stops two people swapping tracks in a crossing |
+| 2026-12-16 | Clustering: sklearn **HDBSCAN** on normalized track embeddings (tracks with quality ≥ 0.25), then must-not-link splits (tracks sharing a frame are different people), noise attach, a **re-merge pass** (top-k linkage ≥ 0.45 between clusters that never co-occur, for beard/makeup/age variants), and weak-track attach | 184 re-merges on Maamannan; no lead is split across two Unknowns. No extra `hdbscan` package |
+| 2026-12-16 | Identity: references are ArcFace embeddings of the TMDB profile photo plus up to 5 top-voted `/person/{id}/images` (h632). Score = mean of the top-5 track-to-best-photo similarities; greedy assignment with accept 0.3, margin 0.05 (or ≥ 0.45). Several clusters can be one person only if they never share a frame. Confidence ramps from 0.5 at `accept_sim` to 1.0 at `full_confidence_sim` (0.6) times a margin factor | Real matches score 0.45–0.78 against runners-up ≤ 0.31. Ramping to `strong_sim` saturated every match at 1.0 |
+| 2026-12-16 | Unnamed clusters whose screen-weighted face quality < `min_cluster_quality` (0.08) are "Low-quality faces" extras, not characters | Blur, crowds and false detections (a dog, a sign, the KYRA logo) formed a 143 s "Unknown #3" on Maamannan. Every real cluster on both films is ≥ 0.145 |
+| 2026-12-16 | Character names: TMDB/credits character for matched people; else a cast character name said in the transcript (romanized or English, phonetic key, inflected forms only for keys ≥ `prefix_min_len`) while the cluster is on screen, far above its screen share (lift), names the cluster, and gives it the actor when that actor matched nothing | Prompt asks for names from transcript mentions; the lift test stops frequent names sticking to whoever is on screen most |
+| 2026-12-16 | Leads: score = screen^1 · billing^0.6 · dialogue^0.6 (billing = 1/(1 + order/3); dialogue from a **provisional** speaker→character map by on-screen overlap). Among the top 6, hero = best male (TMDB gender 2), heroine = best female (gender 1), then fill to 3 leads (`lead`, the likely villain). Story roles are settled in P13 | P10 replaces the provisional dialogue map with active-speaker detection |
+| 2026-12-16 | Cluster corrections follow the scenes pattern: annotations (`face_cluster` / `identity`) replayed over saved plans by `rederive` without models. Each edit stores **anchor tracks**, and a cluster is resolved by majority vote of its anchors, so corrections survive a `face_clusters` re-run that renumbers clusters (tested) | Cluster ids are not stable across runs; track ids are (same detections → same tracks) |
+| 2026-12-16 | Schema (migration 0007): `face_tracks.shot_idx, n_dets, data` (thumb, best box, quality detail) + indexes (movie_id, start_s) and (movie_id, character_id). Face boxes stay in `faces/tracks.parquet` (served by `/faces/boxes`, 4 samples/s) and are interpolated in the player | Millions of box rows would bloat Postgres; the overlay reads 60 s chunks |
 
 ## Hand-off notes (latest first)
 
@@ -168,6 +178,71 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P09 — Faces, identity and leads (2026-12-16)
+
+- **Built:**
+  - Stages `faces` → `face_tracks` → `face_clusters` → `identity` → `characters` (decisions log).
+    Outputs in `faces/`: `detections.parquet` + `embeddings.npy`, `tracks.parquet/.npz` +
+    `thumbs/`, `clusters.json`, `references.npz`, `identity.json`, `characters.json`, plans for
+    re-derivation; series `faces.detected`, `faces.people` (people / characters / leads per frame);
+    `face_tracks` and `characters` rows.
+  - API (docs/API.md "Faces & characters"): `GET /characters`, `GET /faces/boxes`,
+    `GET /faces/clusters[/{id}]`, `GET|POST|DELETE /faces/edits`.
+  - UI: **face-box overlay** (F) with interpolated boxes, name pills and lead marker, in rank
+    colours; **On Screen** panel (faces at the playhead, thumbs, names, lead badges, face count,
+    click to jump); **Presence** lanes (top 10 characters, leads first); **Cast & Crew → Faces &
+    characters**: ranked character strip, cluster review with sample faces, candidates and
+    rationale, merge (multi-select), split (pick faces → new group or another person), rename,
+    "Who is this?" assign (cast, nobody, or a new name), "Not a person", corrections list with
+    undo.
+- **Key files:** `backend/amm/ml/faces.py`, `amm/stages/{faces,face_tracks,face_clusters,identity,characters}.py`,
+  `amm/services/{face_tracking,face_clustering,face_identity,characters,faces_derive}.py`,
+  `amm/api/faces.py`, migration `0007_faces.py`; `frontend/src/features/faces/`
+  (`face-store.ts`, `face-overlay.ts`, `onscreen-panel.tsx`, `cluster-review.tsx`),
+  `src/features/timeline/tracks/presence.ts`, `src/design/characters.ts`, `src/lib/api/faces.ts`,
+  `src/mocks/faces.ts`.
+- **How to verify:** `make test`: backend 258, Vitest 160, Playwright 13 (+8 opt-in) (`test_faces_units.py` 20: pose/quality, crops, tracker through
+  a crossing and a cut, clustering with must-not-link and a variant re-merge, low-quality
+  clusters, identity matching/unknowns, edits replay with renumbered clusters, mention naming,
+  spans, leads, series; `test_faces_api.py`: synthetic face files → identity → characters → API,
+  merge/rename/assign surviving a renumbering re-cluster, undo, 409 before the stages run).
+  Vitest: interpolation, store, on-screen-now, presence lanes, Cast page review. Playwright: the
+  overlay boxes follow the (mock) faces during playback within 0.004 of the frame and F turns
+  them off. `make lint`. Real media: `amm rerun --movie N --stage faces --downstream`,
+  `amm worker`, then the Screening Room (press F) and Cast & Crew. Screenshots:
+  `docs/screenshots/p09/`.
+- **Recorded metrics (acceptance spot-check):**
+  - **Maamannan** (2 h 8 min): 94,998 faces in 30,670 samples at 4 fps (80% of samples have a
+    face), **40 fps on CoreML (≈13 min end to end)**; 13,160 tracks (median 0.8 s); 219 clusters
+    (81 with ≥ 10 s), 184 re-merges, 7 must-not-link splits; references for 16/17 cast; 15
+    clusters matched, 67% of character screen time named. **Screen time: Ratnavel (Fahadh
+    Faasil) 24.0 min, Maamannan (Vadivelu) 22.8, Athiveeran 'Veera' (Udhayanidhi Stalin) 19.5,
+    Leela (Keerthy Suresh) 7.0, Shanmugavel (Sunil) 5.0, Sindhanai Rajan (Lal) 3.5.** That
+    matches the film: the four principals in that order, with Fahadh's antagonist on screen
+    most. **Leads:** Maamannan (hero, title role, billed 1st), Ratnavel (lead → the villain),
+    Leela (heroine). Veera ranks #3 but the third lead slot goes to the heroine by design. Contact
+    sheet: the top 4 clusters are pure. Lal's cluster has a few Fahadh faces (confidence 0.85,
+    fixable by split). A junk cluster (dog, sign, logo; 143 s) is now a low-quality extra.
+  - **Tears of Steel** (12 min): 2,049 faces, 47 fps; 151 tracks; 10 clusters; 5/8 matched (all
+    correct by contact sheet), 72% of character screen time. Old Thom 1.5 min, Kapitän 1.4, Thom
+    0.8, Celia 0.6, Barly 0.4; Unknown #1–#3 are actors without TMDB photos. Leads: Kapitän
+    (hero), Thom, Old Thom. Celia gets no "heroine" because her TMDB gender is unset.
+  - Identity references: 7 s (ToS) / 35 s (Maamannan) the first time, about 3 s from the cache.
+- **Deviations:** InsightFace (research-only licence) rather than a weight-free fallback;
+  dialogue time in the lead score uses a provisional speaker map until P10; box series in
+  parquet rather than per-track `bbox_series_path`.
+- **Known issues / TODO:**
+  - Heroine needs TMDB gender 1; unknown gender (ToS Celia) leaves the slot to `lead`. P13
+    should assign story roles from the plot.
+  - Long tail of small "Unknown #n" clusters on crowded films (109 characters on Maamannan,
+    most < 1 min): extras and crowd faces. Merging or discarding is a review task.
+  - A cluster can absorb a few faces of a co-star (Lal + Fahadh) when they never share a frame.
+    Split in the review UI fixes it.
+  - NOTA (movie 6) was not run: its speech chain (translate, diarization) has not run yet, and
+    `identity` depends on it (~55 min).
+  - The best thumbnail is the highest-quality face in a track, which can be a partial face (the
+    Kapitän's thumbnail shows the prop brain).
 
 ### P08 — Credits OCR + TMDB (2026-12-16)
 

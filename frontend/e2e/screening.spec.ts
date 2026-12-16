@@ -349,3 +349,42 @@ test('speech (P07): transcript panel, subtitle overlay sync + modes, speaker lan
   await panel.getByRole('button', { name: 'Clear the search' }).click();
   expect(errors).toEqual([]);
 });
+
+test('face overlay: F toggles boxes that follow the faces during playback', async ({ page }) => {
+  const errors = await open(page);
+  type Probe = { t: number; boxes: { track: number; box: number[]; characterId: number | null }[] };
+  const probe = () =>
+    page.evaluate(() => (window as unknown as { __ammFaceProbe?: Probe }).__ammFaceProbe ?? null);
+  // the mock face at time t: x0 = 0.08 + ((character - 1) % 4) * 0.22 + 0.03 sin t (mocks/faces.ts)
+  const expectedX0 = (cid: number, t: number) => 0.08 + ((cid - 1) % 4) * 0.22 + 0.03 * Math.sin(t);
+
+  await page.keyboard.press('f');
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 40; i++) await page.keyboard.press(']'); // a few shots in
+  await page.keyboard.press('Space');
+  const seen = new Set<number>();
+  for (let k = 0; k < 6; k++) {
+    await page.waitForTimeout(400);
+    const p = await probe();
+    expect(p).not.toBeNull();
+    for (const b of p!.boxes) {
+      expect(b.characterId).not.toBeNull();
+      // interpolated between 4 Hz samples: within a hair of the true position at the drawn time
+      expect(Math.abs(b.box[0]! - expectedX0(b.characterId!, p!.t))).toBeLessThan(0.004);
+      seen.add(Math.round(p!.t * 10));
+    }
+  }
+  await page.keyboard.press('Space');
+  expect(seen.size).toBeGreaterThan(2); // boxes were drawn at several playback times
+
+  // F again: overlay off, nothing more is drawn
+  await page.keyboard.press('f');
+  const before = (await probe())?.t;
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Space');
+  expect((await probe())?.t).toBe(before);
+
+  await expect(page.getByTestId('face-count')).toBeVisible();
+  expect(errors).toEqual([]);
+});
