@@ -181,6 +181,40 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
 
+### P09 follow-up — Screen-time audit + NOTA (2026-12-16)
+
+- **Question:** the Maamannan leads' screen times (24.0 / 22.8 / 19.5 min) looked low.
+- **Audit (Maamannan):** only 25% of detected faces were attributed to a person; 61% sat in
+  unclustered tracks with mean face quality 0.09 (assigned: 0.33). By duration-weighted sample
+  those are mostly crowds, uncredited supporting actors and blur, *not* the leads. Frames with no
+  detected face (20%, 25.5 min) are landscapes, dogs, objects and backs: true negatives. Filling
+  gaps between sightings within a shot changed < 1%. The real gap was low-quality lead tracks that
+  never clustered → **track recovery** (decisions log) and a second measure, **in-shot time**.
+- **Built:** `face_identity.recover_tracks` (+ `recover_sim`, `recover_margin` in
+  `profiles.yaml`, `identity` v3); `CharacterRow.shot_s` / API `shot_time_s` (`characters` v2);
+  Cast & Crew strip and On Screen panel show both times. Tests in `test_faces_units.py`.
+- **Recorded metrics (face visible / in shot, minutes):**
+
+  | Film | #1 | #2 | #3 | heroine |
+  |---|---|---|---|---|
+  | **Maamannan** (128 min) | Vadivelu 27.9 / 35.8 (hero) | Fahadh Faasil 26.4 / 34.0 | Udhayanidhi Stalin 23.2 / 33.2 | Keerthy Suresh 8.9 / 13.3 |
+  | **NOTA** (144 min) | Vijay Deverakonda 41.1 / 53.1 (hero) | Sathyaraj 16.8 / 21.7 | Nassar 16.4 / 20.9 | Mehreen Pirzada 3.0 / 4.1 |
+
+  Before recovery Maamannan was 22.8 / 24.0 / 19.5 / 7.0. "In scenes" (scenes average 2.5 min)
+  would be 90–100 min per Maamannan lead, too coarse to call screen time.
+- **NOTA first full run:** ASR 2224 dialogue + 72 lyric lines at 1.7× realtime (62 min; Tamil
+  0.97), 32 speakers (wespeaker; pyannote needs `HF_TOKEN`), 99 scenes, Claude translation of
+  2197 lines in 8 min; faces 118,483 in 34,490 samples (89% with a face) at 38.7 fps; 18,805
+  tracks; 551 clusters (173 ≥ 10 s), 346 re-merges, 15 must-not-link splits; references for
+  15/15 cast; 19 clusters matched (52% of character screen time), 237 characters. Contact sheet:
+  top clusters pure; Vijay Deverakonda, Sathyaraj, Nassar, M. S. Bhaskar, Mehreen Pirzada,
+  Karunakaran, Yashika Anand, Sanchana Natarajan correct. Leads: Vijay Deverakonda (hero),
+  Sathyaraj (lead), Mehreen Pirzada (heroine, 3 min: a small role in the film).
+- **Known issues:** "Robert Tony (Gopi Kannadasan)" on NOTA (confidence 0.88) groups a police
+  officer who doesn't clearly match the TMDB photo; verify in the review UI. "Unknown #3" on NOTA
+  is faces under the "Thamizh Padam" channel watermark. Crowded political films leave long tails
+  of Unknowns (237 characters on NOTA).
+
 ### P09 — Faces, identity and leads (2026-12-16)
 
 - **Built:**
