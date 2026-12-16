@@ -246,6 +246,25 @@ def _photo(center: np.ndarray, k: int = 3) -> np.ndarray:
     return near(center, k, 0.9)  # press photos: same person, far from film frames
 
 
+def test_unclustered_tracks_are_recovered_for_matched_people() -> None:
+    a = unit(RNG.normal(size=512))
+    # cluster 0 = person a (3 tracks); tracks 3-5 unclustered: a weak a, a weak a at the same
+    # time as an a track (cannot be a), and a stranger
+    weak = unit(a + 0.9 * unit(RNG.normal(size=512)))
+    emb = np.concatenate([near(a, 3), weak[None], weak[None], unit(RNG.normal(size=(1, 512)))])
+    spans = [(0.0, 10.0), (20.0, 30.0), (40.0, 50.0), (60.0, 66.0), (21.0, 25.0), (70.0, 80.0)]
+    td = _td(emb, [0, 0, 0, -1, -1, -1], spans)
+    refs = {11: _photo(a)}
+    cast = [fi.CastMember(11, "Lead Actor", "Hero", 0, 2)]
+    out, _ = fi.identify(td, refs, cast, [], [], fi.IdentityParams(), 90.0, {})
+    hero = next(x for x in out if x.person_id == 11)
+    assert hero.recovered == [3] and hero.screen_s == pytest.approx(36.0)
+    assert "attached by similarity" in hero.rationale
+    off = fi.IdentityParams(recover_sim=0.0)
+    out, _ = fi.identify(td, refs, cast, [], [], off, 90.0, {})
+    assert next(x for x in out if x.person_id == 11).screen_s == pytest.approx(30.0)
+
+
 def test_low_quality_unnamed_cluster_is_an_extra() -> None:
     a, b = unit(RNG.normal(size=(2, 512)))
     td = _td(np.concatenate([near(a, 3), near(b, 3)]), [0, 0, 0, 1, 1, 1],
@@ -425,6 +444,15 @@ def test_characters_screen_time_scenes_dialogue_and_leads() -> None:
     assert by["person:2"].lead_role == "heroine" and by["cluster:3"].lead_role == "lead"
     assert "provisional hero" in hero.rationale
     assert [s["n_characters"] for s in summary["scenes"]] == [3, 2]
+    assert hero.shot_s == hero.screen_s  # no shots given: same as face time
+
+    # in-shot time: every shot the face is seen in, whole (credits still excluded)
+    shots = [(0.0, 70.0), (70.0, 95.0), (95.0, 170.0), (170.0, 210.0), (210.0, 300.0)]
+    rows, _ = build_characters(clusters, spans, cast, {1: "A", 2: "B", 3: "C"}, scenes, utts,
+                               regions, CharacterParams(), shots)  # fmt: skip
+    by = {r.key: r for r in rows}
+    assert by["person:1"].shot_s == 145 and by["person:1"].screen_s == 120
+    assert by["person:2"].shot_s == 135
 
 
 def test_lead_ranking_weighs_billing_and_dialogue() -> None:

@@ -59,7 +59,7 @@ export function mockFaces(tl: SyntheticTimeline): FaceState {
     return {
       id, label: `${name} (${actor})`, name,
       person: { id: 100 + id, name: actor, tmdb_id: null, photo_url: thumb(id), gender: null },
-      thumb_url: thumb(id), screen_time_s: e.s, screen_share: e.s / tl.duration,
+      thumb_url: thumb(id), screen_time_s: e.s, screen_share: e.s / tl.duration, shot_time_s: e.s * 1.3,
       first_appearance_s: e.first, scenes: [], dialogue_s: e.s * 0.3, lead_rank: i + 1,
       is_lead: i < 3, lead_role: i < 3 ? (ROLES[i] ?? 'lead') : null, billing_order: id - 1,
       confidence: 0.82, source: 'auto', clusters: [id - 1], score: 1 / (i + 1),

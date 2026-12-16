@@ -19,7 +19,7 @@ const seg = (id: number, a: number, b: number, cid: number | null): Segment => (
 
 const char = (id: number, rank: number, name: string): Character =>
   ({
-    id, label: name, name, person: null, thumb_url: null, screen_time_s: 10, screen_share: 0.1,
+    id, label: name, name, person: null, thumb_url: null, screen_time_s: 10, screen_share: 0.1, shot_time_s: null,
     first_appearance_s: 0, scenes: [], dialogue_s: null, lead_rank: rank, is_lead: rank <= 3,
     lead_role: rank === 1 ? 'hero' : null, billing_order: null, confidence: 1, source: 'auto',
     clusters: [], score: null, score_parts: {}, speakers: [], rationale: null,

@@ -173,7 +173,8 @@ function CharacterRow({
           </span>
           <span className="block truncate text-2xs text-ink-subtle">
             {actor ? `${actor} · ` : ''}
-            {formatSpan(c.screen_time_s)} on screen
+            {formatSpan(c.screen_time_s)} face on screen
+            {c.shot_time_s != null ? ` (${formatSpan(c.shot_time_s)} in shot)` : ''}
             {c.lead_rank ? ` · #${c.lead_rank}` : ''}
           </span>
         </span>

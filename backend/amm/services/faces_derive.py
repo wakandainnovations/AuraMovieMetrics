@@ -107,7 +107,7 @@ def derive_characters(
     import pyarrow.parquet as pq
     from sqlalchemy import select
 
-    from amm.db.models import Region, Scene
+    from amm.db.models import Region, Scene, Shot
     from amm.services.series import write_series
 
     plan_path = movie_dir / CHARACTERS_PLAN
@@ -130,7 +130,11 @@ def derive_characters(
     region_rows = session.scalars(select(Region).where(Region.movie_id == movie_id))
     regions = [{"kind": r.kind, "start_s": r.start_s, "end_s": r.end_s} for r in region_rows]
     utts = fi.load_utterances(session, movie_id)
-    rows, summary = build_characters(clusters, spans, cast, people, scenes, utts, regions, p)
+    shots = [(float(a), float(b)) for a, b in session.execute(
+        select(Shot.start_s, Shot.end_s).where(Shot.movie_id == movie_id)
+        .order_by(Shot.start_s))]  # fmt: skip
+    rows, summary = build_characters(clusters, spans, cast, people, scenes, utts, regions, p,
+                                     shots)  # fmt: skip
     ids = persist_characters(session, movie_id, rows, summary)
 
     # per-frame people series + per-scene face counts
@@ -154,7 +158,8 @@ def derive_characters(
             "params": plan["params"],
             "characters": [
                 {"id": ids[r.key], "key": r.key, "label": r.label, "name": r.name,
-                 "person_id": r.person_id, "screen_s": round(r.screen_s, 2), "rank": r.rank,
+                 "person_id": r.person_id, "screen_s": round(r.screen_s, 2),
+                 "shot_s": round(r.shot_s, 2), "rank": r.rank,
                  "is_lead": r.is_lead, "lead_role": r.lead_role, "scenes": r.scenes,
                  "dialogue_s": round(r.dialogue_s, 2), "score_parts": r.score_parts,
                  "rationale": r.rationale}

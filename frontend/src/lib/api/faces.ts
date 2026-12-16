@@ -22,8 +22,11 @@ export interface Character {
   name: string | null;
   person: FacePerson | null;
   thumb_url: string | null;
+  /** Face visible (detected). */
   screen_time_s: number;
   screen_share: number;
+  /** In the shot: every shot the face is seen in, whole (null before P09 v2 data). */
+  shot_time_s: number | null;
   first_appearance_s: number | null;
   scenes: number[];
   dialogue_s: number | null;

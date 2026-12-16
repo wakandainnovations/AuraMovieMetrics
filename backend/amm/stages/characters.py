@@ -44,7 +44,7 @@ class CharactersConfig(StageConfig):
 @register
 class CharactersStage(Stage):
     name = "characters"
-    version = "1"
+    version = "2"  # 2: shot_s (in-shot screen time)
     depends_on = ("identity", "faces", "scenes", "diarization")
     resource = "cpu"
     config_model = CharactersConfig

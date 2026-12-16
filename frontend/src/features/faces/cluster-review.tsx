@@ -152,8 +152,17 @@ function CharacterStrip({ characters }: { characters: Character[] }) {
               className="mt-1 font-mono text-2xs tabular-nums text-ink-muted"
               title={c.rationale ?? ''}
             >
+              <span className="sr-only">Face on screen </span>
               {formatSpan(c.screen_time_s)} · {(c.screen_share * 100).toFixed(1)}%
             </p>
+            {c.shot_time_s != null && (
+              <p
+                className="font-mono text-2xs tabular-nums text-ink-subtle"
+                title="In the shot: every shot their face is seen in, counted whole"
+              >
+                in shot {formatSpan(c.shot_time_s)}
+              </p>
+            )}
             {c.is_lead && (
               <Badge tone="accent" size="sm" className="mt-1">
                 <Star aria-hidden /> {LEAD_ROLE_LABEL[c.lead_role ?? 'lead'] ?? 'Lead'}

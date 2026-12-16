@@ -53,13 +53,15 @@ class IdentityConfig(StageConfig):
     min_unknown_s: float
     min_cluster_quality: float = 0.08
     full_confidence_sim: float = 0.6
+    recover_sim: float = 0.4
+    recover_margin: float = 0.1
     names: NamesConfig
 
 
 @register
 class IdentityStage(Stage):
     name = "identity"
-    version = "2"  # 2: low-quality unnamed clusters are extras; confidence ramp to 0.6
+    version = "3"  # 3: unclustered tracks attach to matched people (recover_sim)
     depends_on = ("face_clusters", "tmdb_enrich", "translate")
     resource = "gpu-heavy"
     config_model = IdentityConfig
