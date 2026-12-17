@@ -6,10 +6,11 @@
 * **Screen time** = the union of the character's track spans (a track sample covers 1/fps),
   minus excluded regions (end credits: bloopers and photo montages are not story).
 * **Scenes present**: scenes where the character is on screen ≥ `min_scene_overlap_s`.
-* **Dialogue time (provisional, until P10's active speaker):** each diarized speaker maps to the
-  character most on screen while that voice talks (share ≥ `speaker_min_share` of its talk time),
-  and the character gets that speaker's talk time. Shot/reverse-shot cutting makes this
-  approximate. P10 replaces it with lip activity.
+* **Dialogue time:** from `speaker_identity` (P10: active speaker → named lines) when it has
+  run: each character gets the talk time, lines, words per minute and longest monologue of the
+  lines attributed to them. Without it, a **provisional** map: each diarized speaker maps to the
+  character most on screen while that voice talks (share ≥ `speaker_min_share` of its talk
+  time), which shot/reverse-shot cutting makes approximate.
 * **Lead score** = screen^w_screen · billing^w_billing · dialogue^w_dialogue (each normalised to
   the film's top value, billing = 1 / (1 + order / billing_half)). The top male and top female
   by score are provisional hero and heroine, and the next is a provisional third lead (the
@@ -76,6 +77,7 @@ class CharacterRow:
     scenes: list[int] = field(default_factory=list)
     dialogue_s: float = 0.0
     speakers: list[dict[str, Any]] = field(default_factory=list)
+    dialogue: dict[str, Any] = field(default_factory=dict)  # P10: lines, words, wpm, monologue
     billing_order: int | None = None
     gender: int | None = None
     confidence: float | None = None
@@ -134,8 +136,12 @@ def build_characters(
     regions: list[dict[str, Any]],
     p: CharacterParams,
     shots: list[tuple[float, float]] | None = None,
+    speakers: dict[str, Any] | None = None,
 ) -> tuple[list[CharacterRow], dict[str, Any]]:
     """Character rows (ranked) and a summary (speaker map, per-scene presence).
+
+    `speakers`: the speaker_identity document (P10). When given, dialogue comes from it; else
+    from the provisional on-screen overlap map.
 
     Two screen times: `screen_s` counts only the time the face is visible (detected); `shot_s`
     counts every shot the face is seen in, whole, which includes the moments within a shot when
@@ -207,36 +213,59 @@ def build_characters(
         scene_rows.append({"idx": int(sc["idx"]), "start_s": a, "end_s": b,
                            "characters": present, "n_characters": len(present)})  # fmt: skip
 
-    # dialogue (provisional speaker → character map)
-    talk: dict[str, float] = defaultdict(float)
-    over: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
-    for u in utterances:
-        spk = u.get("speaker")
-        if not spk or u.get("kind") == "lyrics":
-            continue
-        a, b = float(u["start_s"]), float(u["end_s"])
-        talk[spk] += b - a
-        for r in rows:
-            o = overlap(r.intervals, a, b)
-            if o > 0:
-                over[spk][r.key] += o
-    speaker_map: dict[str, dict[str, Any]] = {}
     by_key = {r.key: r for r in rows}
-    for spk, total in talk.items():
-        if not over[spk]:
-            continue
-        key, o = max(over[spk].items(), key=lambda kv: kv[1])
-        share = o / max(total, 1e-6)
-        if share >= p.speaker_min_share and o >= p.speaker_min_overlap_s:
-            speaker_map[spk] = {"character": key, "share": round(share, 3),
-                                "talk_s": round(total, 1)}  # fmt: skip
-            by_key[key].dialogue_s += total
-            by_key[key].speakers.append({"speaker": spk, "share": round(share, 3),
-                                         "talk_s": round(total, 1)})  # fmt: skip
+    talk: dict[str, float] = defaultdict(float)
+    speaker_map: dict[str, dict[str, Any]] = {}
+    for u in utterances:
+        if u.get("speaker") and u.get("kind") != "lyrics":
+            talk[u["speaker"]] += float(u["end_s"]) - float(u["start_s"])
+    if speakers is not None:
+        source = "speaker_identity"
+        for key, m in (speakers.get("people") or {}).items():
+            row = by_key.get(key)
+            if row is None:
+                continue
+            row.dialogue_s = float(m["dialogue_s"])
+            row.dialogue = {k: m.get(k) for k in ("lines", "words", "wpm", "longest_monologue",
+                                                "clusters", "first_s")}  # fmt: skip
+        for c in speakers.get("clusters") or []:
+            if c.get("key") in by_key:
+                speaker_map[c["id"]] = {"character": c["key"], "source": c.get("source"),
+                                        "confidence": c.get("confidence"),
+                                        "talk_s": round(float(c.get("talk_s") or 0),
+                                                        1)}  # fmt: skip
+                by_key[c["key"]].speakers.append({"speaker": c["id"], "source": c.get("source"),
+                                                  "confidence": c.get("confidence"),
+                                                  "talk_s": round(float(c.get("talk_s") or 0),
+                                                                  1)})  # fmt: skip
+    else:
+        source = "provisional"
+        over: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+        for u in utterances:
+            spk = u.get("speaker")
+            if not spk or u.get("kind") == "lyrics":
+                continue
+            a, b = float(u["start_s"]), float(u["end_s"])
+            for r in rows:
+                o = overlap(r.intervals, a, b)
+                if o > 0:
+                    over[spk][r.key] += o
+        for spk, total in talk.items():
+            if not over[spk]:
+                continue
+            key, o = max(over[spk].items(), key=lambda kv: kv[1])
+            share = o / max(total, 1e-6)
+            if share >= p.speaker_min_share and o >= p.speaker_min_overlap_s:
+                speaker_map[spk] = {"character": key, "share": round(share, 3),
+                                    "talk_s": round(total, 1)}  # fmt: skip
+                by_key[key].dialogue_s += total
+                by_key[key].speakers.append({"speaker": spk, "share": round(share, 3),
+                                             "talk_s": round(total, 1)})  # fmt: skip
 
     rank_leads(rows, p.lead, have_dialogue=bool(talk))
     summary = {
         "speaker_map": speaker_map,
+        "dialogue_source": source,
         "speakers_total": len(talk),
         "scenes": scene_rows,
         "excluded": cut,
@@ -283,6 +312,7 @@ def rank_leads(rows: list[CharacterRow], lp: LeadParams, have_dialogue: bool) ->
             f"top), billing {billing}"
             f" ({parts['billing']:.2f}), dialogue {r.dialogue_s / 60:.1f} min "
             f"({parts['dialogue']:.2f})"
+            + (f", {r.dialogue['lines']} lines" if r.dialogue.get("lines") else "")
             + (f"; provisional {r.lead_role} (P13 decides story roles)" if r.lead_role else "")
         )  # fmt: skip
 
@@ -322,6 +352,7 @@ def persist_characters(
                 "dialogue_s": round(r.dialogue_s, 2),
                 "shot_s": round(r.shot_s, 2),
                 "speakers": r.speakers,
+                "dialogue": r.dialogue,
                 "billing_order": r.billing_order,
                 "gender": r.gender,
                 "confidence": r.confidence,

@@ -44,8 +44,8 @@ class CharactersConfig(StageConfig):
 @register
 class CharactersStage(Stage):
     name = "characters"
-    version = "2"  # 2: shot_s (in-shot screen time)
-    depends_on = ("identity", "faces", "scenes", "diarization")
+    version = "3"  # 2: shot_s (in-shot screen time); 3: dialogue from speaker_identity (P10)
+    depends_on = ("identity", "faces", "scenes", "diarization", "speaker_identity")
     resource = "cpu"
     config_model = CharactersConfig
     label = "Characters & leads"
@@ -69,7 +69,8 @@ class CharactersStage(Stage):
             f"{len(rows)} characters; leads: "
             + (", ".join(f"{r.label} ({r.lead_role}, {r.screen_s / 60:.1f} min)" for r in leads)
                or "none")
-            + f"; {mapped}/{summary['speakers_total']} speakers mapped to a face (provisional)"
+            + f"; {mapped}/{summary['speakers_total']} voice clusters mapped to a character "
+            f"({summary['dialogue_source']})"
         )  # fmt: skip
         return {
             "files": [CHARACTERS_PLAN, CHARACTERS_JSON],

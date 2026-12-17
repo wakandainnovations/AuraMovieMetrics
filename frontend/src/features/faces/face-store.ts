@@ -7,6 +7,9 @@
  * `maxGapSamples` apart (linear interpolation), or for one sample period after a lone one. Tracks
  * never cross a cut, so a box never slides from one shot into the next.
  *
+ * Each sample also carries P(speaking) from the active-speaker stage (P10): `speaking` is the
+ * value of the sample the playhead is in (null where not scored: no dialogue).
+ *
  * No React here: the overlay's draw loop calls `at(t)` every frame.
  */
 import type { FaceBoxes } from '@/lib/api/faces';
@@ -25,11 +28,20 @@ export interface BoxAt {
   box: [number, number, number, number];
   characterId: number | null;
   character: CharacterLabel | null;
+  /** P(speaking) now (P10), null where not scored. */
+  speaking: number | null;
 }
+
+/** P(speaking) at or above this shows the "speaking now" pulse. */
+export const SPEAKING_P = 0.5;
+/** While the current line is attributed to someone on screen, another face only counts as
+ * speaking at this P (overlapping speech): a reacting face is a common false positive. */
+export const OVERLAP_P = 0.9;
 
 interface TrackSamples {
   t: number[];
   box: [number, number, number, number][];
+  sp: (number | null)[];
   characterId: number | null;
 }
 
@@ -98,7 +110,7 @@ export class FaceBoxStore {
       ids.add(tr);
       let s = this.tracks.get(tr);
       if (!s) {
-        s = { t: [], box: [], characterId: d.tracks[String(tr)]?.character_id ?? null };
+        s = { t: [], box: [], sp: [], characterId: d.tracks[String(tr)]?.character_id ?? null };
         this.tracks.set(tr, s);
       }
       const t = d.t[i]!;
@@ -106,8 +118,26 @@ export class FaceBoxStore {
       if (s.t[at - 1] === t) continue; // already have it (overlapping fetch)
       s.t.splice(at, 0, t);
       s.box.splice(at, 0, d.box[i]!);
+      s.sp.splice(at, 0, d.speaking?.[i] ?? null);
     }
     this.chunks.set(c, [...ids]);
+  }
+
+  /** Who the transcript says is speaking at t (set by the On Screen panel). */
+  lineSpeaker: ((t: number) => number | null) | null = null;
+
+  /** Characters whose face is seen speaking at t: P(speaking) ≥ SPEAKING_P, and, while the
+   * current line's speaker is on screen, only them (others need OVERLAP_P). */
+  speakingAt(t: number, boxes: BoxAt[] = this.at(t)): Set<number> {
+    const line = this.lineSpeaker?.(t) ?? null;
+    const lineOn = line != null && boxes.some((b) => b.characterId === line);
+    const out = new Set<number>();
+    for (const b of boxes) {
+      if (b.characterId == null) continue;
+      const p = b.speaking ?? 0;
+      if (p >= (lineOn && b.characterId !== line ? OVERLAP_P : SPEAKING_P)) out.add(b.characterId);
+    }
+    return out;
   }
 
   loaded(t: number): boolean {
@@ -129,11 +159,13 @@ export class FaceBoxStore {
       if (!s?.t.length) continue;
       const box = interpolate(s.t, s.box, t, dt, this.maxGapSamples);
       if (!box) continue;
+      const k = upper(s.t, t) - 1;
       out.push({
         track: id,
         box,
         characterId: s.characterId,
         character: s.characterId != null ? (this.characters.get(s.characterId) ?? null) : null,
+        speaking: k >= 0 ? (s.sp[k] ?? null) : null,
       });
     }
     return out;

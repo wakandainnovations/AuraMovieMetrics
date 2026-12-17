@@ -342,7 +342,7 @@ test('speech (P07): transcript panel, subtitle overlay sync + modes, speaker lan
   await panel.getByRole('searchbox', { name: 'Search the transcript' }).fill('dawn');
   await expect(panel.getByRole('status')).toContainText('lines match');
   const first = items.find((u) => (u.text_en ?? u.text_original).includes('dawn'))!;
-  await list.getByRole('button').first().click();
+  await list.getByRole('button', { name: /dawn/i }).first().click(); // the line, not its speaker chip
   await expect
     .poll(async () => Math.abs((await videoTime(page)) - first.start_s))
     .toBeLessThan(0.05);

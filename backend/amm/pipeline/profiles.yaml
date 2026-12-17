@@ -43,6 +43,8 @@ pipeline:
     face_tracks: 2
     face_clusters: 1
     identity: 2
+    active_speaker: 8
+    speaker_identity: 1
     characters: 1
 
 stages:
@@ -429,11 +431,49 @@ stages:
       min_lift: 2.0
       prefix_min_len: 4
       mention_confidence: 0.55
+  active_speaker:
+    backend: auto             # auto (Light-ASD, else the heuristic) | light_asd | heuristic
+    device: auto
+    durations: [1, 2, 4]      # each segment is scored in 1, 2 and 4 s pieces and averaged
+    crop_scale: 0.4           # Light-ASD's face crop padding
+    smooth_kernel: 13         # median filter (frames at 25 fps) on the crop centre and size
+    speaking_p: 0.5           # P(speaking) at or above this counts as speaking (summaries)
+    min_face_px: 40           # skip tracks whose median face is shorter (crowds: lips are noise;
+                              # Maamannan: −25 % face time to score, −3 % of character face time)
+    part_s: 600.0             # resumable parts of film time
+    segments:
+      pad_s: 0.3              # a face is scored from 0.3 s before to 0.3 s after each line
+      min_segment_s: 0.2
+      max_segment_s: 30.0
+      join_gap_s: 1.0         # decode windows join across gaps this short…
+      max_window_s: 60.0      # …and close after this long
+  speaker_identity:
+    voice_backend: auto       # auto (WeSpeaker, else MFCC) | wespeaker | mfcc | none
+    device: auto
+    max_embed_s: 10.0         # a longer line is embedded from its central 10 s
+    min_line_frames: 3        # a face needs ≥ 3 scored frames in a line to count as evidence
+    min_speak_s: 1.5          # cluster → person: the face seen speaking ≥ 1.5 s during its lines…
+    min_rate: 0.5             # …talking ≥ 50 % of the time it is on screen during them…
+    min_score: 0.25           # …and √(rate · share of the cluster's talk) ≥ this
+    full_score: 0.7           # confidence reaches 1 at this score (and a 0.3 margin)
+    extra_score: 0.4          # a second cluster for an already named person needs this score…
+    voice_merge_sim: 0.5      # …and a voice this close to that person's lines
+    voice_sim: 0.55           # an off-screen voice takes the nearest named voice at this cosine…
+    voice_margin: 0.05        # …ahead of the next one by this
+    voice_anchor_conf: 0.7    # only voices named this confidently (visual) are matched against
+    min_voice_lines: 2
+    line_p: 0.8               # a single line is re-attributed when another face speaks it (≥ 0.8)…
+    line_coverage: 0.5        # …for ≥ half of it…
+    line_margin: 0.3          # …clearly ahead of any other face…
+    line_other_max: 0.3       # …while the cluster's person is not seen speaking (< 0.3)
+    offscreen_coverage: 0.3   # an unresolved voice with faces on screen < 30 % of its lines = voice-over
+    monologue_gap_s: 2.0      # longest monologue: one person's consecutive lines, gaps ≤ 2 s
+    min_character_s: 5.0      # same rule as characters: unnamed faces need 5 s on screen
   characters:
     min_character_s: 5.0
     min_scene_overlap_s: 1.0
     exclude_regions: [end_credits]
-    speaker_min_share: 0.4    # provisional dialogue time (P10 replaces with lip activity)
+    speaker_min_share: 0.4    # provisional dialogue time, only when speaker_identity has no output
     speaker_min_overlap_s: 3.0
     lead:                     # score = screen^w · billing^w · dialogue^w (normalised to the top)
       w_screen: 1.0

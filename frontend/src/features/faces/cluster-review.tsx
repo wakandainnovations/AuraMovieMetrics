@@ -163,6 +163,22 @@ function CharacterStrip({ characters }: { characters: Character[] }) {
                 in shot {formatSpan(c.shot_time_s)}
               </p>
             )}
+            {c.dialogue?.lines ? (
+              <p
+                className="font-mono text-2xs tabular-nums text-ink-subtle"
+                data-testid="dialogue-stat"
+                title={
+                  `Dialogue: ${c.dialogue.lines} lines, ${Math.round(c.dialogue.wpm ?? 0)} words per minute` +
+                  (c.dialogue.longest_monologue
+                    ? `; longest monologue ${formatSpan(c.dialogue.longest_monologue.duration_s)}`
+                    : '')
+                }
+              >
+                <span className="sr-only">Dialogue </span>
+                talks {formatSpan(c.dialogue_s ?? 0)} · {c.dialogue.lines}{' '}
+                {c.dialogue.lines === 1 ? 'line' : 'lines'}
+              </p>
+            ) : null}
             {c.is_lead && (
               <Badge tone="accent" size="sm" className="mt-1">
                 <Star aria-hidden /> {LEAD_ROLE_LABEL[c.lead_role ?? 'lead'] ?? 'Lead'}

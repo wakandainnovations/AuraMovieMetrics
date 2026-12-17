@@ -67,8 +67,12 @@ describe('P07 transcript helpers', () => {
     expect(speakerColor('S1', 'dark')).toBe(THEME_COLORS.dark[0]);
     expect(speakerColor('S9', 'light')).toBe(THEME_COLORS.light[0]);
     expect(speakerColor(null, 'dark')).toBe(THEME_MUTED.dark);
+    // P10: named people first (by lead rank, then name), the unnamed voices after
     expect(speakerLanes(['S10', 'S2', 'Hero', 'S1', 'S2', 'Amma'])).toEqual([
-      'S1', 'S2', 'S10', 'Amma', 'Hero',
+      'Amma', 'Hero', 'S1', 'S2', 'S10',
+    ]); // prettier-ignore
+    expect(speakerLanes(['S1', 'Amma', 'Hero'], new Map([['Hero', 1], ['Amma', 4]]))).toEqual([
+      'Hero', 'Amma', 'S1',
     ]); // prettier-ignore
   });
 });

@@ -16,6 +16,10 @@ must be registered before it, so keep this order):
     proxy + shots ─ faces ─ face_tracks ─ face_clusters ─┐                         (P09)
                     tmdb_enrich + translate ──────── identity ─ characters
     (characters also reads scenes and diarization)
+
+    face_tracks + diarization ─ active_speaker ─┐                                    (P10)
+                     identity ─────────── speaker_identity ─ characters
+    (characters uses speaker_identity's dialogue time; utterances get person + character)
 """
 
 # isort: off
@@ -44,6 +48,8 @@ from amm.stages import faces  # noqa: F401
 from amm.stages import face_tracks  # noqa: F401
 from amm.stages import face_clusters  # noqa: F401
 from amm.stages import identity  # noqa: F401
+from amm.stages import active_speaker  # noqa: F401
+from amm.stages import speaker_identity  # noqa: F401
 from amm.stages import characters  # noqa: F401
 
 # isort: on

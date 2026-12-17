@@ -13,10 +13,19 @@ export interface Utterance {
   start_s: number;
   end_s: number;
   kind: 'dialogue' | 'lyrics';
-  /** Diarization cluster (S1…) until P10 names the speaker. */
+  /** Diarization (voice) cluster: S1… */
   speaker: string | null;
   person_id: number | null;
+  /** The speaking character's name (or label, e.g. "Unknown #2"), once P10 names them. */
   character: string | null;
+  /** P10: character key (`person:12`, `cluster:3`, `name:…`) of the named speaker. */
+  speaker_key?: string | null;
+  character_id?: number | null;
+  speaker_label?: string | null;
+  speaker_confidence?: number | null;
+  /** visual (lips seen moving) | voice (off screen, voice match) | line | manual | none */
+  speaker_source?: SpeakerSource | null;
+  speaker_rationale?: string | null;
   language: string | null;
   text_original: string;
   text_roman: string | null;
@@ -38,6 +47,35 @@ export interface TranscriptSpeaker {
   first_s: number;
 }
 
+export type SpeakerSource = 'visual' | 'voice' | 'line' | 'manual' | 'none';
+
+export interface LongestMonologue {
+  start_s: number;
+  end_s: number;
+  duration_s: number;
+  talk_s: number;
+  lines: number;
+}
+
+/** A person who speaks (P10), with dialogue metrics, for avatars and names. */
+export interface SpeakingPerson {
+  key: string;
+  label: string;
+  character_id: number | null;
+  name: string | null;
+  actor: string | null;
+  thumb_url: string | null;
+  photo_url: string | null;
+  rank: number | null;
+  is_lead: boolean;
+  dialogue_s: number;
+  lines: number;
+  words: number;
+  wpm: number;
+  longest_monologue: LongestMonologue | null;
+  clusters: string[];
+}
+
 export interface TranscriptResponse {
   movie_id: number;
   from_s: number | null;
@@ -47,6 +85,9 @@ export interface TranscriptResponse {
   next_cursor: number | null;
   next_from_s: number | null;
   speakers: TranscriptSpeaker[];
+  /** P10: the people speaking, most dialogue first (empty before speaker identity runs). */
+  people?: SpeakingPerson[];
+  resolved_share?: number | null;
   languages: Record<string, number>;
   film_language: string | null;
   asr_backend: string | null;
@@ -89,4 +130,9 @@ export function useTranscript(movieId: number | undefined) {
 /** The line to show for a language choice: English falls back to the original. */
 export function utteranceText(u: Utterance, lang: 'en' | 'original'): string {
   return lang === 'en' ? (u.text_en ?? u.text_original) : u.text_original;
+}
+
+/** The display name for a line's speaker: the character, else the voice cluster. */
+export function speakerName(u: Utterance): string | null {
+  return u.character ?? u.speaker_label ?? u.speaker;
 }
