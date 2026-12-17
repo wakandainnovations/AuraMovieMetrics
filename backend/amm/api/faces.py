@@ -127,6 +127,7 @@ def list_characters(
         chars.append(
             {
                 "id": r.id,
+                "key": st.get("key"),
                 "label": st.get("label") or r.character_name,
                 "name": r.character_name,
                 "person": _person_view(people.get(r.person_id or -1)),
@@ -147,6 +148,7 @@ def list_characters(
                 "score": st.get("score"),
                 "score_parts": st.get("score_parts") or {},
                 "speakers": st.get("speakers") or [],
+                "dialogue": st.get("dialogue") or {},
                 "rationale": st.get("rationale"),
             }
         )
@@ -156,6 +158,7 @@ def list_characters(
         "characters": chars,
         "scenes": doc.get("scenes") or [],
         "speaker_map": doc.get("speaker_map") or {},
+        "dialogue_source": doc.get("dialogue_source") or "provisional",
     }
 
 
@@ -207,6 +210,7 @@ def face_boxes(
     plan = _read_json(base / "faces" / "characters_plan.json")
     if plan:
         fps = plan.get("fps")
+    speaking = _speaking(base, t[lo:hi], tracks, float(fps or 4.0))
     return {
         "from": t_from,
         "to": t_to,
@@ -214,8 +218,40 @@ def face_boxes(
         "t": np.round(t[lo:hi].astype(np.float64), 3).tolist(),
         "track": tracks.tolist(),
         "box": np.round(box, 4).tolist(),
+        "speaking": speaking,
         "tracks": meta,
     }
+
+
+@lru_cache(maxsize=4)
+def _asd_scores(path: str, mtime: float) -> dict[int, Any]:
+    from amm.services.active_speaker import load_scores
+
+    return load_scores(path)
+
+
+def _speaking(base: Path, t: np.ndarray, tracks: np.ndarray, fps: float) -> list[float | None]:
+    """P(speaking) of each box sample (mean over the sample's 1/fps), null where not scored
+    (no dialogue, or active_speaker has not run)."""
+    from amm.services.active_speaker import ASD_PARQUET
+
+    f = base / ASD_PARQUET
+    out: list[float | None] = [None] * len(t)
+    if not f.is_file() or not len(t):
+        return out
+    scores = _asd_scores(str(f), f.stat().st_mtime)
+    for tid in np.unique(tracks):
+        ts = scores.get(int(tid))
+        if ts is None:
+            continue
+        idx = np.flatnonzero(tracks == tid)
+        lo = np.searchsorted(ts.t, t[idx])
+        hi = np.searchsorted(ts.t, t[idx] + 1.0 / fps)
+        csum = np.r_[0.0, np.cumsum(ts.p.astype(np.float64))]
+        for i, a, b in zip(idx, lo, hi, strict=True):
+            if b > a:
+                out[i] = round(float((csum[b] - csum[a]) / (b - a)), 3)
+    return out
 
 
 # --------------------------------------------------------------------------------------------

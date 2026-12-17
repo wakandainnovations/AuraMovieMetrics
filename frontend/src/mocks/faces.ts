@@ -8,7 +8,9 @@ import type {
   FaceEdit,
   FaceEditBody,
 } from '@/lib/api/faces';
+import type { SpeakerEdit, SpeakerEditBody } from '@/lib/api/speakers';
 import type { Segment } from '@/lib/api/timeline';
+import type { Utterance } from '@/lib/api/transcript';
 
 import { CHARACTERS, type SyntheticTimeline } from './timeline';
 
@@ -32,7 +34,15 @@ interface FaceState {
   clusters: FaceCluster[];
   edits: FaceEdit[];
   tracks: Segment[];
+  /** P10 mock: voice cluster → character id (S1 → #1, S2 → #2; S3 unresolved), edits. */
+  voices: Map<string, number | string | null>;
+  lineVoices: Map<number, number | string | null>;
+  speakerEdits: SpeakerEdit[];
+  transcript: Utterance[];
 }
+
+/* Mock speakers (P10): S1 is the #1 character, S2 the #2, S3 an unresolved voice. A face is
+   "speaking" while a line of its character is on. Edits rename a cluster or a line. */
 
 function thumb(k: number): string {
   const hue = (k * 67) % 360;
@@ -63,7 +73,7 @@ export function mockFaces(tl: SyntheticTimeline): FaceState {
       first_appearance_s: e.first, scenes: [], dialogue_s: e.s * 0.3, lead_rank: i + 1,
       is_lead: i < 3, lead_role: i < 3 ? (ROLES[i] ?? 'lead') : null, billing_order: id - 1,
       confidence: 0.82, source: 'auto', clusters: [id - 1], score: 1 / (i + 1),
-      score_parts: { screen: 1, billing: 1, dialogue: 1 }, speakers: [],
+      score_parts: { screen: 1, billing: 1, dialogue: 1 }, speakers: [], key: `person:${100 + id}`,
       rationale: `rank ${i + 1}: ${Math.round(e.s)} s on screen`,
     };
   }); // prettier-ignore
@@ -81,12 +91,74 @@ export function mockFaces(tl: SyntheticTimeline): FaceState {
       })),
     };
   }); // prettier-ignore
-  return { characters, clusters, edits: [], tracks };
+  const voices = new Map<string, number | string | null>([
+    ['S1', characters[0]?.id ?? null], ['S2', characters[1]?.id ?? null], ['S3', null],
+  ]); // prettier-ignore
+  const st: FaceState = { characters, clusters, edits: [], tracks, voices, lineVoices: new Map(),
+                          speakerEdits: [], transcript: tl.transcript }; // prettier-ignore
+  dialogueStats(st);
+  return st;
+}
+
+function who(st: FaceState, u: Utterance): number | string | null {
+  if (u.kind !== 'dialogue') return null;
+  if (st.lineVoices.has(u.id)) return st.lineVoices.get(u.id) ?? null;
+  return u.speaker ? (st.voices.get(u.speaker) ?? null) : null;
+}
+
+/** The transcript with P10's speaker fields filled from the mock assignment. */
+export function namedTranscript(st: FaceState, items: Utterance[]): Utterance[] {
+  return items.map((u) => {
+    const w = who(st, u);
+    const c = typeof w === 'number' ? st.characters.find((x) => x.id === w) : undefined;
+    const manual = st.lineVoices.has(u.id) || st.speakerEdits.some((e) => e.summary?.includes(`${u.speaker} `));
+    if (u.kind !== 'dialogue') return u;
+    return {
+      ...u,
+      character: c ? c.name : typeof w === 'string' ? w : null,
+      person_id: c?.person?.id ?? null,
+      speaker_key: c ? (c.key ?? null) : typeof w === 'string' ? `name:${w.toLowerCase()}` : null,
+      character_id: c?.id ?? null,
+      speaker_label: c ? c.label : typeof w === 'string' ? w : null,
+      speaker_confidence: w == null ? null : manual ? 1 : 0.86,
+      speaker_source: w == null ? 'none' : manual ? 'manual' : 'visual',
+      speaker_rationale: w == null ? 'No face is clearly seen speaking its lines'
+        : `${c?.name ?? w} is seen speaking during 72% of ${u.speaker}'s talk`,
+    };
+  }); // prettier-ignore
+}
+
+function dialogueStats(st: FaceState): void {
+  for (const c of st.characters) {
+    const mine = namedTranscript(st, st.transcript).filter((u) => u.character_id === c.id);
+    const secs = mine.reduce((a, u) => a + u.end_s - u.start_s, 0);
+    const words = mine.reduce((a, u) => a + u.words.length, 0);
+    c.dialogue_s = secs;
+    c.dialogue = mine.length
+      ? { lines: mine.length, words, wpm: secs ? (words / secs) * 60 : 0, longest_monologue: null }
+      : {}; // prettier-ignore
+  }
+}
+
+export function speakingPeople(st: FaceState) {
+  return st.characters
+    .filter((c) => c.dialogue?.lines)
+    .map((c) => ({
+      key: c.key ?? `person:${c.id}`, label: c.label, character_id: c.id, name: c.name,
+      actor: c.person?.name ?? null, thumb_url: c.thumb_url, photo_url: c.person?.photo_url ?? null,
+      rank: c.lead_rank, is_lead: c.is_lead, dialogue_s: c.dialogue_s ?? 0,
+      lines: c.dialogue?.lines ?? 0, words: c.dialogue?.words ?? 0, wpm: c.dialogue?.wpm ?? 0,
+      longest_monologue: null, clusters: [],
+    })); // prettier-ignore
 }
 
 /** A box per track sample: one face per character, placed by its lane and drifting slowly. */
 export function mockBoxes(st: FaceState, from: number, to: number): FaceBoxes {
-  const out: FaceBoxes = { from, to, fps: FPS, t: [], track: [], box: [], tracks: {} };
+  const speaking: (number | null)[] = [];
+  const out: FaceBoxes = { from, to, fps: FPS, t: [], track: [], box: [], speaking, tracks: {} };
+  const lines = namedTranscript(st, st.transcript).filter(
+    (u) => u.kind === 'dialogue' && u.end_s > from && u.start_s < to,
+  );
   for (const s of st.tracks) {
     if (s.end_s <= from || s.start_s >= to) continue;
     const id = s.data.track_id as number;
@@ -101,6 +173,8 @@ export function mockBoxes(st: FaceState, from: number, to: number): FaceBoxes {
       out.t.push(Math.round(t * 1000) / 1000);
       out.track.push(id);
       out.box.push([x, y, x + 0.12, y + 0.22]);
+      const line = lines.find((u) => u.start_s <= t && u.end_s > t);
+      speaking.push(line ? (line.character_id === cid ? 0.92 : 0.08) : null);
     }
   }
   return out;
@@ -130,17 +204,51 @@ function apply(st: FaceState, b: FaceEditBody): string {
   }
 }
 
+const store = new Map<number, FaceState>();
+
+/** The mock face + speaker state of a movie (shared by the faces, transcript, speakers mocks). */
+export function faceStateFor(
+  id: number,
+  timelineFor: (id: number) => SyntheticTimeline | null,
+): FaceState | null {
+  let st = store.get(id);
+  if (!st) {
+    const tl = timelineFor(id);
+    if (!tl) return null;
+    store.set(id, (st = mockFaces(tl)));
+  }
+  return st;
+}
+
+export function resetFaceMocks(): void {
+  store.clear();
+}
+
+function applySpeaker(
+  st: FaceState,
+  b: SpeakerEditBody,
+): { summary: string; lines: number } | null {
+  const u = st.transcript.find((x) => x.id === b.utterance_id);
+  if (!u) return null;
+  const target: number | string | null =
+    b.character_id ?? (b.name ? b.name : b.unresolved ? null : (b.person_id ?? null));
+  const label = typeof target === 'number'
+    ? (st.characters.find((c) => c.id === target)?.name ?? `#${target}`)
+    : (target ?? 'nobody (unresolved)'); // prettier-ignore
+  if (b.scope === 'cluster' && u.speaker) {
+    st.voices.set(u.speaker, target);
+    for (const x of st.transcript) if (x.speaker === u.speaker) st.lineVoices.delete(x.id);
+    dialogueStats(st);
+    const n = st.transcript.filter((x) => x.speaker === u.speaker).length;
+    return { summary: `all lines of ${u.speaker} → ${label}`, lines: n };
+  }
+  st.lineVoices.set(u.id, target);
+  dialogueStats(st);
+  return { summary: `this line → ${label}`, lines: 1 };
+}
+
 export function faceHandlers(timelineFor: (id: number) => SyntheticTimeline | null) {
-  const store = new Map<number, FaceState>();
-  const get = (id: number) => {
-    let st = store.get(id);
-    if (!st) {
-      const tl = timelineFor(id);
-      if (!tl) return null;
-      store.set(id, (st = mockFaces(tl)));
-    }
-    return st;
-  };
+  const get = (id: number) => faceStateFor(id, timelineFor);
   const notReady = () => HttpResponse.json({ detail: 'faces not analysed yet' }, { status: 409 });
   return [
     http.get('/api/movies/:id/characters', ({ params }) => {
@@ -191,6 +299,52 @@ export function faceHandlers(timelineFor: (id: number) => SyntheticTimeline | nu
       }; // prettier-ignore
       st.edits.push(e);
       return HttpResponse.json({ edit: e, cluster: b.cluster ?? null }, { status: 201 });
+    }),
+    http.get('/api/movies/:id/speakers', ({ params }) => {
+      const st = get(Number(params.id));
+      if (!st)
+        return HttpResponse.json({
+          movie_id: Number(params.id),
+          ready: false,
+          clusters: [],
+          people: [],
+          edits: [],
+        });
+      const clusters = [...st.voices.entries()].map(([sid, w]) => {
+        const c = typeof w === 'number' ? st.characters.find((x) => x.id === w) : undefined;
+        const mine = st.transcript.filter((u) => u.speaker === sid);
+        return {
+          id: sid, talk_s: mine.reduce((a, u) => a + u.end_s - u.start_s, 0), lines: mine.length,
+          assigned: c ? { key: c.key ?? '', label: c.label, character_id: c.id } : w ? { key: `name:${w}`, label: String(w) } : null,
+          source: w == null ? 'none' : 'visual', confidence: w == null ? null : 0.86,
+          rationale: w == null ? 'Voice-over / off screen' : `${c?.name ?? w} is seen speaking`,
+          candidates: [], voice: {}, coverage: 0.7, offscreen: w == null, unresolved: w == null,
+        };
+      }); // prettier-ignore
+      return HttpResponse.json({
+        movie_id: Number(params.id), ready: true, method: 'light_asd', voice_backend: 'wespeaker',
+        resolved_share: 0.8, talk_by_source: {}, lines_overridden: 0, clusters,
+        people: speakingPeople(st), edits: st.speakerEdits,
+      }); // prettier-ignore
+    }),
+    http.post('/api/movies/:id/speakers/edits', async ({ params, request }) => {
+      const st = get(Number(params.id));
+      if (!st) return notReady();
+      const b = (await request.json()) as SpeakerEditBody;
+      const r = applySpeaker(st, b);
+      if (!r) return HttpResponse.json({ detail: 'utterance not found' }, { status: 404 });
+      const e: SpeakerEdit = {
+        id: st.speakerEdits.length + 1, utterance_id: b.utterance_id, at_s: null, scope: b.scope,
+        summary: r.summary, note: null, created_at: new Date().toISOString(), applied: true,
+        lines: r.lines, reason: null,
+      }; // prettier-ignore
+      st.speakerEdits.push(e);
+      return HttpResponse.json({ edit: e }, { status: 201 });
+    }),
+    http.delete('/api/movies/:id/speakers/edits/:eid', ({ params }) => {
+      const st = get(Number(params.id));
+      if (st) st.speakerEdits = st.speakerEdits.filter((e) => e.id !== Number(params.eid));
+      return HttpResponse.json({ deleted: Number(params.eid) });
     }),
     http.delete('/api/movies/:id/faces/edits/:eid', ({ params }) => {
       const st = get(Number(params.id));

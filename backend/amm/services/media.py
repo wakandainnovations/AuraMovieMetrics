@@ -420,8 +420,10 @@ class RawFrames:
         input_args: Sequence[str] = (),
         should_stop: Callable[[], bool] | None = None,
         on_pid: Callable[[int | None], None] | None = None,
+        gray: bool = False,
     ) -> None:
         self.src, self.vf, self.width, self.height = src, vf, width, height
+        self.gray = gray  # yield [n, height, width] luma instead of RGB
         self.batch, self.input_args = batch, list(input_args)
         self.should_stop, self.on_pid = should_stop, on_pid
         self.frames_read = 0
@@ -433,9 +435,11 @@ class RawFrames:
         cmd = [
             tool("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-threads", "0",
             *self.input_args, "-i", str(self.src), "-an", "-sn", "-dn",
-            "-vf", self.vf, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
+            "-vf", self.vf, "-pix_fmt", "gray" if self.gray else "rgb24", "-f", "rawvideo",
+            "pipe:1",
         ]  # fmt: skip
-        frame_bytes = self.width * self.height * 3
+        ch = 1 if self.gray else 3
+        frame_bytes = self.width * self.height * ch
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -470,7 +474,8 @@ class RawFrames:
                 if n:
                     self.frames_read += n
                     arr = np.frombuffer(buf[: n * frame_bytes], np.uint8)
-                    yield arr.reshape(n, self.height, self.width, 3)
+                    yield (arr.reshape(n, self.height, self.width) if self.gray
+                           else arr.reshape(n, self.height, self.width, 3))  # fmt: skip
                 if len(buf) < want:
                     break
             rc = proc.wait()

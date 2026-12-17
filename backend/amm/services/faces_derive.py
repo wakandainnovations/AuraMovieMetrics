@@ -133,8 +133,11 @@ def derive_characters(
     shots = [(float(a), float(b)) for a, b in session.execute(
         select(Shot.start_s, Shot.end_s).where(Shot.movie_id == movie_id)
         .order_by(Shot.start_s))]  # fmt: skip
+    from amm.services.speaker_derive import load_speakers
+
+    speakers = load_speakers(movie_dir)
     rows, summary = build_characters(clusters, spans, cast, people, scenes, utts, regions, p,
-                                     shots)  # fmt: skip
+                                     shots, speakers)  # fmt: skip
     ids = persist_characters(session, movie_id, rows, summary)
 
     # per-frame people series + per-scene face counts
@@ -161,7 +164,8 @@ def derive_characters(
                  "person_id": r.person_id, "screen_s": round(r.screen_s, 2),
                  "shot_s": round(r.shot_s, 2), "rank": r.rank,
                  "is_lead": r.is_lead, "lead_role": r.lead_role, "scenes": r.scenes,
-                 "dialogue_s": round(r.dialogue_s, 2), "score_parts": r.score_parts,
+                 "dialogue_s": round(r.dialogue_s, 2), "dialogue": r.dialogue,
+                 "score_parts": r.score_parts,
                  "rationale": r.rationale}
                 for r in rows
             ],
@@ -172,8 +176,13 @@ def derive_characters(
 
 
 def rederive(session: Any, movie_dir: Path, movie_id: int) -> IdentityResult:
-    """After a cluster edit: identity, then characters when that stage has run."""
+    """After a cluster edit: identity, speakers (faces → voices), then characters, each when its
+    stage has run."""
+    from amm.services.speaker_derive import SPEAKER_PLAN_FILE, derive_speakers
+
     res = derive_identity(session, movie_dir, movie_id)
+    if (movie_dir / SPEAKER_PLAN_FILE).is_file() and (movie_dir / "speaker/asd.parquet").is_file():
+        derive_speakers(session, movie_dir, movie_id)
     if (movie_dir / CHARACTERS_PLAN).is_file():
         derive_characters(session, movie_dir, movie_id, res)
     return res

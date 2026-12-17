@@ -2,14 +2,17 @@ import { Locate, MessageSquareText, Music, Search, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Badge, IconButton, inputBase } from '@/components/ui';
+import { characterColor } from '@/design/characters';
 import { speakerColor } from '@/design/speakers';
 import { usePlaybackDerived, usePlayer } from '@/features/player/context';
 import { formatFrameTimecode } from '@/features/player/timecode';
 import { buildIntervalIndex, itemAt } from '@/features/timeline/math';
 import {
+  useCharacters,
   useSegments,
   useTranscript,
   utteranceText,
+  type Character,
   type TranscriptResponse,
   type Utterance,
 } from '@/lib/api';
@@ -20,6 +23,7 @@ import { useTheme } from '@/lib/theme';
 import { useScreening } from '../context';
 import { useScreeningPrefs } from '../prefs';
 import { PanelEmpty } from '../rail';
+import { SpeakerChip } from './speaker-reassign';
 
 /** Lowercase, Latin diacritics removed (so "vanakkam" finds "vaṇakkam"); Indic text unchanged. */
 export function foldText(s: string): string {
@@ -36,6 +40,20 @@ export function searchTranscript(items: Utterance[], q: string): Utterance[] {
   return items.filter((u) =>
     [u.text_original, u.text_roman, u.text_en].some((t) => t && foldText(t).includes(needle)),
   );
+}
+
+/** Who a line is attributed to: the named character, else the voice cluster. */
+export const lineSpeakerKey = (u: Utterance): string | null =>
+  u.speaker_key ?? (u.speaker ? `voice:${u.speaker}` : null);
+
+/** Lines that start a new speaker run (Zoom-style: the name shows once per run). A run breaks
+ * when the speaker changes or after a pause longer than `gapS`. */
+export function runStarts(items: Utterance[], gapS = 8): boolean[] {
+  return items.map((u, i) => {
+    const prev = items[i - 1];
+    if (!prev || u.kind === 'lyrics' || prev.kind === 'lyrics') return true;
+    return lineSpeakerKey(prev) !== lineSpeakerKey(u) || u.start_s - prev.end_s > gapS;
+  });
 }
 
 /** Index of the word being spoken at `t` in a line (−1 before the first word). */
@@ -101,6 +119,11 @@ interface LineProps {
   q: string;
   fps: number;
   onSeek: (t: number) => void;
+  movieId: number;
+  character: Character | undefined;
+  /** First line of a speaker run: show the avatar and name. */
+  head: boolean;
+  clusterLines: number;
 }
 
 const TranscriptLine = memo(function TranscriptLine({
@@ -111,15 +134,32 @@ const TranscriptLine = memo(function TranscriptLine({
   q,
   fps,
   onSeek,
+  movieId,
+  character,
+  head,
+  clusterLines,
 }: LineProps) {
   const lyrics = u.kind === 'lyrics';
   const text = utteranceText(u, lang);
   const showKaraoke = current && !q && lang === 'original' && u.words.length > 0;
   const translated = lang === 'en' && u.text_en != null && u.language !== 'en';
   const lowConf = u.confidence != null && u.confidence < 0.45;
-  const who = u.character ?? u.speaker;
+  const named = u.speaker_key != null || u.speaker != null;
   return (
-    <li data-current={current || undefined}>
+    <li data-current={current || undefined} className={cn('group', head && 'pt-1.5')}>
+      {!lyrics && named && head && (
+        <div className="flex items-center gap-2 px-2 pb-0.5">
+          <SpeakerChip movieId={movieId} u={u} c={character} color={color} clusterLines={clusterLines} />
+        </div>
+      )}
+      <div className="flex items-start">
+      {!lyrics && named && !head ? (
+        <span className="w-9 shrink-0 pl-2 pt-0.5">
+          <SpeakerChip movieId={movieId} u={u} c={character} color={color} compact clusterLines={clusterLines} />
+        </span>
+      ) : (
+        <span className="w-9 shrink-0" aria-hidden />
+      )}
       <button
         type="button"
         onClick={() => onSeek(u.start_s)}
@@ -133,22 +173,14 @@ const TranscriptLine = memo(function TranscriptLine({
             .join('\n') || undefined
         }
         className={cn(
-          'w-full rounded-md px-2 py-1 text-left text-xs transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
+          'min-w-0 flex-1 rounded-md px-2 py-1 text-left text-xs transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
           current ? 'bg-accent/15 text-ink' : 'text-ink-muted hover:bg-surface-2',
         )}
       >
         <span className="tabular mr-2 font-mono text-2xs text-ink-subtle">
           {formatFrameTimecode(u.start_s, fps)}
         </span>
-        {lyrics ? (
-          <Music aria-label="Lyrics" className="mr-1 inline size-3 text-ink-subtle" />
-        ) : (
-          who && (
-            <span className="mr-1 font-medium" style={{ color }}>
-              {who}:
-            </span>
-          )
-        )}
+        {lyrics && <Music aria-label="Lyrics" className="mr-1 inline size-3 text-ink-subtle" />}
         <span className={cn('whitespace-pre-line', lyrics && 'italic', lowConf && 'underline decoration-ink-subtle decoration-dotted underline-offset-2')}>
           {showKaraoke ? (
             <KaraokeText u={u} />
@@ -167,6 +199,7 @@ const TranscriptLine = memo(function TranscriptLine({
           <span className="mt-0.5 block text-2xs text-ink-subtle">{u.text_roman}</span>
         )}
       </button>
+      </div>
     </li>
   ); // prettier-ignore
 });
@@ -174,7 +207,10 @@ const TranscriptLine = memo(function TranscriptLine({
 function summary(t: TranscriptResponse, translated: boolean): string {
   const parts: string[] = [];
   if (t.asr_backend) parts.push(t.asr_backend.replace(/^mlx:|^faster:/, '').replace(/-mlx$/, ''));
-  if (t.speakers.length) parts.push(`${t.speakers.length} speakers`);
+  if (t.people?.length) {
+    const share = t.resolved_share != null ? `, ${Math.round(t.resolved_share * 100)}% of dialogue named` : '';
+    parts.push(`${t.people.length} people speaking${share}`);
+  } else if (t.speakers.length) parts.push(`${t.speakers.length} voices`); // prettier-ignore
   if (translated && t.translation_provider && t.translation_provider !== 'passthrough')
     parts.push(`English via ${t.translation_provider}`);
   const check = t.subtitle_check.find((c) => typeof c.wer === 'number');
@@ -191,9 +227,26 @@ export function TranscriptPanel() {
   const follow = useScreeningPrefs((s) => s.transcriptFollow);
   const setPrefs = useScreeningPrefs((s) => s.set);
   const transcript = useTranscript(movieId);
+  const chars = useCharacters(movieId);
+  const byId = useMemo(
+    () => new Map((chars.data?.characters ?? []).map((c) => [c.id, c])),
+    [chars.data],
+  );
   const items = transcript.data?.items;
   const [q, setQ] = useState('');
-  const shown = useMemo(() => (items ? searchTranscript(items, q) : []), [items, q]);
+  const [who, setWho] = useState('');
+  const shown = useMemo(() => {
+    const hit = items ? searchTranscript(items, q) : [];
+    if (!who) return hit;
+    return hit.filter((u) => u.kind === 'dialogue' && (who === 'unresolved' ? u.speaker_key == null : u.speaker_key === who)); // prettier-ignore
+  }, [items, q, who]);
+  const heads = useMemo(() => runStarts(shown), [shown]);
+  const clusterLines = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const u of items ?? []) if (u.speaker) m.set(u.speaker, (m.get(u.speaker) ?? 0) + 1);
+    return m;
+  }, [items]);
+  const people = transcript.data?.people ?? [];
   const index = useMemo(() => buildIntervalIndex(shown), [shown]);
   const i = usePlaybackDerived((t) => itemAt(index, t), 10, [index]);
   const listRef = useRef<HTMLOListElement>(null);
@@ -295,9 +348,28 @@ export function TranscriptPanel() {
           <Locate aria-hidden />
         </IconButton>
       </div>
-      {q && (
+      {people.length > 0 && (
+        <label className="flex items-center gap-2 text-2xs text-ink-subtle">
+          Who said what
+          <select
+            value={who}
+            onChange={(e) => setWho(e.target.value)}
+            aria-label="Show the lines of"
+            className={cn(inputBase, 'h-7 flex-1 py-0 text-xs')}
+          >
+            <option value="">Everyone</option>
+            {people.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.name ?? p.label} · {Math.round(p.dialogue_s / 6) / 10} min, {p.lines} lines
+              </option>
+            ))}
+            <option value="unresolved">Unresolved voices</option>
+          </select>
+        </label>
+      )}
+      {(q || who) && (
         <p className="text-2xs text-ink-subtle" role="status">
-          {shown.length} of {items.length} lines match
+          {shown.length} of {items.length} lines {q ? 'match' : 'shown'}
         </p>
       )}
       <ol
@@ -313,10 +385,18 @@ export function TranscriptPanel() {
             u={u}
             lang={hasEnglish ? lang : 'original'}
             current={k === i}
-            color={speakerColor(u.speaker, theme)}
+            color={
+              u.character_id != null && byId.has(u.character_id)
+                ? characterColor(byId.get(u.character_id)?.lead_rank, theme)
+                : speakerColor(u.speaker, theme)
+            }
             q={q}
             fps={fps}
             onSeek={onSeek}
+            movieId={movieId}
+            character={u.character_id != null ? byId.get(u.character_id) : undefined}
+            head={heads[k] ?? true}
+            clusterLines={u.speaker ? (clusterLines.get(u.speaker) ?? 1) : 1}
           />
         ))}
       </ol>

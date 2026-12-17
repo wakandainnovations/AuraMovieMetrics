@@ -21,7 +21,7 @@ import type { SceneEdit } from '@/lib/api/scenes';
 import { SEGMENT_KINDS, type Segment, type SegmentKindName } from '@/lib/api/timeline';
 
 import { mockCredits } from './credits';
-import { faceHandlers } from './faces';
+import { faceHandlers, faceStateFor, namedTranscript, speakingPeople } from './faces';
 import { seedMovies } from './data';
 import {
   DEMO_MEDIA_BASE,
@@ -420,10 +420,21 @@ function timelineHandlers(db: MockDb) {
       const from = q.has('from') ? Number(q.get('from')) : null;
       const to = q.has('to') ? Number(q.get('to')) : null;
       const out: Record<string, unknown> = {};
+      const st = kinds.includes('utterance') ? faceStateFor(id, (x) => timelineFor(db, x)) : null;
+      const names = st
+        ? new Map(namedTranscript(st, tl?.transcript ?? []).map((u) => [u.id, u]))
+        : null;
       for (const k of kinds as SegmentKindName[]) {
-        const items = (tl?.segments[k] ?? []).filter(
+        let items = (tl?.segments[k] ?? []).filter(
           (s) => (from === null || s.end_s > from) && (to === null || s.start_s < to),
         );
+        if (k === 'utterance' && names)
+          items = items.map((s) => {
+            const u = names.get(Number(String(s.id).split(':')[1]));
+            return u?.speaker_key
+              ? { ...s, group: u.character ?? s.group, data: { ...s.data, speaker_key: u.speaker_key } }
+              : s;
+          }); // prettier-ignore
         out[k] = {
           count: items.length,
           truncated: false,
@@ -457,8 +468,12 @@ function timelineHandlers(db: MockDb) {
               t?.toLowerCase().includes(needle),
             )),
       );
-      const items = all.slice(0, limit);
-      const next = all[limit];
+      const st = faceStateFor(id, (x) => timelineFor(db, x));
+      const named = st ? namedTranscript(st, all) : all;
+      const whoQ = q.get('who');
+      const filtered = whoQ ? named.filter((u) => (whoQ === 'unresolved' ? u.kind === 'dialogue' && !u.speaker_key : u.speaker_key === whoQ)) : named; // prettier-ignore
+      const items = filtered.slice(0, limit);
+      const next = filtered[limit];
       const speakers = ['S1', 'S2', 'S3'].map((sid) => {
         const mine = (tl?.transcript ?? []).filter((u) => u.speaker === sid);
         return {
@@ -474,7 +489,7 @@ function timelineHandlers(db: MockDb) {
         speakers: tl ? speakers : [], languages: tl ? { te: 0.8, en: 0.2 } : {},
         film_language: tl ? 'te' : null, asr_backend: tl ? 'mlx:whisper-large-v3-mlx' : null,
         diarization_backend: tl ? 'wespeaker' : null, translation_provider: tl ? 'whisper' : null,
-        subtitle_check: [],
+        subtitle_check: [], people: st ? speakingPeople(st) : [], resolved_share: st ? 0.8 : null,
       }); // prettier-ignore
     }),
   ];

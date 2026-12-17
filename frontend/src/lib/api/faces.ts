@@ -16,8 +16,19 @@ export interface FacePerson {
 export type LeadRole = 'hero' | 'heroine' | 'lead';
 export type IdentitySource = 'auto' | 'manual' | 'mention' | 'none';
 
+export interface CharacterDialogue {
+  lines?: number;
+  words?: number;
+  wpm?: number;
+  longest_monologue?: import('./transcript').LongestMonologue | null;
+  clusters?: string[];
+  first_s?: number;
+}
+
 export interface Character {
   id: number;
+  /** Stable character key: `person:<id>` or `cluster:<id>` (P10 speakers use it). */
+  key?: string | null;
   label: string;
   name: string | null;
   person: FacePerson | null;
@@ -39,7 +50,15 @@ export interface Character {
   clusters: number[];
   score: number | null;
   score_parts: { screen?: number; billing?: number; dialogue?: number };
-  speakers: { speaker: string; share: number; talk_s: number }[];
+  speakers: {
+    speaker: string;
+    share?: number;
+    talk_s: number;
+    source?: string;
+    confidence?: number | null;
+  }[];
+  /** P10: lines, words per minute, longest monologue (empty before speaker identity). */
+  dialogue?: CharacterDialogue;
   rationale: string | null;
 }
 
@@ -58,7 +77,9 @@ export interface CharactersResponse {
   ready: boolean;
   characters: Character[];
   scenes: ScenePresence[];
-  speaker_map: Record<string, { character: string; share: number; talk_s: number }>;
+  speaker_map: Record<string, { character: string; share?: number; talk_s: number }>;
+  /** Where dialogue time comes from: P10's named lines, or the P09 on-screen overlap map. */
+  dialogue_source?: 'speaker_identity' | 'provisional';
 }
 
 /** Face boxes per sample in a window, columnar; boxes are fractions of the video frame. */
@@ -69,6 +90,8 @@ export interface FaceBoxes {
   t: number[];
   track: number[];
   box: [number, number, number, number][];
+  /** P10: P(speaking) of each sample (active speaker), null where not scored. */
+  speaking?: (number | null)[];
   tracks: Record<
     string,
     { character_id: number | null; cluster_id: number | null; start_s: number; end_s: number }

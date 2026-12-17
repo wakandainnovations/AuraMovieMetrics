@@ -258,10 +258,11 @@ NaN outside speech).
 P07 data fields:
 
 - **utterance**: `label` = the English line (or the original when there is no translation), and
-  `group` = the speaker lane: the character once P10 names them, else the diarization cluster
-  (`S1…SN`, numbered by talk time). Lyrics have no speaker. `data = {idx, kind (dialogue|lyrics),
+  `group` = the speaker lane: the character P10 named, else the diarization cluster (`S1…SN`,
+  numbered by talk time). Lyrics have no speaker. `data = {idx, kind (dialogue|lyrics),
   speaker_cluster, person_id, character, language, text_original, text_roman, text_en,
-  confidence, overlap, source (asr|subtitle)}`. Word timings are only in `/transcript`.
+  confidence, overlap, source (asr|subtitle), speaker_key, speaker_source, speaker_confidence}`.
+  Word timings are only in `/transcript`.
 
 P07 scene features: the `diarization` stage writes `speech/scene_features.parquet` (per second:
 speech density, top speakers' shares, top languages' shares). The `scenes` stage reads it as its
@@ -269,25 +270,33 @@ speech density, top speakers' shares, top languages' shares). The `scenes` stage
 
 ## Transcript (P07)
 
-### GET /api/movies/{id}/transcript?from=&to=&kind=all|dialogue|lyrics&speaker=&q=&limit=2000&cursor=
+### GET /api/movies/{id}/transcript?from=&to=&kind=all|dialogue|lyrics&speaker=&who=&q=&limit=2000&cursor=
 
 Utterances in time order, with words, translation and speaker. Pagination works by time.
 
 - `from` / `to` (seconds) select the utterances that overlap the window.
 - `limit` caps a page (at most 10 000). `next_cursor` continues the same query (pass it back as
   `cursor`), and `next_from_s` is where the next page starts. Both are `null` on the last page.
-- `speaker` filters by cluster (`S2`).
+- `speaker` filters by voice cluster (`S2`).
+- `who` (P10, "who said what"): a character key (`person:12`, `cluster:3`, `name:the-narrator`) or
+  a character id; `who=unresolved` lists the dialogue lines nobody is named for.
 - `q` searches the original, romanized and English text. The match ignores case and Latin
   diacritics, so `vanakkam` finds `vaṇakkam`. Indic text is matched as written. Each hit lists the
   fields that matched in `match`.
 
 ```
 { movie_id, from_s, to_s, count, next_cursor, next_from_s,
-  items: [{ id, idx, start_s, end_s, kind, speaker, person_id, character, language,
+  items: [{ id, idx, start_s, end_s, kind, speaker, person_id, character,
+            speaker_key, character_id, speaker_label, speaker_confidence,
+            speaker_source (visual|voice|line|manual|none), speaker_rationale, language,
             text_original, text_roman, text_en, words: [[start_s, end_s, word, prob]],
             confidence, overlap, source, translation: {source, provider, model, …},
             code_mix: {ratio, own_script}, flags: [...], match }],
-  speakers: [{ id, talk_s, lines, first_s }],
+  speakers: [{ id, talk_s, lines, first_s }],          // voice clusters (P07)
+  people: [{ key, label, character_id, name, actor, thumb_url, photo_url, rank, is_lead,
+             dialogue_s, lines, words, wpm, longest_monologue: {start_s, end_s, duration_s,
+             talk_s, lines}, clusters }],               // P10, most dialogue first
+  resolved_share,                                       // P10: share of dialogue time named
   languages: { <code>: share }, film_language,
   asr_backend, diarization_backend, translation_provider,
   subtitle_check: [{ track, language, compared (text_original|text_en), wer, cues, matched,
@@ -305,6 +314,10 @@ Every line explains itself:
 - The raw ASR scores (`avg_logprob`, `no_speech_prob`, `compression_ratio`, `temperature`) and the
   language posterior are kept in `data.asr` and `data.lang_probs` on the row. Rejected segments,
   and the guard that rejected each one, are in `speech/asr.json`.
+
+P10 fills `person_id`, `character` (the character name, else its label) and the `speaker_*`
+fields; the evidence (top faces seen and their P(speaking), face coverage of the line) is kept in
+`data.speaker_id` on the row.
 
 `subtitle_check` stays empty when no embedded track is comparable. It is also empty when the
 transcript was built from the subtitles themselves (the ASR fallback). Responses carry an ETag
@@ -392,16 +405,17 @@ can run slightly outside 0–1 for faces cut by the frame edge.
 
 ### GET /api/movies/{id}/characters
 
-`{ movie_id, ready, characters: [Character], scenes: [ScenePresence], speaker_map }`. Characters are
+`{ movie_id, ready, characters: [Character], scenes: [ScenePresence], speaker_map,
+dialogue_source }`. `dialogue_source` is `speaker_identity` (P10) or `provisional` (before it). Characters are
 ordered by `lead_rank`. `ready: false` with empty lists before the `characters` stage has run.
 
 | Character field | |
 |---|---|
-| `id, label, name` | `label` is `"Character (Actor)"`, the actor, or `"Unknown #n"`; `name` is the character name (credits, dialogue mention or manual) |
+| `id, key, label, name` | `key` is stable across re-derives (`person:<id>` \| `cluster:<id>`); `label` is `"Character (Actor)"`, the actor, or `"Unknown #n"`; `name` is the character name (credits, dialogue mention or manual) |
 | `person` | `{id, name, tmdb_id, photo_url, gender}` or null |
 | `thumb_url` | the best face crop |
 | `screen_time_s, screen_share, first_appearance_s, scenes` | presence (end-credit regions excluded) |
-| `dialogue_s, speakers` | talk time from the provisional speaker→character map (P10 refines it) |
+| `dialogue_s, speakers, dialogue` | talk time of the lines attributed to them (P10), the voice clusters (`{speaker, source, confidence, talk_s}`) and `dialogue = {lines, words, wpm, longest_monologue, clusters, first_s}`. Before P10: the provisional on-screen overlap map |
 | `lead_rank, is_lead, lead_role` | `lead_role`: `hero` \| `heroine` \| `lead` (story roles are settled in P13) |
 | `score, score_parts, rationale` | lead score = screen^w · billing^w · dialogue^w, with its inputs |
 | `confidence, source, clusters, billing_order` | identity: `auto` (photo match) \| `mention` \| `manual` \| `none` |
@@ -412,8 +426,11 @@ mean_faces}`.
 ### GET /api/movies/{id}/faces/boxes?from=&to=
 
 Face boxes per sample (default 4/s) in `[from, to)`, at most 600 s, columnar:
-`{from, to, fps, t: [s], track: [id], box: [[x0,y0,x1,y1]], tracks: {"<id>": {character_id,
-cluster_id, start_s, end_s}}}`. The player fetches 60 s chunks and interpolates between samples.
+`{from, to, fps, t: [s], track: [id], box: [[x0,y0,x1,y1]], speaking: [p | null], tracks: {"<id>":
+{character_id, cluster_id, start_s, end_s}}}`. `speaking` (P10) is each sample's P(speaking) from
+the active-speaker stage (mean over the sample's 1/fps), `null` where it was not scored (no
+dialogue, a face under `min_face_px`). The player fetches 60 s chunks and interpolates between
+samples; `speaking ≥ 0.5` draws the "speaking now" pulse.
 
 ### GET /api/movies/{id}/faces/clusters?extras=false&samples=8
 
@@ -447,3 +464,45 @@ POST body: `{op, cluster?, clusters?, tracks?, into?, person_id?, person_name?, 
 Returns `{edit: FaceEdit, cluster}`. `FaceEdit = {id, op, cluster, summary, note, created_at,
 applied, reason}`. Errors: `404` for an unknown cluster, `422` for bad tracks or person, `409` when
 the faces stages have not run yet.
+
+## Who said what (P10)
+
+### GET /api/movies/{id}/speakers
+
+The voice clusters and who they are: `{movie_id, ready, method (light_asd | mouth_motion),
+voice_backend, resolved_share, talk_by_source: {visual|voice|line|manual|none: s},
+lines_overridden, clusters: [VoiceCluster], people: [SpeakerPerson], edits: [SpeakerEdit]}`.
+`ready: false` (empty lists) before `speaker_identity` has run.
+
+`VoiceCluster = {id (S1…), talk_s, lines, assigned: {key, label, character_id, name, actor,
+thumb_url, photo_url, rank, is_lead} | null, source (visual | voice | manual | none), confidence,
+rationale, candidates: [{key, label, character_id, speak_s, silent_s, rate, share, score}],
+voice: {key, sim, second, rejected?}, coverage, offscreen, unresolved}`.
+
+- `candidates` are the evidence: `speak_s` = seconds the person's face is seen speaking during the
+  cluster's lines, `rate` = how much they talk while on screen during them, `share` = the share
+  of the cluster's talk they cover, `score = √(rate · share)`.
+- `voice` is the voice-embedding match used for off-screen voices (cosine to the nearest named
+  person's lines, and the runner-up), or why a second cluster was not merged.
+- `offscreen`: unresolved, and faces are on screen for less than 30 % of its lines
+  (voice-over / narration).
+
+`SpeakerPerson` = the transcript's `people` entry (dialogue metrics) plus the avatar fields.
+
+### GET /api/movies/{id}/speakers/edits · POST → 201 · DELETE /{edit_id}
+
+Reassign who is speaking, saved as annotations (`target_type = speaker`, `field = speaker`).
+The speakers and the characters (dialogue time feeds the lead ranking) are re-derived at once,
+with no models. An edit is anchored by the line's time, so it survives a re-diarization that
+renumbers the clusters and replaces the utterance rows; later edits win.
+
+POST body: `{utterance_id, scope: cluster | line, character_id | key | person_id | name |
+unresolved: true, note?}` (exactly one target).
+
+- `scope: cluster` (default): every line of the line's voice cluster; `line`: this line only.
+- `character_id` / `key`: an existing character. `person_id`: a cast member without a face (an
+  off-screen voice). `name`: a new name (`name:<slug>` key). `unresolved`: nobody.
+
+Returns `{edit: SpeakerEdit}`; `SpeakerEdit = {id, utterance_id, at_s, scope, summary, note,
+created_at, applied, lines, reason}`. Errors: `404` unknown utterance, `422` a lyrics line, a
+bad target or an edit that cannot apply, `409` before `speaker_identity` has run.

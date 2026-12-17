@@ -141,8 +141,8 @@ def _song(r: Song) -> Segment:
 
 
 def _utterance(r: Utterance) -> Segment:
-    """Words are left out here (the transcript endpoint has them); `group` is the speaker lane
-    (the character once P10 names it). Lyrics have no speaker."""
+    """Words are left out here (the transcript endpoint has them); `group` is the speaker lane:
+    the character P10 named, else the voice cluster. Lyrics have no speaker."""
     return Segment(
         f"utterance:{r.id}",
         "utterance",
@@ -163,6 +163,10 @@ def _utterance(r: Utterance) -> Segment:
             "confidence": r.confidence,
             "overlap": r.overlap,
             "source": r.source,
+            # P10: who is speaking (character key, how it was decided, confidence)
+            "speaker_key": ((r.data or {}).get("speaker_id") or {}).get("key"),
+            "speaker_source": ((r.data or {}).get("speaker_id") or {}).get("source"),
+            "speaker_confidence": ((r.data or {}).get("speaker_id") or {}).get("confidence"),
         },
     )
 

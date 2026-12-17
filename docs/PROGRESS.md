@@ -18,7 +18,7 @@
 | P07 | ASR / translation / diarization | ✅ done | 2026-12-16 | `7baf082` |
 | P08 | Credits OCR + TMDB | ✅ done | 2026-12-16 | branch `p08-credits-tmdb` → main (`72c87f1`) |
 | P09 | Faces + identity + leads | ✅ done | 2026-12-16 | branch `p09-faces` → main (`34bc33f`) |
-| P10 | Active speaker / named transcript | ⬜ todo | | |
+| P10 | Active speaker / named transcript | ✅ done | 2026-12-18 | branch `p10-active-speaker` → main (COMMIT) |
 | P11 | Emotion engine | ⬜ todo | | |
 | P12 | Visual & cinematography | ⬜ todo | | |
 | P13 | LLM scene understanding | ⬜ todo | | |
@@ -168,6 +168,14 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-16 | Schema (migration 0007): `face_tracks.shot_idx, n_dets, data` (thumb, best box, quality detail) + indexes (movie_id, start_s) and (movie_id, character_id). Face boxes stay in `faces/tracks.parquet` (served by `/faces/boxes`, 4 samples/s) and are interpolated in the player | Millions of box rows would bloat Postgres; the overlay reads 60 s chunks |
 | 2026-12-16 | **Screen-time recall (P09 follow-up):** after people are matched, each *unclustered* track joins the closest matched person when similarity to that person's centroid is ≥ `recover_sim` 0.40 and beats the next person by `recover_margin` 0.10, never while that person is already on screen in another track. Recovered tracks keep label −1, so edits don't anchor on them | On Maamannan 61% of detected faces were never clustered (low quality: small, profile, blurred, dark faces, mean quality 0.09). By contact sheet the ≥ 0.40 band is ~85–90% right and the 0.30–0.40 band ~50%. Recovery added 745 tracks: Vadivelu +5.1 min, Udhayanidhi +3.7, Fahadh +2.0, Keerthy +1.9 |
 | 2026-12-16 | Two screen times per character: `screen_time_s` = face visible (detected samples); `shot_time_s` = every shot the face is seen in, counted whole (end credits excluded from both). Leads rank by face time | Face time alone undercounts a lead who turns away or is occluded within a shot. Filling gaps between sightings within a shot changed < 1%; scenes (avg 2.5 min) are too coarse (Vadivelu "in scenes" 101 min) |
+| 2026-12-18 | P10 is two stages after `identity`: `active_speaker` (gpu-heavy, resumable in `part_s` parts under `speaker/parts/`) → `speaker_identity` (voices + assignment); `characters` (v3) now depends on `speaker_identity` and takes dialogue time from it | Scoring faces is the only slow step (≈14 min on a 2 h film); naming, edits and characters re-derive in seconds |
+| 2026-12-18 | Active speaker: **Light-ASD** (MIT, Junhua-Liao/Light-ASD), the architecture ported into `amm/ml/active_speaker.py` with the TalkSet-finetuned weights pinned by commit + sha256, downloaded once to `~/.cache/amm/models/light_asd/` (1 MB) and loaded `weights_only`. Input as in the repo: grey 112² mouth-centred crops at 25 fps (median-smoothed boxes, crop scale 0.4) + 13 MFCC at 100 Hz from the **dialogue stem**; scores averaged over 1/2/4 s pieces. MPS ≈ 2× CPU with identical scores | TalkNet is heavier (15 M params) for similar accuracy; Light-ASD is 1 M params and runs at ≈250 face-frames/s here |
+| 2026-12-18 | Only face segments that overlap speech (±0.25 s) are scored, and faces under `min_face_px` 40 are skipped | Maamannan planned 184 face-minutes; the filter removes 3,958 tiny/crowd tracks and brings it to 138 min. A 40 px face is below what Light-ASD can read anyway |
+| 2026-12-18 | Fallback `backend: heuristic` (also `auto` when the weights cannot load): mouth-region motion − 0.8 × eye-region motion in the same box-relative crop, × speech presence. **Deviation:** the prompt says mouth *landmarks*; P09 stores boxes, not landmarks, so the heuristic uses fixed mouth/eye regions of the aligned crop | No landmark model is loaded; the eye term cancels head motion and camera shake |
+| 2026-12-18 | Speaker identity: evidence per (voice cluster, character) = seconds the face is seen speaking (P ≥ 0.5) during the cluster's lines, rate = speaking ÷ on screen, share = speaking ÷ the cluster's talk, score = √(rate · share). **Hungarian** one-to-one assignment with floors (1.5 s, rate 0.5, score 0.25); a second cluster joins an assigned person only with visual score ≥ 0.4 **and** voice cosine ≥ 0.5 to that person's lines; off-screen clusters take the nearest *confidently named* voice (WeSpeaker cosine ≥ 0.55, margin 0.05, anchors with confidence ≥ 0.7); the rest are unresolved (`offscreen` when faces cover < 30 % of their lines). Single lines move to another face seen clearly speaking them (P ≥ 0.8 over ≥ half the line, margin 0.3) | Diarization over-splits and mixes voices; per-line overrides fix interjections, the voice gates stop a wrong merge. Without the anchor floor, Maamannan's largest (mixed) cluster S1 (220 lines) was matched by voice to a weakly named Unknown — the error chains |
+| 2026-12-18 | Reassigning a speaker is an annotation (`target_type = speaker`), anchored by the line's time, scope `cluster` (default: every line of that diarization cluster) or `line`; replayed over the saved plan with no models, then characters re-derive (dialogue feeds the lead score) | Same pattern as scene and face edits; utterance ids and cluster labels change when ASR/diarization re-run, line times do not |
+| 2026-12-18 | Voice embeddings per line are computed once (`speaker/voices.npz`, the P07 diarization embedder: WeSpeaker, else MFCC) | Reused by re-derives and later by P13/P14 |
+| 2026-12-18 | UI "speaking now": a face counts as speaking at P ≥ 0.5; while the current line is attributed to someone on screen, any other face needs P ≥ 0.9 (overlapping speech) | Light-ASD flags reacting faces (Thom while Celia talks); the attributed line is better evidence |
 
 ## Hand-off notes (latest first)
 
@@ -180,6 +188,83 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P10 — Who is speaking (2026-12-18)
+
+- **Built:**
+  - Stage `active_speaker`: Light-ASD on every face track that overlaps speech, decoded in
+    25 fps grey windows; P(speaking) per track per frame in `speaker/asd.parquet` (+ per-track
+    summary `asd.json`); heuristic fallback (mouth motion × speech presence).
+  - Stage `speaker_identity`: voice embeddings per line, Hungarian cluster → character
+    assignment with confidence and rationale, second clusters by voice, off-screen voices by
+    voice similarity to confidently named speakers, unresolved clusters marked (off screen /
+    voice differs / not seen). Lines updated (`person_id`, `character`, `data.speaker_id` with
+    evidence); `speaker/speakers.json` with clusters, candidates and per-person metrics
+    (dialogue time, lines, words, wpm, longest monologue).
+  - `characters` v3: dialogue time and the dialogue term of the lead score come from
+    `speaker_identity` (`dialogue_source`), plus `dialogue` metrics per character.
+  - API (docs/API.md "Who said what"): `GET /speakers`, `GET|POST|DELETE /speakers/edits`;
+    transcript `who=` filter, speaker fields per line and `people`; `/faces/boxes` adds
+    `speaking`; characters add `key`, `dialogue`.
+  - UI: transcript lines grouped Zoom-style under avatar + character + actor (rank colours,
+    "?" when unsure, rationale on hover); **click a speaker → reassign** (all lines of the voice
+    cluster or just this line; a character, a new name, or nobody; toast with undo); "Who said
+    what" person filter; On Screen "speaking" badge + pulse, "Speaking off screen" row, per
+    person dialogue stat; overlay box pulse + wave mark; Speakers lanes named by person (leads
+    first, unnamed voices last, rank colours); Cast page dialogue stat.
+- **Key files:** `backend/amm/ml/active_speaker.py`, `amm/stages/{active_speaker,speaker_identity}.py`,
+  `amm/services/{active_speaker,speaker_identity,speaker_derive}.py`, `amm/api/speakers.py`
+  (+ `transcript.py`, `faces.py`); `frontend/src/features/screening-room/panels/{speaker-reassign,transcript-panel}.tsx`,
+  `src/features/faces/{face-store,face-overlay,onscreen-panel}.ts(x)`,
+  `src/features/timeline/tracks/speech.ts`, `src/lib/api/speakers.ts`, `src/mocks/faces.ts`.
+- **How to verify:** `make test`: backend 274 (`test_speaker_units.py` 12: segment/window
+  planning, crops, heuristic, MFCC, Light-ASD weights + output shape when cached, Hungarian +
+  line fix, second cluster by voice / off screen, edits, metrics, characters from speakers;
+  `test_speakers_api.py` 3: who said what, reassign propagates to the cluster and survives a
+  re-derive, 409 before the stage), Vitest 169 (`speakers.test.tsx`: runs, titles, lane
+  colours, mock API, face-store speaking incl. the overlap rule, on-screen speaking/off screen,
+  reassign cluster + line), Playwright 13. `make lint`. Real media:
+  `amm rerun --movie N --stage active_speaker --downstream` + `amm worker`, then the Screening
+  Room (transcript, On Screen, F) and Cast & Crew. Screenshots: `docs/screenshots/p10/`.
+- **Recorded metrics:**
+  - **Speed:** Light-ASD on MPS ≈ 250 face-frames/s. Tears of Steel 3,607 frames in 23 s;
+    Maamannan 4,462 segments / 138.5 face-min / 207,282 frames in 834 s (55 min of speaking
+    faces); NOTA 7,891 segments / 219 face-min / 328,577 frames in 1,373 s (78.7 min of
+    speaking faces). Voice embeddings (WeSpeaker) 7 s / 31 s; identity + re-derive < 2 s.
+  - **Coverage:** ToS 4/6 voice clusters named, 88% of dialogue time named. Maamannan 11/25
+    clusters, 71% of dialogue time named (87% before the anchor fix, which removed a wrong
+    8.7 min voice match). NOTA (144 min) 18/32 clusters, 92% (all visual):
+    Varun (Vijay Deverakonda) 15.7 min / 495 lines, Mahendran (Sathyaraj) 14.4 / 389, Robert Tony
+    (Gopi Kannadasan) 7.8 / 202, Vinothan Subramani (Nassar) 4.7 / 144. Leads after P10: Varun
+    (hero), Mahendran, Vinothan; Maamannan and ToS leads unchanged.
+  - **Acceptance spot-check** (every dialogue line of 3 scenes judged from the frames, burned-in
+    subtitles and knowledge of the film):
+    | Scene | Lines | Right | Wrong | Unresolved |
+    |---|---|---|---|---|
+    | ToS 23–63 s (Thom / Celia on the bridge, lab) | 10 | 9 | 1 | 0 |
+    | ToS 298–392 s (bridge flashback, robot Celia) | 16 | 12 | 1 | 3 |
+    | Maamannan 699–771 s (Leela vs the landlord) | 37 | 26 | 1 | 10 |
+    | **Total** | **63** | **47 (75%)** | **3 (5%)** | **13 (21%)** |
+    **94% of the lines that get a name are right.** The 3 errors are short interjections in
+    mixed voice clusters ("Whatever, Tom!", "I know." with Thom's mouth covered, "Wait!").
+    The unresolved Maamannan lines are all in S1, a cluster that mixes the landlord and the man in
+    the red shirt; the face-level override still names 8 of its lines correctly.
+- **Deviations:** the heuristic fallback uses box-relative mouth/eye regions, not landmarks
+  (none stored); the speaking pulse uses the attributed line to suppress reacting faces.
+- **Known issues / TODO:**
+  - Diarization without pyannote (no `HF_TOKEN`) mixes voices; the biggest Maamannan cluster
+    is two people. Split-a-cluster by face evidence (re-cluster lines by who is seen speaking)
+    would name most of the unresolved lines; for now "Just this line" fixes them by hand.
+  - WeSpeaker cosines between different speakers are high on Maamannan (up to 0.6 vs
+    0.27–0.37 on ToS), so voice-only matches are kept strict; voice-over narration by a lead is
+    only named when that lead's voice is confidently anchored.
+  - Light-ASD's crops need ≥ 40 px faces; wide shots and backs of heads stay unscored.
+  - The transcript list does not scroll to the current line while paused after a seek (P07
+    behaviour: follow on play).
+  - Orchestrator (P03, pre-existing): a **forced** stage clears its checkpoint whenever it
+    starts, also when its job resumes after a Ctrl-C re-queue, so `amm rerun` of
+    `active_speaker` restarts its parts after an interruption. Unforced runs resume. Fix: clear
+    only on the first attempt within a job.
 
 ### P09 follow-up — Screen-time audit + NOTA (2026-12-16)
 
