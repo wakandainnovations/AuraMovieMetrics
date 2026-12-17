@@ -18,7 +18,7 @@
 | P07 | ASR / translation / diarization | ✅ done | 2026-12-16 | `7baf082` |
 | P08 | Credits OCR + TMDB | ✅ done | 2026-12-16 | branch `p08-credits-tmdb` → main (`72c87f1`) |
 | P09 | Faces + identity + leads | ✅ done | 2026-12-16 | branch `p09-faces` → main (`34bc33f`) |
-| P10 | Active speaker / named transcript | ✅ done | 2026-12-18 | branch `p10-active-speaker` → main (COMMIT) |
+| P10 | Active speaker / named transcript | ✅ done | 2026-12-18 | branch `p10-active-speaker` → main (`c367656`) |
 | P11 | Emotion engine | ⬜ todo | | |
 | P12 | Visual & cinematography | ⬜ todo | | |
 | P13 | LLM scene understanding | ⬜ todo | | |
