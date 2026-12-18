@@ -7,6 +7,8 @@ import { EMOTION_STACK_ORDER, type EmotionFamilyId } from '@/design/emotions';
 import type { Segment, SegmentKindName, SeriesCatalogItem } from '@/lib/api/timeline';
 import type { Utterance } from '@/lib/api/transcript';
 
+import { mockEmotionSeries, mockReading } from './emotion';
+
 /** Mock movie with demo media (`npm run demo-media` writes it to e2e/media/). */
 export const DEMO_MOVIE_ID = 1;
 export const DEMO_MEDIA_BASE = '/e2e/media';
@@ -303,14 +305,32 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
     lufs[i] = -24 + 8 * Math.sin(x / 43) + 4 * Math.sin(x / 3.1);
   }
 
+  // P11 expressed emotion (0.5 s), led by each scene's dominant emotion
+  const emo = mockEmotionSeries(scene, duration);
+  const expressed = emo.fams.filter((f) => f !== 'boredom');
+  for (const sc of scene) sc.data.expressed_emotion = mockReading(scene, sc.start_s, sc.end_s);
+
   const series = {
     'emotion.audience': { t, columns, dt: 1 },
+    'emotion.expressed': {
+      t: emo.t,
+      columns: Object.fromEntries(
+        expressed.map((f) => [f, emo.families[f] ?? new Float64Array(emo.n)]),
+      ),
+      dt: 0.5,
+    },
+    'emotion.affect': { t: emo.t, columns: emo.affect, dt: 0.5 },
     'engagement.predicted': { t, columns: { value: engagement }, dt: 1 },
     'audio.loudness': { t: t10, columns: { short_term: lufs }, dt: 0.1 },
     'audio.music_energy': { t: t10, columns: { value: energy }, dt: 0.1 },
   };
   const catalog: SeriesCatalogItem[] = [
     { key: 'emotion.audience', resolution_hz: 1, columns: fams, stage_version: 'mock', summary: { n, columns: fams } },
+    { key: 'emotion.expressed', resolution_hz: 2, columns: expressed, stage_version: 'mock',
+      summary: { n: emo.n, columns: expressed, mapping_version: '1.0.0' } },
+    { key: 'emotion.affect', resolution_hz: 2, columns: ['valence', 'arousal', 'intensity'], stage_version: 'mock',
+      summary: { n: emo.n, columns: ['valence', 'arousal', 'intensity'],
+        stats: { valence: { min: -1, max: 1 }, arousal: { min: 0, max: 1 }, intensity: { min: 0, max: 100 } } } },
     { key: 'engagement.predicted', resolution_hz: 1, columns: ['value'], stage_version: 'mock',
       summary: { n, columns: ['value'], stats: { value: { min: 0, max: 100 } } } },
     { key: 'audio.loudness', resolution_hz: 10, columns: ['short_term'], stage_version: 'mock',
@@ -322,7 +342,9 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
   const songScenes = scene.filter(
     (sc) => (sc.data.scene_types as { type: string }[] | undefined)?.[0]?.type === 'song',
   );
-  const transcript = syntheticTranscript(subtitle, songScenes, r);
+  const transcript = syntheticTranscript(subtitle, songScenes, r).map((u) =>
+    u.kind === 'dialogue' ? { ...u, emotion: mockReading(scene, u.start_s, u.end_s) } : u,
+  );
   const utterance = transcript.map((u) =>
     seg('utterance', u.id, u.start_s, u.end_s, u.text_en ?? u.text_original, u.speaker, {
       idx: u.idx, kind: u.kind, speaker_cluster: u.speaker, language: u.language,

@@ -31,6 +31,7 @@ import {
 import { formatSpan } from '@/lib/format';
 
 import { useScreening } from '../context';
+import { EmotionPanel } from '@/features/emotion/emotion-panel';
 import { OnScreenPanel } from '@/features/faces/onscreen-panel';
 
 import { AudioPanel } from './audio-panel';
@@ -233,11 +234,6 @@ function SceneEditLog({ movieId, fps }: { movieId: number; fps: number | null })
 }
 
 // ---------------------------------------------------------------- Emotion / On Screen / Lyrics
-const EmotionPanel = () => (
-  <PanelEmpty icon={HeartPulse} prompt="P11 (emotion engine)">
-    The emotion radar for this moment: audience vs expressed, families with a nuance drill-down.
-  </PanelEmpty>
-);
 const LyricsPanel = () => (
   <PanelEmpty icon={Music} prompt="P15 (songs)">
     Karaoke-style lyrics with the original and English lines during songs.

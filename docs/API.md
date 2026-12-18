@@ -430,7 +430,9 @@ Face boxes per sample (default 4/s) in `[from, to)`, at most 600 s, columnar:
 {character_id, cluster_id, start_s, end_s}}}`. `speaking` (P10) is each sample's P(speaking) from
 the active-speaker stage (mean over the sample's 1/fps), `null` where it was not scored (no
 dialogue, a face under `min_face_px`). The player fetches 60 s chunks and interpolates between
-samples; `speaking ≥ 0.5` draws the "speaking now" pulse.
+samples; `speaking ≥ 0.5` draws the "speaking now" pulse. `emotion` (P11) is each sample's
+expressed face emotion `{family, nuance, intensity 0–100, neutral}` (the nearest reading of the
+same track within 0.75 s), `null` where the face was not read (small, blurred, profile).
 
 ### GET /api/movies/{id}/faces/clusters?extras=false&samples=8
 
@@ -506,3 +508,53 @@ unresolved: true, note?}` (exactly one target).
 Returns `{edit: SpeakerEdit}`; `SpeakerEdit = {id, utterance_id, at_s, scope, summary, note,
 created_at, applied, lines, reason}`. Errors: `404` unknown utterance, `422` a lyrics line, a
 bad target or an edit that cannot apply, `409` before `speaker_identity` has run.
+
+## Expressed emotion (P11)
+
+The `emotion_fusion` stage fuses faces (HSEmotion), voices (emotion2vec+ with prosody), words
+(GoEmotions on the English and the original line), the score (BGM cue moods) and sound events
+into the taxonomy's families and nuances. Mapping tables, calibration and weights:
+`backend/amm/taxonomy/emotion_mapping.yaml` and `profiles.yaml` (`emotion_fusion`). Every fused
+value keeps each source's share (weight × confidence, normalised), its own reading and a
+one-line rationale. Families include `neutral`. Intensity is 0–100, calibrated per source;
+valence is −1…1 and arousal 0…1.
+
+Series (see the catalog): `emotion.expressed` (one column per expressed family, 2 Hz, smoothed)
+and `emotion.affect` (`valence`, `arousal`, `intensity`).
+
+### GET /api/movies/{id}/emotion?from=&to=
+
+The fused reading per step (0.5 s) in `[from, to)`, at most 600 s, columnar:
+`{from, to, status: ok | missing, step_s, mapping_version, families: [id… , "neutral"],
+nuances: [id], nuance_family: [family index per nuance], sources: [face, voice, text, music,
+events], t: [s], probs: [[p per family]], nuance_shares: [[share within its family]],
+family: [index | null], nuance: [index | null], intensity, valence, arousal, confidence:
+[v | null], by_source: {src: {share, intensity, family (index | null), neutral}: [per step]}}`.
+
+- `family = null` (and `intensity = null`): no evidence at that step (no face, line, cue or event).
+- The top family skips `neutral` and the audience-only `boredom`. The top nuance is the top share
+  within the top family.
+- `status: missing` (no steps) before the stage has run. `422` for a window over 600 s.
+- Cached with an ETag on the steps file's mtime and the window.
+
+### GET /api/movies/{id}/emotion/summary
+
+`{status, summary, scenes: [{idx, start_s, end_s, emotion: Reading | null}]}`. `summary` holds:
+- the film mix (intensity-weighted), coverage, mean intensity and valence, and the source share;
+- `calibration`: the p10/p50/p90/p95 of each source's top-family probability, which the
+  intensity ramps are set from;
+- line and scene counts and the dominant family per scene;
+- the visual mood hook's status (`no provider` until P12).
+
+`Reading` (also on transcript lines and in the scene segments' `expressed_emotion`) =
+`{family, nuance, intensity, neutral, confidence, valence, arousal, rationale, families
+(top 4), sources: {src: {share, family, intensity, neutral}}, peak?}`. A scene reading is
+time-integrated (duration × confidence × (0.25 + 0.75 · intensity / 100), so a scene's emotional
+moments count more than its flat stretches) and has a `peak: {t, intensity, family, nuance}`.
+
+Elsewhere:
+- **Transcript** lines carry `emotion: Reading | null` (their speaker's face + voice + words).
+- **Segments**: scenes carry `expressed_emotion` (with `families`, `nuances` and per-source
+  `intensity`). `dominant_emotion` falls back to its family when no audience emotion is set.
+- **Face boxes** carry `emotion` per sample (above).
+

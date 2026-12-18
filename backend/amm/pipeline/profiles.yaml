@@ -46,6 +46,10 @@ pipeline:
     active_speaker: 8
     speaker_identity: 1
     characters: 1
+    facial_emotion: 8
+    speech_emotion: 6
+    text_emotion: 2
+    emotion_fusion: 1
 
 stages:
   ingest:
@@ -484,6 +488,74 @@ stages:
       dialogue_floor: 0.05
       n_leads: 3              # hero, heroine, third lead (P13 finalises story roles)
       role_pool: 6
+  facial_emotion:
+    backend: hsemotion        # hsemotion (enet_b2_8 classes + enet_b0_8_va_mtl valence/arousal, ONNX) | none
+    device: cpu               # cpu | auto (CoreML: slower here, the graph splits into 7 partitions)
+    batch: 32
+    crop_scale: 1.0           # HSEmotion was trained on tight detector boxes
+    track_hz: 2.0             # at most 2 readings per face track per second (the fusion step is 0.5 s)
+    part_s: 600.0             # resumable parts of film time
+    gate:                     # faces whose expression cannot be read are skipped (counted by reason)
+      min_height_px: 40
+      min_blur: 20.0          # Laplacian variance of the aligned crop (P09)
+      max_yaw_deg: 60.0       # profile faces (P09 yaw is a landmark estimate; 45° dropped 38% of ToS faces)
+      max_pitch_deg: 40.0
+      min_score: 0.6
+  speech_emotion:
+    backend: emotion2vec      # emotion2vec | none
+    model: emotion2vec/emotion2vec_plus_large
+    device: cpu               # cpu | mps | auto
+    max_clip_s: 20.0          # longer lines are read from their centre
+    min_clip_s: 0.4
+    pad_s: 0.1
+    prosody:
+      pitch_floor_hz: 75.0
+      pitch_ceiling_hz: 500.0
+      pause_db: 25.0          # 10 ms frames this far under the line's p95 intensity are silent
+      min_pause_s: 0.2
+      min_speaker_lines: 8    # z-scores against the speaker's own lines when it has this many
+      arousal_gain: 1.2
+  text_emotion:
+    backend: goemotions       # goemotions | none
+    en_model: SamLowe/roberta-base-go_emotions
+    multilingual_model: AnasAlokla/multilingual_go_emotions
+    device: auto              # auto (MPS when usable) | cpu | mps
+    batch: 32
+    max_tokens: 128
+  emotion_fusion:
+    step_s: 0.5               # the time series step
+    smooth_s: 1.0             # Gaussian sigma over steps (weight-aware: gaps are not dragged to 0)
+    weights:                  # per step: reliability of each source (× its own confidence)
+      face: 1.0
+      voice: 0.9
+      text: 0.7
+      music: 0.2              # sets the mood when nobody is on screen or talking (0.35 gave
+                              # the score 48 % of Tears of Steel's expressed emotion)
+      events: 0.5
+    line_weights:             # per line: the speaker's face + voice + text
+      face: 0.8
+      voice: 1.0
+      text: 0.9
+    scene_weights:            # per scene: time-integrated sources + music + visual (P12)
+      face: 1.0
+      voice: 0.9
+      text: 0.8
+      music: 0.4
+      events: 0.4
+      visual: 0.5
+    face_weight:              # a face's weight in its frame: size × centrality × speaking
+      size_lo: 0.05           # face height / frame height
+      size_hi: 0.35
+      size_floor: 0.2
+      center_falloff: 0.6
+      speaking_boost: 1.0     # × (1 + 1.0 · P(speaking))
+    speaking_p: 0.5           # a face counts as the line's speaker at P(speaking) ≥ this…
+    speaker_bonus: 0.5        # …or when it is the attributed character (P10)
+    music_energy_floor: 0.3   # a cue's confidence × (0.3 + 0.7 · energy)
+    event_conf_lo: 0.1        # audio-event confidence ramp
+    event_conf_hi: 0.5
+    min_step_weight: 0.05     # steps with less evidence (after smoothing) are "no reading"
+    scene_intensity_floor: 0.25  # scene integration weight × (0.25 + 0.75 · intensity / 100)
 
 profiles:
   fast:
@@ -495,6 +567,8 @@ profiles:
       bgm_cues: {embedder: chroma}
       asr: {mlx_model: mlx-community/whisper-large-v3-turbo, lang_model: mlx-community/whisper-large-v3-mlx}
       faces: {fps: 2.0}
+      facial_emotion: {track_hz: 1.0}
+      speech_emotion: {model: emotion2vec/emotion2vec_plus_base}
   standard:
     description: Full pipeline at default density
     stages: {}

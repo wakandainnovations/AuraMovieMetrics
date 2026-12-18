@@ -29,11 +29,12 @@ export default tseslint.config(
   {
     // Hot rendering paths (per-pixel / per-sample loops over bounds-checked typed arrays) and
     // modules that co-export hooks with their components. See PROGRESS decisions (P04, P09:
-    // the face-box overlay interpolates per frame).
+    // the face-box overlay interpolates per frame; P11: the emotion panel reads columnar steps).
     files: [
       'src/features/timeline/**/*.{ts,tsx}',
       'src/features/player/**/*.{ts,tsx}',
       'src/features/faces/**/*.{ts,tsx}',
+      'src/features/emotion/**/*.{ts,tsx}',
     ],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',

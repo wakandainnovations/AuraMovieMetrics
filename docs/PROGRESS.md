@@ -19,7 +19,7 @@
 | P08 | Credits OCR + TMDB | ✅ done | 2026-12-16 | branch `p08-credits-tmdb` → main (`72c87f1`) |
 | P09 | Faces + identity + leads | ✅ done | 2026-12-16 | branch `p09-faces` → main (`34bc33f`) |
 | P10 | Active speaker / named transcript | ✅ done | 2026-12-18 | branch `p10-active-speaker` → main (`c367656`) |
-| P11 | Emotion engine | ⬜ todo | | |
+| P11 | Emotion engine | ✅ done | 2026-12-18 | branch `p11-emotion` → main (`COMMIT`) |
 | P12 | Visual & cinematography | ⬜ todo | | |
 | P13 | LLM scene understanding | ⬜ todo | | |
 | P14 | Virtual Audience + scores + rubrics | ⬜ todo | | |
@@ -176,6 +176,16 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-18 | Reassigning a speaker is an annotation (`target_type = speaker`), anchored by the line's time, scope `cluster` (default: every line of that diarization cluster) or `line`; replayed over the saved plan with no models, then characters re-derive (dialogue feeds the lead score) | Same pattern as scene and face edits; utterance ids and cluster labels change when ASR/diarization re-run, line times do not |
 | 2026-12-18 | Voice embeddings per line are computed once (`speaker/voices.npz`, the P07 diarization embedder: WeSpeaker, else MFCC) | Reused by re-derives and later by P13/P14 |
 | 2026-12-18 | UI "speaking now": a face counts as speaking at P ≥ 0.5; while the current line is attributed to someone on screen, any other face needs P ≥ 0.9 (overlapping speech) | Light-ASD flags reacting faces (Thom while Celia talks); the attributed line is better evidence |
+| 2026-12-18 | Face emotion: HSEmotion ONNX `enet_b2_8` (8 classes) **plus** `enet_b0_8_va_mtl` for valence/arousal, pinned commit + sha256, on **CPU** (`device: cpu`). **Deviation:** the prompt names only enet_b2_8, which has no VA head | CoreML split the graph into 7 partitions and ran 2.4× slower (35 vs 84 faces/s for b2), and one probe hung; CPU and CoreML agree to 1e-6 |
+| 2026-12-18 | Face gate: height ≥ 40 px, Laplacian blur ≥ 20, \|yaw\| ≤ 60° (was 45), \|pitch\| ≤ 40°, detector score ≥ 0.6; the best-quality face per (track, 0.5 s slot) (`track_hz 2`, `fast` 1) | Yaw 45 dropped 772 of 2,049 ToS faces as profile; HSEmotion reads 3/4 views fine. Reading every detection is redundant (4 Hz samples of the same expression) |
+| 2026-12-18 | Per-character **baseline correction** of face classes: p'(c) ∝ p(c) / mean_character(c)^0.5 (film mean below 30 readings) | HSEmotion reads resting film faces (stubble, low-key light, squints) as anger/disgust: ToS 35% anger / 20% disgust whatever the crop margin (0.9–1.4). A label-shift prior keeps changes of expression and drops the actor's resting face |
+| 2026-12-18 | Voice: emotion2vec+ large (funasr) per dialogue line on the dialogue stem; `other`/`unk` mass lowers confidence instead of being renormalised away; per-speaker baseline (α 0.5, ≥ 12 lines); lines in languages outside `[en, zh]` count **0.4×** (confidence) | ToS radio chatter is 70% `unk`. On Tamil the model is near-certain and erratic (one speaker's press meet flips fearful 1.0 → happy 1.0 → happy 0.89 on "a schoolman has died" / "Why?" / "Order them shot"); before the fix NOTA read joy in 41 of 94 scenes |
+| 2026-12-18 | Prosody via parselmouth (pitch mean/median/range/SD in semitones, energy, pauses, rate, jitter, shimmer, HNR); prosodic arousal = z-scores against **the speaker's own lines** (≥ 8), blended 0.4 into the voice reading's arousal | Raw pitch/energy differ by speaker and mix; only a deviation from the speaker's own delivery says "aroused" |
+| 2026-12-18 | Text: GoEmotions — `SamLowe/roberta-base-go_emotions` on `text_en`, `AnasAlokla/multilingual_go_emotions` on the original; the original counts 0.5 of the text reading in its training languages (ar, en, fr, es, nl, tr), 0.15 otherwise. **Deviation:** the prompt asks for one multilingual classifier | No GoEmotions model covers Tamil/Telugu/Hindi; the English translation carries the meaning, the original adds a little where it is noisy |
+| 2026-12-18 | Mapping layer in `taxonomy/emotion_mapping.yaml` (validated against emotions.yaml at load): per source label → family spreads, nuance hints, intensity ramp `(p − floor)/(ceil − floor)^γ` from each source's p50/p95, VA priors; 62 nuance rules (e.g. joy + arousal ≥ 0.65 → excitement; joy + low arousal + calm music → contentment/bliss; sadness + love → longing) | Every model is mapped by documented tables, not code; the hash is part of `emotion_fusion`'s fingerprint, so editing the mapping re-fuses |
+| 2026-12-18 | Fusion = late fusion by weight × confidence, keeping each source's share and reading (rationale string). Steps 0.5 s (face weighted by size/centrality/speaking, 1 s smoothing), lines (the speaker's own face + voice + words), scenes (time-integrated, weighted by duration × confidence × (0.25 + 0.75 · intensity), so the emotional moments count). **Additions:** sound events (P06) are a 5th source; music weight 0.2 per step / 0.4 per scene | Events (explosion, applause, laughter) are strong cues. At 0.35, music was 48% of ToS's evidence (long score-only stretches) |
+| 2026-12-18 | Visual mood (P12) is a registry hook `@visual_mood(name)`: no provider yet, so scenes report `visual: no provider (P12)`; P12 registers one and its family vector joins the scene fusion (weight 0.5) | Keeps P11 complete without P12's models |
+| 2026-12-18 | Line emotion is stored in `utterances.data.emotion` (JSONB merge), raw model outputs in `speech_emotion` / `text_emotion` / `prosody` columns; scenes in `scenes.expressed_emotion`; steps in `emotion/steps.parquet` + series `emotion.expressed` / `emotion.affect`; faces in `emotion/faces.parquet` | No migration needed; the raw outputs stay reusable when the mapping changes |
 
 ## Hand-off notes (latest first)
 
@@ -188,6 +198,123 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P11 — Emotion engine (2026-12-18)
+
+- **Built:**
+  - Stages (after `characters`):
+    - `facial_emotion` (gpu-heavy, resumable in 10 min parts): HSEmotion enet_b2_8 classes +
+      enet_b0_8_va_mtl valence/arousal on P09 face crops. Quality-gated: small, blurred,
+      profile, doubtful and rate-limited faces are skipped and counted.
+    - `speech_emotion`: emotion2vec+ large per dialogue line on the dialogue stem, plus
+      parselmouth prosody with per-speaker arousal.
+    - `text_emotion`: GoEmotions on the English line and the original.
+    - `emotion_fusion` (CPU, < 5 s per film): the mapping layer + fusion into steps, lines and
+      scenes, the `emotion.expressed` / `emotion.affect` series and `emotion/summary.json`.
+  - Mapping tables and calibration: `backend/amm/taxonomy/emotion_mapping.yaml` (validated
+    against `emotions.yaml`).
+  - API (docs/API.md "Expressed emotion"): `GET /emotion?from&to` (columnar steps with
+    per-source share / family / intensity), `GET /emotion/summary`. Transcript lines,
+    `/faces/boxes` samples and scene segments carry their emotion.
+  - UI:
+    - **Emotion panel**:
+      - an animated SVG radar of the 11 expressed families (axes are buttons, arrow keys move
+        between them, reduced motion jumps);
+      - the picked family's nuance bars with %;
+      - the source breakdown (face / voice / words / music / sound events: share + their own
+        family);
+      - a valence × arousal dot;
+      - Now ⇄ Scene scope, with the scene's peak (click to seek).
+    - **Emotion** stream track (stacked families in EMOTION_STACK_ORDER; height = non-neutral
+      share) and a **Valence** line track (−1…1, zero line).
+    - Emotion chips on transcript lines and under faces in the F overlay (text label, not only
+      colour; hidden when weak or mostly neutral).
+- **Key files:**
+  - `backend/amm/ml/emotion.py`;
+  - `amm/stages/{facial_emotion,speech_emotion,text_emotion,emotion_fusion}.py`;
+  - `amm/services/{emotion_math,emotion_fusion,face_emotion}.py`;
+  - `amm/taxonomy/{emotion_mapping.yaml,emotion_map.py}`;
+  - `amm/api/emotion.py` (+ `transcript.py`, `faces.py`, `services/segments.py`);
+  - `frontend/src/features/emotion/{emotion-panel,radar,emotion-store}.tsx?`;
+  - `src/features/timeline/tracks/emotion.ts`;
+  - `src/lib/api/emotion.ts`;
+  - `src/mocks/emotion.ts`.
+- **How to verify:**
+  - `make test`:
+    - backend 306: `test_emotion_units.py` 29 covers mapping coverage and validation,
+      calibration, nuance rules, fusion shares, the face and voice baselines,
+      language-aware voice, gate and steps / lines / scenes; `test_emotion_api.py` 3;
+    - Vitest 177: `emotion.test.tsx` 8;
+    - Playwright 14: the new emotion e2e drives the panel, keyboard, scope, tracks and chips.
+  - `make lint`.
+  - Real media: `amm rerun --movie N --stage facial_emotion --downstream` + `amm worker`
+    (re-fuse only: `--stage emotion_fusion`), then the Screening Room (Emotion panel, F,
+    transcript).
+  - Screenshots: `docs/screenshots/p11/`.
+- **Recorded metrics:**
+  - **Speed (CPU):**
+    - faces 28–42/s: ToS 630 of 2,049 detections read in 23 s; Maamannan 14,219 of 94,998 in
+      342 s; NOTA 22,859 of 118,483 in 569 s. Most skips are small or blurred faces, then
+      profile faces and the 2 Hz track rate.
+    - voice 8–10 lines/s: Maamannan 1,482 lines in 156 s, NOTA 2,236 in 275 s.
+    - text: 1,500–2,300 lines in 18–31 s.
+    - fusion: 2–5 s.
+  - **Calibration** (the top-class probability, p50 / p95, after the corrections):
+    - face 0.29–0.35 / 0.56–0.61, so the ramp is 0.22 → 0.65;
+    - voice 0.57–0.77 / 1.0, so 0.45 → 0.98 with γ 1.5;
+    - text 0.13–0.26 / 0.50–0.84, so 0.25 → 0.85.
+  - **Coverage:**
+
+    | Film | Steps with evidence | Lines with the speaker's face |
+    |---|---|---|
+    | ToS | 90% | 28 of 61 |
+    | Maamannan | 94% | 778 of 1,515 |
+    | NOTA | 98% | 1,498 of 2,281 |
+
+  - **Film mix** (intensity-weighted):
+    - ToS: fear 37%, tension 17%, anger 12%. Music is 44% of the evidence (long score-only
+      action passages).
+    - Maamannan: fear 21%, anger 17%, sadness 14%, joy 11%.
+    - NOTA: joy 18%, anger 16%, fear 12%, sadness 12% (joy was 27% before the voice fixes).
+  - **Acceptance spot-check** (10 scenes, judged from the dialogue and knowledge of the films):
+
+    | Scene | Expect | Reads (scene scope) | Main sources | OK |
+    |---|---|---|---|---|
+    | ToS 7:00–8:30, robot battle (fight) | anger / fear | anger · rage 45 | voice, words → anger; face fear; events tension | ✅ |
+    | ToS 11:50–12:14, last scene, Celia's memory (tearful) | sadness | sadness · grief 31 | face sadness 97% | ✅ |
+    | ToS 0:00–0:56, break-up on the bridge (argument) | anger / sadness | joy · delight 67 (joy 25%, anger 21%) | voice "happy" 1.0 on 2 lines | ❌ |
+    | Maamannan 31:18–32:30, "Why are you crying now?" (tearful) | sadness | sadness · melancholy 39 | face, voice sadness | ✅ |
+    | Maamannan 59:24–61:54, "Look at your father!" (confrontation) | anger | anger · rage 50 | voice anger | ✅ |
+    | Maamannan 71:12–72:42, "Thank you. Mwah, mwah." (affection, light) | joy | joy · delight 51 | words, voice joy | ✅ |
+    | NOTA 26:30–31:24, "dummy CM" banter (comedy) | joy / amusement | joy · amusement 45 | words, voice joy | ✅ |
+    | NOTA 62:48–63:06, "a bomb blast happened on the way" (shock) | fear | fear · dread 41 | voice fear; events tension | ✅ |
+    | NOTA 63:06–66:42, hospital after the blast (tearful) | sadness / fear | sadness · melancholy 47 | words sadness | ✅ |
+    | NOTA 37:54–43:54, riot, "a schoolman has died" | anger / sadness | joy · delight 54 (joy 14%, anger 14%) | Tamil voice "happy" on lines | ❌ |
+
+    **8 of 10 right.** Both misses are emotion2vec hearing "happy" in a heated or grieving
+    line. The language weighting brought the NOTA scene from joy to a tie, and the line-level
+    readings show the conflict ("You have ruined everything": voice happy 0.99, words anger).
+    Further confirmed (not in the 10): NOTA 55:12 "Damn it… go inside!" reads anger, 111:00
+    "Please help me… he started threatening me" reads sadness · despair 74; Maamannan 83:24
+    song reads sadness. Not judged: ToS 10:00–11:50 reads joy · relief, but on one line
+    ("Thank you") and the score. The face mix on ToS was
+    35% anger before the baseline; Thom now reads Fear · Anxiety in the battle.
+- **Deviations:**
+  - The VA head is a second HSEmotion model (enet_b0_8_va_mtl).
+  - Text uses an English + a multilingual GoEmotions model, weighted by language.
+  - Sound events are a 5th fused source.
+  - Voice and faces are baseline-corrected per speaker/character.
+  - Voice counts 0.4× outside English/Chinese.
+  - The visual mood is a hook until P12.
+- **Known issues / TODO:**
+  - emotion2vec on Indian-language speech is the weakest source (peaky and erratic). A
+    speech-emotion model trained on Indian languages, or prosody-only arousal for those lines,
+    would help.
+  - Scene-level joy vs anger ties come down to one or two loud voice lines.
+  - The stream track is near full height in dialogue-dense stretches, because fused steps carry
+    little neutral. An intensity-scaled variant may read better; P14 (audience emotion) will
+    tell.
+  - `/api/health` reports `disk: false` (29 GB free of 460 GB, 94% used); that predates P11.
 
 ### P10 — Who is speaking (2026-12-18)
 

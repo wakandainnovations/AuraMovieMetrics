@@ -92,6 +92,8 @@ export interface FaceBoxes {
   box: [number, number, number, number][];
   /** P10: P(speaking) of each sample (active speaker), null where not scored. */
   speaking?: (number | null)[];
+  /** P11: the face's expressed emotion at each sample (null: not read, e.g. a profile face). */
+  emotion?: (import('./emotion').FaceEmotion | null)[];
   tracks: Record<
     string,
     { character_id: number | null; cluster_id: number | null; start_s: number; end_s: number }

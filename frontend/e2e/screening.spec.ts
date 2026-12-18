@@ -388,3 +388,55 @@ test('face overlay: F toggles boxes that follow the faces during playback', asyn
   await expect(page.getByTestId('face-count')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('emotion (P11): panel radar + nuances + sources follow the playhead; tracks; line chips', async ({
+  page,
+}) => {
+  const errors = await open(page);
+  const tl = page.locator('section[aria-label=Timeline]');
+  for (const name of ['Emotion', 'Valence'])
+    await expect(tl.getByText(name, { exact: true }).first()).toBeVisible();
+  // the generic catalog rows are claimed by the emotion tracks, not shown twice
+  await expect(tl.getByText('emotion.expressed', { exact: true })).toHaveCount(0);
+
+  const panel = page.locator('[data-panel="emotion"]');
+  const header = panel.locator('header button[aria-controls=panel-emotion]');
+  if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+  const video = page.getByTestId('screening-video');
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 1200.2));
+  const radar = panel.getByRole('img', { name: /^Emotion radar:/ });
+  await expect(radar).toBeVisible();
+  // the mock reading at 1200 s (from the API) is what the panel shows
+  const top = await page.evaluate(async () => {
+    const d = await (await fetch('/api/movies/1/emotion?from=1200&to=1201')).json();
+    return d.families[d.family[0]] as string;
+  });
+  const pressed = panel.locator('button[aria-pressed=true]');
+  await expect(pressed).toHaveCount(1);
+  await expect(pressed).toHaveAttribute('aria-label', new RegExp(`^${top}`, 'i'));
+  await expect(panel.getByRole('region', { name: /nuances$/ })).toBeVisible();
+  await expect(panel.getByRole('region', { name: 'Where the reading comes from' })).toContainText(
+    'Face',
+  );
+  await expect(panel.getByRole('img', { name: /^Valence [-+]?\d/ })).toBeVisible();
+
+  // keyboard: pick another family, its nuance bars replace the first
+  await pressed.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(panel.locator('button[aria-pressed=true]')).not.toHaveAttribute(
+    'aria-label',
+    new RegExp(`^${top}`, 'i'),
+  );
+
+  // scene scope reads the stored scene summary
+  await panel.getByRole('radio', { name: 'Scene' }).click();
+  await expect(radar).toBeVisible();
+
+  // transcript lines carry emotion chips
+  const tp = page.locator('[data-panel="transcript"]');
+  const th = tp.locator('header button[aria-controls=panel-transcript]');
+  if ((await th.getAttribute('aria-expanded')) === 'false') await th.click();
+  await expect(tp.getByTestId('line-emotion').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -38,6 +38,8 @@ export interface Utterance {
   code_mix: Record<string, unknown>;
   flags: string[];
   match: string[] | null;
+  /** P11: fused expressed emotion of the line (speaker's face + voice + text). */
+  emotion?: import('./emotion').EmotionReading | null;
 }
 
 export interface TranscriptSpeaker {
