@@ -43,6 +43,8 @@ dependencies = [
     "rapidfuzz>=3.14.7",
     "insightface>=2.2",
     "python-speech-features>=0.6",
+    "funasr>=1.4.29",
+    "praat-parselmouth>=0.4.7",
 ]
 
 
@@ -95,6 +97,7 @@ module = [
     "faster_whisper", "faster_whisper.*", "indic_transliteration", "indic_transliteration.*",
     "objc", "Vision", "Quartz", "ocrmac", "ocrmac.*", "easyocr", "easyocr.*",
     "insightface", "insightface.*", "onnxruntime", "onnxruntime.*", "python_speech_features",
+    "funasr", "funasr.*", "parselmouth", "parselmouth.*",
 ]
 ignore_missing_imports = true
 

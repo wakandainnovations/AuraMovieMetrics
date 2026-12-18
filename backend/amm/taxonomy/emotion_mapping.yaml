@@ -1,0 +1,312 @@
+# Emotion mapping layer (P11, PLAN.md §4): every model's labels → the families of emotions.yaml,
+# nuance evidence, and the per-source intensity calibration.
+#
+# Bump `version` when any value changes (the emotion stages fingerprint this file, so editing it
+# re-runs them). The loader checks every family and nuance id against emotions.yaml.
+#
+# How a reading is built (amm/services/emotion_math.py):
+# 1. labels: each model label spreads its probability over families (weights sum to 1; `neutral`
+#    is the "no emotion" mass). Labels not listed (emotion2vec's other/unk) are dropped and the
+#    rest renormalised. Multi-label models (GoEmotions) are normalised by the sum of sigmoids.
+# 2. hints: a label's probability also counts as direct evidence for nuances
+#    (GoEmotions "grief" → sadness/grief).
+# 3. intensity (0–100): the top family's probability → ramp(floor, ceil) ^ gamma, per source,
+#    because each model's confidence scale differs (emotion2vec is peaky, HSEmotion on film faces
+#    is flat). floor ≈ the source's median top-family probability on neutral footage, ceil ≈ its
+#    95th percentile on our films (values measured in P11, see PROGRESS.md).
+# 4. valence / arousal: the model's own (faces) or the probability-weighted family priors from
+#    emotions.yaml (`neutral` below for the neutral mass), voices nudged by prosody.
+# 5. nuances: within each family, prior + hints + `rules` (combinations of arousal, valence,
+#    other families, BGM mood and audio events), normalised within the family.
+version: "1.0.0"
+taxonomy: "1.0.0"   # the emotions.yaml version these tables were written for
+
+neutral: {valence: 0.0, arousal: 0.25}
+nuance_prior: 0.15    # evidence every nuance starts with (so a family always has a distribution)
+
+sources:
+  face:
+    model: hsemotion/enet_b2_8 (+ enet_b0_8_va_mtl for valence/arousal)
+    labels:
+      anger: {anger: 1.0}
+      contempt: {anger: 0.6, disgust: 0.4}
+      disgust: {disgust: 1.0}
+      fear: {fear: 1.0}
+      happiness: {joy: 1.0}
+      neutral: {neutral: 1.0}
+      sadness: {sadness: 1.0}
+      surprise: {surprise: 1.0}
+    hints:
+      contempt: {contempt: 1.0, moral_disgust: 0.6}
+      disgust: {revulsion: 0.4, aversion: 0.6}
+      surprise: {astonishment: 0.5, shock: 0.3}
+    # after the baseline correction the top face class is p50 0.29-0.35, p95 0.56-0.61 (ToS,
+    # Maamannan, NOTA): the ceiling puts p95 near 85
+    intensity: {floor: 0.22, ceil: 0.65, gamma: 1.0}
+    valence_arousal: model     # model | priors
+    # HSEmotion reads many resting film faces (stubble, low key light, squints) as anger or
+    # disgust: on Tears of Steel 30 % anger / 18 % disgust whatever the crop margin. Each class
+    # probability is divided by the character's mean (the film's for unnamed faces with fewer
+    # than baseline_min_n readings) ** alpha, then renormalised.
+    baseline_alpha: 0.5
+    baseline_min_n: 30
+
+  voice:
+    model: emotion2vec/emotion2vec_plus_large
+    labels:
+      angry: {anger: 1.0}
+      disgusted: {disgust: 1.0}
+      fearful: {fear: 1.0}
+      happy: {joy: 1.0}
+      neutral: {neutral: 1.0}
+      sad: {sadness: 1.0}
+      surprised: {surprise: 1.0}
+    hints:
+      angry: {rage: 0.3, frustration: 0.3, indignation: 0.3}
+      fearful: {anxiety: 0.4, panic: 0.3}
+      sad: {grief: 0.2, melancholy: 0.3}
+    intensity: {floor: 0.45, ceil: 0.98, gamma: 1.5}
+    valence_arousal: priors
+    uncertain_labels: [other, unk]   # flat delivery often lands here (ToS radio chatter: unk 0.7)
+    prosody_arousal_weight: 0.4   # arousal = 0.6 · priors + 0.4 · prosody arousal (per-speaker z)
+    # emotion2vec hears some voices as happy in most lines (NOTA: happy is the top class in 33 %
+    # of lines, incl. "a schoolman has died"). Same label-shift correction as faces, per speaker
+    # (character, else voice cluster); speakers with < baseline_min_n lines use the film's mean.
+    baseline_alpha: 0.5
+    baseline_min_n: 12
+    # emotion2vec+ is trained mostly on English and Chinese speech. On Tamil it is near-certain
+    # and erratic: one speaker's press meet flips line to line between fearful 1.0 ("a schoolman
+    # has died"), happy 1.0 ("Why?") and happy 0.89 ("Order them shot"), so its peaky output must
+    # not out-vote face and words there. Lines in other languages count this much.
+    languages_trained: [en, zh]
+    other_language_reliability: 0.4
+
+  text:
+    model: GoEmotions (SamLowe/roberta-base-go_emotions on text_en; AnasAlokla/multilingual_go_emotions on the original)
+    labels:
+      admiration: {heroism: 0.5, love: 0.3, joy: 0.2}
+      amusement: {joy: 1.0}
+      anger: {anger: 1.0}
+      annoyance: {anger: 1.0}
+      approval: {joy: 0.5, calm: 0.5}
+      caring: {love: 1.0}
+      confusion: {surprise: 0.5, tension: 0.5}
+      curiosity: {tension: 0.6, surprise: 0.4}
+      desire: {love: 0.8, joy: 0.2}
+      disappointment: {sadness: 1.0}
+      disapproval: {anger: 0.6, disgust: 0.4}
+      disgust: {disgust: 1.0}
+      embarrassment: {fear: 0.5, sadness: 0.5}
+      excitement: {joy: 1.0}
+      fear: {fear: 1.0}
+      gratitude: {joy: 0.6, love: 0.4}
+      grief: {sadness: 1.0}
+      joy: {joy: 1.0}
+      love: {love: 1.0}
+      nervousness: {fear: 1.0}
+      optimism: {joy: 0.6, heroism: 0.4}
+      pride: {joy: 0.6, heroism: 0.4}
+      realization: {surprise: 1.0}
+      relief: {joy: 1.0}
+      remorse: {sadness: 1.0}
+      sadness: {sadness: 1.0}
+      surprise: {surprise: 1.0}
+      neutral: {neutral: 1.0}
+    hints:
+      admiration: {adulation: 1.0, affection: 0.3, delight: 0.3}
+      amusement: {amusement: 1.0, playfulness: 0.5}
+      anger: {rage: 0.6, indignation: 0.4}
+      annoyance: {irritation: 1.0, frustration: 0.5}
+      approval: {contentment: 0.6, peace: 0.4}
+      caring: {compassion: 1.0, tenderness: 0.6}
+      confusion: {realization: 0.3, unease: 0.7}
+      curiosity: {anticipation: 1.0, amazement: 0.3}
+      desire: {longing: 0.8, romance: 0.6}
+      disappointment: {disappointment: 1.0}
+      disapproval: {indignation: 0.8, moral_disgust: 0.6, contempt: 0.4}
+      disgust: {revulsion: 0.6, aversion: 0.6}
+      embarrassment: {nervousness: 0.8}
+      excitement: {excitement: 1.0, elation: 0.3}
+      fear: {terror: 0.4, dread: 0.4, panic: 0.3}
+      gratitude: {relief: 0.4, delight: 0.4, affection: 0.6}
+      grief: {grief: 1.0, heartbreak: 0.4}
+      joy: {delight: 0.8, elation: 0.3}
+      love: {affection: 0.8, romance: 0.6, devotion: 0.3}
+      nervousness: {nervousness: 0.8, anxiety: 0.8}
+      optimism: {inspiration: 0.8, contentment: 0.3}
+      pride: {pride: 1.0, swagger: 0.6, triumph: 0.3}
+      realization: {realization: 1.0}
+      relief: {relief: 1.0}
+      remorse: {despair: 0.5, heartbreak: 0.3, melancholy: 0.3}
+      sadness: {melancholy: 0.6, despair: 0.3}
+      surprise: {astonishment: 0.8, shock: 0.4}
+    intensity: {floor: 0.25, ceil: 0.85, gamma: 1.0}
+    valence_arousal: priors
+    # Original-language text: how much the multilingual model is trusted. It was fine-tuned on
+    # ar/en/fr/es/nl/tr only, so on Tamil/Telugu/Hindi it is weak evidence next to the English.
+    languages_trained: [ar, en, fr, es, nl, tr]
+    original_weight_trained: 0.5     # share of the text reading from the original (rest: English)
+    original_weight_other: 0.15
+
+  music:
+    model: CLAP mood prompts of the BGM cues (P06 taxonomy/audio.yaml bgm_moods)
+    labels:
+      heroic: {heroism: 0.85, joy: 0.15}
+      tense: {tension: 0.7, fear: 0.3}
+      action: {tension: 0.6, heroism: 0.2, anger: 0.2}
+      sad: {sadness: 1.0}
+      romantic: {love: 1.0}
+      happy: {joy: 1.0}
+      scary: {fear: 1.0}
+      calm: {calm: 1.0}
+      devotional: {devotion: 1.0}
+      comic: {joy: 1.0}
+    hints:
+      heroic: {goosebumps: 0.6, triumph: 0.3, inspiration: 0.4}
+      tense: {suspense: 0.8, anticipation: 0.6, unease: 0.4}
+      action: {urgency: 1.0, conflict: 0.6}
+      sad: {melancholy: 0.8, grief: 0.3}
+      romantic: {romance: 1.0, tenderness: 0.5}
+      happy: {delight: 0.6, playfulness: 0.4}
+      scary: {dread: 1.0, terror: 0.4}
+      calm: {serenity: 0.8, peace: 0.6}
+      devotional: {reverence: 0.8, bhakti: 0.8}
+      comic: {amusement: 1.0, playfulness: 0.8}
+    intensity: {floor: 0.2, ceil: 0.6, gamma: 1.0}
+    valence_arousal: priors
+
+  events:
+    model: PANNs audio events (P06 taxonomy/audio.yaml events)
+    labels:
+      laughter: {joy: 1.0}
+      crying: {sadness: 1.0}
+      scream: {fear: 0.7, anger: 0.3}
+      cheering: {heroism: 0.6, joy: 0.4}
+      applause: {heroism: 0.5, joy: 0.5}
+      whistle: {heroism: 0.7, joy: 0.3}
+      gunshot: {tension: 0.6, fear: 0.2, anger: 0.2}
+      explosion: {tension: 0.5, fear: 0.3, surprise: 0.2}
+      punch: {anger: 0.6, tension: 0.4}
+      sword: {anger: 0.5, tension: 0.5}
+      glass_break: {tension: 0.5, anger: 0.3, fear: 0.2}
+      heartbeat: {tension: 0.6, fear: 0.4}
+      siren: {tension: 1.0}
+      temple_bells: {devotion: 1.0}
+      chant: {devotion: 1.0}
+    hints:
+      laughter: {amusement: 1.0}
+      crying: {grief: 0.8, heartbreak: 0.4}
+      scream: {terror: 0.8, panic: 0.6}
+      cheering: {adulation: 1.0}
+      applause: {adulation: 0.8, triumph: 0.4}
+      whistle: {adulation: 1.0, goosebumps: 0.4}
+      gunshot: {conflict: 1.0}
+      explosion: {shock: 0.4, urgency: 0.6}
+      punch: {rage: 0.8, conflict: 0.6}
+      sword: {conflict: 1.0, rage: 0.4}
+      heartbeat: {suspense: 1.0}
+      siren: {urgency: 1.0}
+      temple_bells: {reverence: 1.0}
+      chant: {bhakti: 0.8, transcendence: 0.4}
+    intensity: {floor: 0.1, ceil: 0.6, gamma: 1.0}
+    valence_arousal: priors
+
+  visual:
+    model: scene visual-mood providers (P12 registers them; they return family probabilities)
+    labels:
+      joy: {joy: 1.0}
+      love: {love: 1.0}
+      sadness: {sadness: 1.0}
+      fear: {fear: 1.0}
+      anger: {anger: 1.0}
+      surprise: {surprise: 1.0}
+      disgust: {disgust: 1.0}
+      heroism: {heroism: 1.0}
+      tension: {tension: 1.0}
+      calm: {calm: 1.0}
+      devotion: {devotion: 1.0}
+      neutral: {neutral: 1.0}
+    intensity: {floor: 0.2, ceil: 0.7, gamma: 1.0}
+    valence_arousal: priors
+
+# Nuances from combinations. Each rule adds `weight` × (the family's probability) to the nuance
+# when every condition holds. Conditions:
+#   arousal_min/max, valence_min/max (of the reading being described),
+#   family_min: {family: p}  another family is at least this probable in the same reading,
+#   music_any: [mood]        a BGM mood is ≥ music_min (below) in the context,
+#   events_any: [event]      one of these audio events overlaps the reading.
+music_min: 0.25
+rules:
+  # Joy
+  - {nuance: excitement, when: {arousal_min: 0.65}, weight: 1.0}
+  - {nuance: elation, when: {arousal_min: 0.8, valence_min: 0.6}, weight: 0.8}
+  - {nuance: contentment, when: {arousal_max: 0.4}, weight: 0.8}
+  - {nuance: bliss, when: {arousal_max: 0.4, music_any: [calm, romantic, devotional]}, weight: 1.2}
+  - {nuance: amusement, when: {music_any: [comic]}, weight: 1.0}
+  - {nuance: amusement, when: {events_any: [laughter]}, weight: 1.2}
+  - {nuance: playfulness, when: {music_any: [comic, happy]}, weight: 0.5}
+  - {nuance: triumph, when: {family_min: {heroism: 0.15}}, weight: 1.0}
+  - {nuance: pride, when: {family_min: {heroism: 0.1}, arousal_max: 0.7}, weight: 0.6}
+  - {nuance: relief, when: {family_min: {fear: 0.1}, valence_min: 0.2}, weight: 0.8}
+  - {nuance: delight, when: {arousal_min: 0.4, arousal_max: 0.7}, weight: 0.4}
+  # Love
+  - {nuance: longing, when: {family_min: {sadness: 0.15}}, weight: 1.2}
+  - {nuance: romance, when: {music_any: [romantic]}, weight: 1.0}
+  - {nuance: tenderness, when: {arousal_max: 0.4}, weight: 0.6}
+  - {nuance: compassion, when: {family_min: {sadness: 0.1}, valence_min: 0.0}, weight: 0.6}
+  - {nuance: devotion, when: {music_any: [devotional]}, weight: 0.8}
+  # Sadness
+  - {nuance: heartbreak, when: {family_min: {love: 0.15}}, weight: 1.2}
+  - {nuance: grief, when: {arousal_min: 0.55}, weight: 0.8}
+  - {nuance: grief, when: {events_any: [crying]}, weight: 1.2}
+  - {nuance: despair, when: {family_min: {fear: 0.15}}, weight: 0.8}
+  - {nuance: melancholy, when: {arousal_max: 0.4}, weight: 0.8}
+  - {nuance: loneliness, when: {arousal_max: 0.3, music_any: [sad, calm]}, weight: 0.6}
+  - {nuance: disappointment, when: {family_min: {anger: 0.1}}, weight: 0.6}
+  - {nuance: nostalgia, when: {family_min: {joy: 0.1}, arousal_max: 0.45}, weight: 0.8}
+  # Fear
+  - {nuance: terror, when: {arousal_min: 0.8}, weight: 1.0}
+  - {nuance: panic, when: {arousal_min: 0.75, events_any: [scream, explosion, gunshot]}, weight: 1.0}
+  - {nuance: dread, when: {music_any: [scary]}, weight: 1.0}
+  - {nuance: suspense, when: {music_any: [tense]}, weight: 1.0}
+  - {nuance: anxiety, when: {arousal_min: 0.4, arousal_max: 0.75}, weight: 0.6}
+  - {nuance: nervousness, when: {arousal_max: 0.55}, weight: 0.5}
+  # Anger
+  - {nuance: rage, when: {arousal_min: 0.8}, weight: 1.0}
+  - {nuance: rage, when: {events_any: [punch, sword, gunshot]}, weight: 0.8}
+  - {nuance: irritation, when: {arousal_max: 0.55}, weight: 0.8}
+  - {nuance: frustration, when: {family_min: {sadness: 0.1}}, weight: 0.8}
+  - {nuance: indignation, when: {family_min: {disgust: 0.1}}, weight: 0.6}
+  - {nuance: vengeance, when: {family_min: {heroism: 0.15}}, weight: 1.0}
+  - {nuance: vengeance, when: {family_min: {sadness: 0.15}, arousal_min: 0.7}, weight: 0.6}
+  # Surprise
+  - {nuance: shock, when: {valence_max: -0.1}, weight: 0.8}
+  - {nuance: shock, when: {family_min: {fear: 0.15}}, weight: 0.6}
+  - {nuance: awe, when: {music_any: [heroic, devotional]}, weight: 1.0}
+  - {nuance: amazement, when: {valence_min: 0.3}, weight: 0.8}
+  - {nuance: astonishment, when: {arousal_min: 0.75}, weight: 0.5}
+  # Disgust
+  - {nuance: moral_disgust, when: {family_min: {anger: 0.15}}, weight: 1.0}
+  - {nuance: revulsion, when: {arousal_min: 0.6}, weight: 0.6}
+  # Heroism
+  - {nuance: goosebumps, when: {arousal_min: 0.75, music_any: [heroic]}, weight: 1.2}
+  - {nuance: adulation, when: {events_any: [cheering, whistle, applause]}, weight: 1.2}
+  - {nuance: swagger, when: {family_min: {joy: 0.1}, arousal_min: 0.5}, weight: 0.6}
+  - {nuance: defiance, when: {family_min: {anger: 0.15}}, weight: 1.0}
+  - {nuance: inspiration, when: {valence_min: 0.4, arousal_max: 0.7}, weight: 0.6}
+  # Tension
+  - {nuance: conflict, when: {family_min: {anger: 0.15}}, weight: 1.0}
+  - {nuance: conflict, when: {events_any: [punch, sword, gunshot, glass_break]}, weight: 1.0}
+  - {nuance: urgency, when: {arousal_min: 0.75}, weight: 0.8}
+  - {nuance: urgency, when: {music_any: [action]}, weight: 1.0}
+  - {nuance: anticipation, when: {music_any: [tense]}, weight: 0.8}
+  - {nuance: unease, when: {family_min: {fear: 0.1}, arousal_max: 0.6}, weight: 0.8}
+  # Calm
+  - {nuance: serenity, when: {music_any: [calm]}, weight: 1.0}
+  - {nuance: reflection, when: {family_min: {sadness: 0.1}}, weight: 0.8}
+  - {nuance: peace, when: {valence_min: 0.3}, weight: 0.5}
+  # Devotion
+  - {nuance: bhakti, when: {music_any: [devotional]}, weight: 0.8}
+  - {nuance: bhakti, when: {events_any: [chant, temple_bells]}, weight: 0.8}
+  - {nuance: transcendence, when: {arousal_max: 0.35}, weight: 0.6}
+  - {nuance: reverence, when: {arousal_max: 0.55}, weight: 0.4}

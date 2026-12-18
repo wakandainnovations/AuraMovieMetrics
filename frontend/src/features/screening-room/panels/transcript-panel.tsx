@@ -2,6 +2,7 @@ import { Locate, MessageSquareText, Music, Search, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Badge, IconButton, inputBase } from '@/components/ui';
+import { EmotionChip } from '@/components/ui/chip';
 import { characterColor } from '@/design/characters';
 import { speakerColor } from '@/design/speakers';
 import { usePlaybackDerived, usePlayer } from '@/features/player/context';
@@ -16,6 +17,7 @@ import {
   type TranscriptResponse,
   type Utterance,
 } from '@/lib/api';
+import { isExpressive } from '@/lib/api/emotion';
 import { cn } from '@/lib/cn';
 import { languageName } from '@/lib/format';
 import { useTheme } from '@/lib/theme';
@@ -194,6 +196,11 @@ const TranscriptLine = memo(function TranscriptLine({
           <Badge tone="outline" size="sm" className="ml-1 align-middle">
             overlap
           </Badge>
+        )}
+        {!lyrics && isExpressive(u.emotion) && u.emotion && (
+          <span className="ml-1.5 inline-block align-middle" data-testid="line-emotion" title={u.emotion.rationale ?? undefined}>
+            <EmotionChip family={u.emotion.family} nuance={u.emotion.nuance} intensity={u.emotion.intensity} size="sm" hideValue />
+          </span>
         )}
         {lang === 'original' && u.text_roman && u.text_roman !== u.text_original && current && (
           <span className="mt-0.5 block text-2xs text-ink-subtle">{u.text_roman}</span>

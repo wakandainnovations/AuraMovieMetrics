@@ -285,7 +285,7 @@ function useKind(
 }
 
 /** `domain` null = the catalog's min..max for the drawn column. */
-function useSeriesTrack(
+export function useSeriesTrack(
   ctx: TrackDataCtx,
   key: string,
   domain: [number, number] | null,

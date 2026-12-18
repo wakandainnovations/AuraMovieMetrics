@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw';
 
+import { mockFaceEmotion } from './emotion';
+
 import type {
   Character,
   CharactersResponse,
@@ -39,6 +41,7 @@ interface FaceState {
   lineVoices: Map<number, number | string | null>;
   speakerEdits: SpeakerEdit[];
   transcript: Utterance[];
+  scenes: Segment[];
 }
 
 /* Mock speakers (P10): S1 is the #1 character, S2 the #2, S3 an unresolved voice. A face is
@@ -95,7 +98,7 @@ export function mockFaces(tl: SyntheticTimeline): FaceState {
     ['S1', characters[0]?.id ?? null], ['S2', characters[1]?.id ?? null], ['S3', null],
   ]); // prettier-ignore
   const st: FaceState = { characters, clusters, edits: [], tracks, voices, lineVoices: new Map(),
-                          speakerEdits: [], transcript: tl.transcript }; // prettier-ignore
+                          speakerEdits: [], transcript: tl.transcript, scenes: tl.segments.scene }; // prettier-ignore
   dialogueStats(st);
   return st;
 }
@@ -155,7 +158,18 @@ export function speakingPeople(st: FaceState) {
 /** A box per track sample: one face per character, placed by its lane and drifting slowly. */
 export function mockBoxes(st: FaceState, from: number, to: number): FaceBoxes {
   const speaking: (number | null)[] = [];
-  const out: FaceBoxes = { from, to, fps: FPS, t: [], track: [], box: [], speaking, tracks: {} };
+  const emotion: FaceBoxes['emotion'] = [];
+  const out: FaceBoxes = {
+    from,
+    to,
+    fps: FPS,
+    t: [],
+    track: [],
+    box: [],
+    speaking,
+    emotion,
+    tracks: {},
+  };
   const lines = namedTranscript(st, st.transcript).filter(
     (u) => u.kind === 'dialogue' && u.end_s > from && u.start_s < to,
   );
@@ -175,6 +189,7 @@ export function mockBoxes(st: FaceState, from: number, to: number): FaceBoxes {
       out.box.push([x, y, x + 0.12, y + 0.22]);
       const line = lines.find((u) => u.start_s <= t && u.end_s > t);
       speaking.push(line ? (line.character_id === cid ? 0.92 : 0.08) : null);
+      emotion.push(mockFaceEmotion(st.scenes, t, id));
     }
   }
   return out;

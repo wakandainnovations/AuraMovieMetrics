@@ -26,6 +26,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from amm.api.deps import get_session
+from amm.api.emotion import compact
 from amm.api.movies import _get_movie, latest_outputs
 from amm.api.speakers import character_index
 from amm.api.timeline import _cached_json, _etag, _window
@@ -65,6 +66,9 @@ class UtteranceOut(BaseModel):
     code_mix: dict[str, Any]
     flags: list[str]
     match: list[str] | None = Field(None, description="Fields matching `q` (search only)")
+    emotion: dict[str, Any] | None = Field(
+        None, description="Fused expressed emotion of the line (P11): face + voice + text"
+    )
 
 
 class Speaker(BaseModel):
@@ -144,6 +148,7 @@ def _out(
         code_mix=d.get("code_mix") or {},
         flags=list(d.get("flags") or []),
         match=match,
+        emotion=compact(d.get("emotion") or {}),
     )
 
 

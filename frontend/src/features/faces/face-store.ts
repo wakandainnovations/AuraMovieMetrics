@@ -8,10 +8,12 @@
  * never cross a cut, so a box never slides from one shot into the next.
  *
  * Each sample also carries P(speaking) from the active-speaker stage (P10): `speaking` is the
- * value of the sample the playhead is in (null where not scored: no dialogue).
+ * value of the sample the playhead is in (null where not scored: no dialogue), and the face's
+ * expressed emotion (P11, null where the face was not read: small, blurred, profile).
  *
  * No React here: the overlay's draw loop calls `at(t)` every frame.
  */
+import type { FaceEmotion } from '@/lib/api/emotion';
 import type { FaceBoxes } from '@/lib/api/faces';
 
 export const CHUNK_S = 60;
@@ -30,6 +32,8 @@ export interface BoxAt {
   character: CharacterLabel | null;
   /** P(speaking) now (P10), null where not scored. */
   speaking: number | null;
+  /** The face's expressed emotion now (P11), null where not read. */
+  emotion: FaceEmotion | null;
 }
 
 /** P(speaking) at or above this shows the "speaking now" pulse. */
@@ -42,6 +46,7 @@ interface TrackSamples {
   t: number[];
   box: [number, number, number, number][];
   sp: (number | null)[];
+  em: (FaceEmotion | null)[];
   characterId: number | null;
 }
 
@@ -110,7 +115,13 @@ export class FaceBoxStore {
       ids.add(tr);
       let s = this.tracks.get(tr);
       if (!s) {
-        s = { t: [], box: [], sp: [], characterId: d.tracks[String(tr)]?.character_id ?? null };
+        s = {
+          t: [],
+          box: [],
+          sp: [],
+          em: [],
+          characterId: d.tracks[String(tr)]?.character_id ?? null,
+        };
         this.tracks.set(tr, s);
       }
       const t = d.t[i]!;
@@ -119,6 +130,7 @@ export class FaceBoxStore {
       s.t.splice(at, 0, t);
       s.box.splice(at, 0, d.box[i]!);
       s.sp.splice(at, 0, d.speaking?.[i] ?? null);
+      s.em.splice(at, 0, d.emotion?.[i] ?? null);
     }
     this.chunks.set(c, [...ids]);
   }
@@ -166,6 +178,7 @@ export class FaceBoxStore {
         characterId: s.characterId,
         character: s.characterId != null ? (this.characters.get(s.characterId) ?? null) : null,
         speaking: k >= 0 ? (s.sp[k] ?? null) : null,
+        emotion: k >= 0 ? (s.em[k] ?? null) : null,
       });
     }
     return out;

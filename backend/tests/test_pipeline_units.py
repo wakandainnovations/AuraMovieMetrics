@@ -62,7 +62,7 @@ def test_builtin_dag_and_profiles_validate() -> None:
         "asr", "diarization", "shots", "shot_embeddings", "credit_regions", "scenes",
         "translate", "transcript_qc", "credits_ocr", "credits_parse", "tmdb_enrich",
         "faces", "face_tracks", "face_clusters", "identity", "active_speaker", "speaker_identity",
-        "characters",
+        "characters", "facial_emotion", "speech_emotion", "text_emotion", "emotion_fusion",
     ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
@@ -85,6 +85,7 @@ def test_fingerprints_cascade_downstream() -> None:
         "credits_ocr", "credits_parse", "tmdb_enrich",  # credits_ocr sizes frames by the proxy
         "faces", "face_tracks", "face_clusters", "identity", "active_speaker", "speaker_identity",
         "characters",  # deep faces config
+        "facial_emotion", "text_emotion", "emotion_fusion",  # faces; text reads translate
     }  # fmt: skip
 
     reg2 = Registry()
@@ -98,7 +99,8 @@ def test_fingerprints_cascade_downstream() -> None:
                     "bgm_cues", "scenes", "asr", "diarization", "translate",
                     "transcript_qc",
                     "identity", "active_speaker", "speaker_identity",  # who speaks
-                    "characters"}  # fmt: skip  # names from the transcript
+                    "characters",  # names from the transcript
+                    "speech_emotion", "text_emotion", "emotion_fusion"}  # fmt: skip
     assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"} | audio_family
 
 
@@ -236,4 +238,5 @@ def test_taxonomy_inputs_refingerprint_only_the_audio_family(
         "asr", "diarization", "translate", "transcript_qc",  # all read the dialogue stem
         "identity", "characters",  # names and dialogue time come from the transcript
         "active_speaker", "speaker_identity",  # speech segments and voices
+        "speech_emotion", "text_emotion", "emotion_fusion",  # lines and music
     }  # fmt: skip

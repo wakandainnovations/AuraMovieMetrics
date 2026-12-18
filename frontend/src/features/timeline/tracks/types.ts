@@ -259,6 +259,8 @@ export interface LineOptions {
   color?: (p: Palette) => string;
   area?: boolean;
   unit?: string;
+  /** Draw a hairline at value 0 (signed series such as valence). */
+  zeroLine?: boolean;
 }
 
 function domainOf(h: SeriesHandle): [number, number] {
@@ -277,6 +279,10 @@ function drawSeriesLine(rc: RenderCtx, h: SeriesHandle, o: LineOptions, area: bo
   const y = (v: number) => height - pad - ((v - lo) / (hi - lo || 1)) * (height - 2 * pad);
   const color = o.color?.(colors) ?? colors.accent;
   const half = win.bucket / 2;
+  if (o.zeroLine && lo < 0 && hi > 0) {
+    ctx.fillStyle = colors.border;
+    ctx.fillRect(0, Math.round(y(0)), width, 1);
+  }
 
   // contiguous runs (gaps where a bucket has no finite samples)
   type Pt = { x: number; lo: number; hi: number; mean: number };

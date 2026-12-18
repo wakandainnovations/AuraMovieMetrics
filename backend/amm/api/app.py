@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from amm import __version__
 from amm.api import (
     credits,
+    emotion,
     faces,
     health,
     jobs,
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     app.include_router(credits.router, prefix="/api")
     app.include_router(faces.router, prefix="/api")
     app.include_router(speakers.router, prefix="/api")
+    app.include_router(emotion.router, prefix="/api")
     return app
 
 

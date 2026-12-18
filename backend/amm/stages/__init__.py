@@ -20,6 +20,11 @@ must be registered before it, so keep this order):
     face_tracks + diarization ─ active_speaker ─┐                                    (P10)
                      identity ─────────── speaker_identity ─ characters
     (characters uses speaker_identity's dialogue time; utterances get person + character)
+
+    proxy + face_tracks ─ facial_emotion ─┐                                          (P11)
+    audio_segmentation + diarization ─ speech_emotion ─┤
+    diarization + translate ─ text_emotion ────────────┴─ emotion_fusion
+    (emotion_fusion also reads active_speaker, characters, bgm_cues, audio_events, scenes)
 """
 
 # isort: off
@@ -51,5 +56,9 @@ from amm.stages import identity  # noqa: F401
 from amm.stages import active_speaker  # noqa: F401
 from amm.stages import speaker_identity  # noqa: F401
 from amm.stages import characters  # noqa: F401
+from amm.stages import facial_emotion  # noqa: F401
+from amm.stages import speech_emotion  # noqa: F401
+from amm.stages import text_emotion  # noqa: F401
+from amm.stages import emotion_fusion  # noqa: F401
 
 # isort: on

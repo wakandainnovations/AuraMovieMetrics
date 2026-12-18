@@ -190,7 +190,7 @@ def face_boxes(
     f = base / "faces" / "tracks.parquet"
     if not f.is_file():
         return {"from": t_from, "to": t_to, "fps": None, "t": [], "track": [], "box": [],
-                "tracks": {}}  # fmt: skip
+                "speaking": [], "emotion": [], "tracks": {}}  # fmt: skip
     tab = _boxes_table(str(f), f.stat().st_mtime)
     t = tab["t"]
     lo, hi = np.searchsorted(t, t_from, "left"), np.searchsorted(t, t_to, "left")  # [from, to)
@@ -211,6 +211,9 @@ def face_boxes(
     if plan:
         fps = plan.get("fps")
     speaking = _speaking(base, t[lo:hi], tracks, float(fps or 4.0))
+    from amm.api.emotion import face_emotions
+
+    emotion = face_emotions(base, t[lo:hi], tracks)
     return {
         "from": t_from,
         "to": t_to,
@@ -219,6 +222,7 @@ def face_boxes(
         "track": tracks.tolist(),
         "box": np.round(box, 4).tolist(),
         "speaking": speaking,
+        "emotion": emotion,
         "tracks": meta,
     }
 

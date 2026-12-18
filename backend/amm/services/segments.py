@@ -97,7 +97,10 @@ def _scene(r: Scene) -> Segment:
             "location": r.location,
             "time_of_day": r.time_of_day,
             "summary": r.summary,
-            "dominant_emotion": (r.audience_emotion or {}).get("dominant"),
+            # induced (P14) when it exists, else the expressed emotion (P11)
+            "dominant_emotion": (r.audience_emotion or {}).get("dominant")
+            or (r.expressed_emotion or {}).get("dominant"),
+            "expressed_emotion": _emotion_brief(r.expressed_emotion or {}),
             "confidence": r.confidence,
             "source": r.source,
             "region": r.region,
@@ -107,6 +110,20 @@ def _scene(r: Scene) -> Segment:
             "signals": b.get("signals") or {},
         },
     )
+
+
+def _emotion_brief(e: dict[str, Any]) -> dict[str, Any] | None:
+    if not e.get("family"):
+        return None
+    return {k: e.get(k) for k in ("family", "nuance", "intensity", "valence", "arousal", "neutral",
+                                  "rationale")} | {
+        "families": e.get("families") or {},
+        "nuances": e.get("nuances") or {},
+        "sources": {s: {"share": v.get("share"), "family": v.get("family"),
+                        "intensity": v.get("intensity")}
+                    for s, v in (e.get("sources") or {}).items()},
+        "peak": e.get("peak"),
+    }  # fmt: skip
 
 
 REGION_LABELS = {

@@ -21,6 +21,7 @@ import { registerTrack, type TrackData, type TrackDataCtx, type TrackDef } from 
 import type { SeriesCache, SeriesHandle } from '../series-cache';
 import type { ThumbIndex } from '../thumbnails';
 import './audio';
+import './emotion';
 import './speech';
 import { PRESENCE_LANES, usePresenceData } from './presence';
 import {

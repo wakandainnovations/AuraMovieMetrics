@@ -1,5 +1,6 @@
 export * from './client';
 export * from './credits';
+export * from './emotion';
 export * from './faces';
 export * from './health';
 export * from './jobs';

@@ -7,11 +7,17 @@
  *
  * P10: a face seen speaking (active speaker) gets a pulsing outer glow and a sound-wave mark in
  * its pill. Under reduced motion the glow is steady. Shape (the wave mark), not only color.
+ *
+ * P11: an emotion chip under the face (family color dot + "Joy · delight 62" text, so the label
+ * carries it, not the color) when the face reads clearly (intensity ≥ 25, not mostly neutral)
+ * and the box is at least 36 px wide.
  */
 import { useEffect } from 'react';
 
 import { characterColor, LEAD_ROLE_LABEL, shortLabelOf } from '@/design/characters';
+import { EMOTION_BY_ID, emotionColor } from '@/design/emotions';
 import { registerOverlay, type OverlayDrawArgs } from '@/features/player/overlays';
+import { isExpressive, type FaceEmotion } from '@/lib/api/emotion';
 import { fetchFaceBoxes, useCharacters } from '@/lib/api/faces';
 
 import { FaceBoxStore, type BoxAt, type CharacterLabel } from './face-store';
@@ -40,6 +46,39 @@ function drawWaves(ctx: CanvasRenderingContext2D, x: number, cy: number, pulse: 
     const hh = h * (0.6 + 0.4 * (i === 1 ? pulse : 1 - pulse));
     ctx.fillRect(x + i * 3.5, cy - hh / 2, 2, hh);
   });
+}
+
+const pretty = (s: string) => s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+
+/** The chip text for a face's emotion (exported for tests). */
+export function faceEmotionText(e: FaceEmotion): string {
+  const fam = EMOTION_BY_ID[e.family].label.split(' / ')[0];
+  return `${fam} · ${pretty(e.nuance)} ${Math.round(e.intensity)}`;
+}
+
+function drawEmotionChip(
+  ctx: CanvasRenderingContext2D,
+  e: FaceEmotion,
+  cx: number,
+  top: number,
+  minX: number,
+  maxX: number,
+) {
+  const text = faceEmotionText(e);
+  ctx.font = SMALL;
+  const w = ctx.measureText(text).width + 22;
+  const h = 18;
+  const x = Math.max(minX, Math.min(cx - w / 2, maxX - w));
+  ctx.fillStyle = 'rgba(11, 11, 15, 0.82)';
+  ctx.beginPath();
+  ctx.roundRect(x, top, w, h, 9);
+  ctx.fill();
+  ctx.fillStyle = emotionColor(e.family, 'dark');
+  ctx.beginPath();
+  ctx.arc(x + 9, top + h / 2, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#F2F2F5';
+  ctx.fillText(text, x + 16, top + h / 2 + 0.5);
 }
 
 export function drawFaces(ctx: CanvasRenderingContext2D, { t, content }: OverlayDrawArgs): void {
@@ -75,6 +114,12 @@ export function drawFaces(ctx: CanvasRenderingContext2D, { t, content }: Overlay
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    if (b.emotion && isExpressive(b.emotion) && w >= 36) {
+      const pillBelow = !!ch && y - 24 < content.y; // the name pill took the space under the box
+      const below = y + h + 4 + (pillBelow ? 24 : 0);
+      const top = below + 18 <= content.y + content.h ? below : y + h - 22;
+      drawEmotionChip(ctx, b.emotion, x + w / 2, top, content.x, content.x + content.w);
+    }
     if (!ch) continue;
     const role = ch.isLead && ch.role ? (LEAD_ROLE_LABEL[ch.role] ?? 'Lead') : null;
     ctx.font = FONT;

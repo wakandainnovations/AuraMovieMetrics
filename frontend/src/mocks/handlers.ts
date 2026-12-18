@@ -21,6 +21,7 @@ import type { SceneEdit } from '@/lib/api/scenes';
 import { SEGMENT_KINDS, type Segment, type SegmentKindName } from '@/lib/api/timeline';
 
 import { mockCredits } from './credits';
+import { mockEmotionWindow } from './emotion';
 import { faceHandlers, faceStateFor, namedTranscript, speakingPeople } from './faces';
 import { seedMovies } from './data';
 import {
@@ -444,6 +445,23 @@ function timelineHandlers(db: MockDb) {
         };
       }
       return HttpResponse.json({ movie_id: id, from_s: from, to_s: to, kinds: out });
+    }),
+    http.get('/api/movies/:id/emotion', ({ params, request }) => {
+      const id = Number(params.id);
+      const tl = timelineFor(db, id);
+      const q = new URL(request.url).searchParams;
+      const from = Number(q.get('from') ?? 0);
+      const to = Number(q.get('to') ?? 0);
+      if (!tl) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      return HttpResponse.json(mockEmotionWindow(tl.segments.scene, from, to, tl.duration));
+    }),
+    http.get('/api/movies/:id/emotion/summary', ({ params }) => {
+      const tl = timelineFor(db, Number(params.id));
+      if (!tl) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      return HttpResponse.json({
+        status: 'ok', summary: null,
+        scenes: tl.segments.scene.map((s) => ({ idx: s.data.idx, start_s: s.start_s, end_s: s.end_s, emotion: s.data.expressed_emotion })),
+      }); // prettier-ignore
     }),
     http.get('/api/movies/:id/transcript', ({ params, request }) => {
       const id = Number(params.id);
