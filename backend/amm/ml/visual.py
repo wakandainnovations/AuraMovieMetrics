@@ -48,6 +48,7 @@ class FlowStats:
     rot: float  # radians / s
     resid: float  # mean |flow - camera model| (subject motion), widths / s
     coverage: float  # fraction of pixels moving more than the noise floor
+    resid_p90: float = 0.0  # 90th percentile of subject motion: the fast parts (limbs, debris)
 
 
 def farneback(prev: np.ndarray, cur: np.ndarray, p: FlowParams) -> np.ndarray:
@@ -84,7 +85,8 @@ def flow_stats(flow: np.ndarray, dt: float, p: FlowParams) -> FlowStats:
     sol = _robust_lstsq(A, rhs)
     a, b, tx, ty = (float(s) for s in sol)
     res = (rhs - A @ sol).reshape(2, n)
-    resid = float(np.hypot(res[0], res[1]).mean())
+    rmag = np.hypot(res[0], res[1])
+    resid = float(rmag.mean())
     mag_px = np.hypot(flow[..., 0], flow[..., 1])
     return FlowStats(
         mag=float(mag_px.mean()) / w / dt,
@@ -94,7 +96,27 @@ def flow_stats(flow: np.ndarray, dt: float, p: FlowParams) -> FlowStats:
         rot=b / dt,
         resid=resid / dt,
         coverage=float((mag_px > p.noise_px).mean()),
+        resid_p90=float(np.quantile(rmag, 0.9)) / dt,
     )
+
+
+def native_motion(frames: np.ndarray, fps: float, p: FlowParams) -> tuple[float, float] | None:
+    """(p90 subject speed in widths / s, relative jitter of it) over consecutive grey frames
+    [n, h, w] at the film's own rate: the median over pairs of each pair's 90th-percentile
+    subject motion, and the median frame-to-frame change of that, relative to it. None below
+    four frames."""
+    if len(frames) < 4:
+        return None
+    dt = 1.0 / fps
+    r90 = np.array(
+        [
+            flow_stats(farneback(frames[k], frames[k + 1], p), dt, p).resid_p90
+            for k in range(len(frames) - 1)
+        ]
+    )
+    med = float(np.median(r90))
+    jitter = float(np.median(np.abs(np.diff(r90))) / max(med, 1e-6))
+    return med, jitter
 
 
 def _robust_lstsq(A: np.ndarray, b: np.ndarray, iters: int = 2) -> np.ndarray:

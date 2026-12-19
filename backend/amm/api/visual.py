@@ -18,7 +18,7 @@ from amm.api.deps import get_session
 from amm.api.movies import _get_movie, latest_outputs
 from amm.core.config import Settings, get_settings
 from amm.core.storage import movie_dir
-from amm.db.models import Shot
+from amm.db.models import Character, FaceTrack, Shot
 
 router = APIRouter(tags=["visual"])
 
@@ -76,6 +76,7 @@ def visual_summary(
                         "rationale": h.get("rationale"),
                     }
                 )
+    _who_is_on_screen(session, movie_id, hero)
     spans: list[dict[str, Any]] = []
     if pose.get("summary") and (base / pose["summary"]).is_file():
         spans = json.loads((base / pose["summary"]).read_text()).get("spans", [])
@@ -100,6 +101,36 @@ def visual_summary(
         "hero_shots": hero,
         "catalog": tag_catalog(),
     }
+
+
+def _who_is_on_screen(session: Session, movie_id: int, hero: list[dict[str, Any]]) -> None:
+    """Adds `on_screen` (named characters whose face tracks overlap the shot, by overlap) and
+    `lead_on_screen` (the P09 lead, rank 1) to each hero shot. Read at request time, so face
+    and character edits show at once; "hero shot" itself is camera treatment, not identity
+    (a low-angle slow-mo villain is one)."""
+    if not hero:
+        return
+    rows = session.execute(
+        select(FaceTrack.start_s, FaceTrack.end_s, Character.character_name, Character.lead_rank)
+        .join(Character, Character.id == FaceTrack.character_id)
+        .where(
+            FaceTrack.movie_id == movie_id,
+            FaceTrack.start_s < max(h["end_s"] for h in hero),
+            FaceTrack.end_s > min(h["start_s"] for h in hero),
+        )
+    ).all()
+    for h in hero:
+        seen: dict[str, float] = {}
+        lead = False
+        for a, b, name, rank in rows:
+            ov = min(b, h["end_s"]) - max(a, h["start_s"])
+            if ov <= 0:
+                continue
+            lead = lead or rank == 1
+            if name:
+                seen[name] = seen.get(name, 0.0) + ov
+        h["on_screen"] = sorted(seen, key=lambda n: -seen[n])
+        h["lead_on_screen"] = lead
 
 
 @router.get("/movies/{movie_id}/visual/shots/{idx}")

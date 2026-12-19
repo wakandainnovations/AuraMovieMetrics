@@ -84,6 +84,10 @@ export interface VisualSummary {
     score: number | null;
     slow_motion: number | null;
     rationale: string | null;
+    /** Named characters on screen (P09 face tracks), most screen time first. */
+    on_screen: string[];
+    /** The film's lead (P09 lead rank 1) is on screen: "hero shot" alone is camera treatment. */
+    lead_on_screen: boolean;
   }[];
   catalog: TagCatalog;
 }
