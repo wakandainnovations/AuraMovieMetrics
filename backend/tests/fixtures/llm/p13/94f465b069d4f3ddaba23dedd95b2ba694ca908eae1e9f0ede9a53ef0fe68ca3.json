@@ -1,0 +1,156 @@
+{
+ "data": {
+  "summary": "Six months later, at the temple festival at night, Vikram orders his men to kill Arjun. Arjun wins, declares the village belongs to those who sweat on it, and Raju announces that Vikram is finished and the village is free.",
+  "scene_types": [
+   {
+    "type": "climax",
+    "confidence": 0.9,
+    "why": "Final scene at 78-100% of the runtime resolves the showdown over the land, with heroic BGM."
+   },
+   {
+    "type": "fight",
+    "confidence": 0.6,
+    "why": "Vikram's order 'Kill him!' and the heroic high-energy BGM suggest a violent clash, though the keyframes are abstract."
+   },
+   {
+    "type": "hero_buildup",
+    "confidence": 0.5,
+    "why": "Arjun's line about the village belonging to the people is built to elevate him as the victor."
+   },
+   {
+    "type": "end_credits_tag",
+    "confidence": 0.3,
+    "why": "The closing declaration of freedom works as a final coda."
+   }
+  ],
+  "genre_mix": [
+   {
+    "genre": "action",
+    "weight": 0.5
+   },
+   {
+    "genre": "drama",
+    "weight": 0.2
+   },
+   {
+    "genre": "social_message",
+    "weight": 0.3
+   }
+  ],
+  "location": "village temple festival grounds",
+  "time_of_day": "night",
+  "narrative_function": {
+   "primary": "resolution",
+   "secondary": [
+    "confrontation",
+    "payoff"
+   ],
+   "why": "Raju's 'Vikram is finished! We are free!' ends the land conflict set up in S2 and S4."
+  },
+  "expressed_emotion": {
+   "family": "heroism",
+   "nuance": "triumph",
+   "intensity": 75,
+   "why": "Raju's 'We are free!' and Arjun's declaration show victory; Vikram's earlier 'Kill him!' shows rage."
+  },
+  "induced_emotion": {
+   "family": "heroism",
+   "nuance": "goosebumps",
+   "intensity": 80,
+   "why": "Heroic recurring BGM theme and the hero's victory over the landlord pay off the film's conflict."
+  },
+  "tonality": [
+   "inspirational",
+   "violent",
+   "celebratory",
+   "tense"
+  ],
+  "key_characters": [
+   "Arjun",
+   "Vikram",
+   "Raju"
+  ],
+  "dialogue_impact": [
+   {
+    "line": 18,
+    "kinds": [
+     {
+      "kind": "punch",
+      "score": 0.85
+     },
+     {
+      "kind": "quotable",
+      "score": 0.7
+     }
+    ],
+    "why": "A mass-style thematic declaration over heroic BGM."
+   },
+   {
+    "line": 19,
+    "kinds": [
+     {
+      "kind": "emotional_weight",
+      "score": 0.6
+     },
+     {
+      "kind": "punch",
+      "score": 0.5
+     }
+    ],
+    "why": "Raju's cry announces the villain's fall and the village's freedom."
+   },
+   {
+    "line": 17,
+    "kinds": [
+     {
+      "kind": "threat",
+      "score": 0.7
+     }
+    ],
+    "why": "Vikram's shouted order to kill sets off the final clash."
+   },
+   {
+    "line": 16,
+    "kinds": [
+     {
+      "kind": "exposition",
+      "score": 0.6
+     }
+    ],
+    "why": "Raju's narration sets the six-month time jump and the festival setting."
+   }
+  ],
+  "links": [
+   {
+    "scene": 4,
+    "kind": "setup_payoff",
+    "why": "Arjun's challenge to Vikram and the 'heroes die first' threat get their showdown."
+   },
+   {
+    "scene": 1,
+    "kind": "callback",
+    "why": "Arjun's vow that nobody will bow their head again is fulfilled."
+   },
+   {
+    "scene": 2,
+    "kind": "setup_payoff",
+    "why": "Vikram's land grab and oppression of Raju's family are ended."
+   },
+   {
+    "scene": 3,
+    "kind": "setup_payoff",
+    "why": "The temple setting returns and Meera's wish that Arjun survive is answered."
+   }
+  ],
+  "open_threads": [
+   "Meera's reunion with Arjun is not shown",
+   "What happens to the land and the villagers after Vikram's fall"
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 2343,
+  "output_tokens": 1161,
+  "cost_usd": 0.016835
+ }
+}

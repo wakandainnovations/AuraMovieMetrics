@@ -149,7 +149,7 @@ class CinematographyConfig(StageConfig):
 class CinematographyStage(Stage):
     name = "cinematography"
     version = "1"
-    depends_on = ("proxy", "shots", "visual_tags", "faces", "scenes")
+    depends_on = ("proxy", "shots", "visual_tags", "faces", "refine_scenes")
     resource = "gpu-heavy"
     config_model = CinematographyConfig
     label = "Cinematography"

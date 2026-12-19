@@ -8,6 +8,8 @@ import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { useUiStore } from '@/lib/store';
 
+import { LlmRunDialog } from '@/features/story/llm-run-dialog';
+
 import { JobMonitor } from './job-monitor';
 import { formatEta, JOB_STATUS, KIND_LABEL } from './meta';
 
@@ -80,7 +82,10 @@ export function MovieAnalysisPage() {
     <Page wide>
       <h1 className="sr-only">Analysis Monitor</h1>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-3">
+          <div className="flex justify-end">
+            <LlmRunDialog movieId={id} onJobCreated={select} />
+          </div>
           {current != null ? (
             <JobMonitor key={current} jobId={current} onJobCreated={select} showMovieLink={false} />
           ) : movie.isLoading || jobs.isLoading ? (

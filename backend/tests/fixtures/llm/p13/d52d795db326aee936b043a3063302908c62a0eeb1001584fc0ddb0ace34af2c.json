@@ -1,0 +1,154 @@
+{
+ "data": {
+  "summary": "Meera meets Arjun at the village temple, recalling their childhood, and warns him that Vikram's men watch the place. Arjun answers that caution has kept the village on its knees, and Meera asks him to come back alive.",
+  "scene_types": [
+   {
+    "type": "romance",
+    "confidence": 0.65,
+    "why": "Two-person exchange with childhood memory, teasing and a plea to return alive (L8, L9, L12)."
+   },
+   {
+    "type": "heroine_intro",
+    "confidence": 0.5,
+    "why": "Meera is first seen at 3:25 and is the lead heroine figure, with this scene as her first real appearance."
+   },
+   {
+    "type": "hero_buildup",
+    "confidence": 0.4,
+    "why": "Arjun's line about caution keeping the village on its knees (L11) elevates his resolve."
+   },
+   {
+    "type": "family_sentiment",
+    "confidence": 0.3,
+    "why": "The shared village and temple nostalgia gives an emotional, rooted tone."
+   }
+  ],
+  "genre_mix": [
+   {
+    "genre": "romance",
+    "weight": 0.4
+   },
+   {
+    "genre": "drama",
+    "weight": 0.35
+   },
+   {
+    "genre": "social_message",
+    "weight": 0.15
+   },
+   {
+    "genre": "thriller",
+    "weight": 0.1
+   }
+  ],
+  "location": "village temple",
+  "time_of_day": "unknown",
+  "narrative_function": {
+   "primary": "character_moment",
+   "secondary": [
+    "setup",
+    "escalation"
+   ],
+   "why": "The dialogue deepens the Arjun-Meera bond while the warning about Vikram's men raises the stakes."
+  },
+  "expressed_emotion": {
+   "family": "love",
+   "nuance": "longing",
+   "intensity": 55,
+   "why": "Meera's nostalgic question and her plea (L8, L12) show longing and worry, and Arjun answers warmly but firmly."
+  },
+  "induced_emotion": {
+   "family": "tension",
+   "nuance": "anticipation",
+   "intensity": 55,
+   "why": "The warning and the request to return alive make the audience expect a coming confrontation with Vikram."
+  },
+  "tonality": [
+   "romantic",
+   "serious",
+   "tense"
+  ],
+  "key_characters": [
+   "Arjun",
+   "Meera"
+  ],
+  "dialogue_impact": [
+   {
+    "line": 9,
+    "kinds": [
+     {
+      "kind": "humor",
+      "score": 0.3
+     },
+     {
+      "kind": "emotional_weight",
+      "score": 0.5
+     }
+    ],
+    "why": "A teasing, affectionate memory of the girl who rang the bells too loudly."
+   },
+   {
+    "line": 10,
+    "kinds": [
+     {
+      "kind": "threat",
+      "score": 0.4
+     },
+     {
+      "kind": "exposition",
+      "score": 0.6
+     }
+    ],
+    "why": "Reveals that Vikram's men watch the temple."
+   },
+   {
+    "line": 11,
+    "kinds": [
+     {
+      "kind": "punch",
+      "score": 0.7
+     },
+     {
+      "kind": "quotable",
+      "score": 0.6
+     }
+    ],
+    "why": "A defiant hero line built for claps, tying into his vow to end oppression."
+   },
+   {
+    "line": 12,
+    "kinds": [
+     {
+      "kind": "emotional_weight",
+      "score": 0.7
+     }
+    ],
+    "why": "Meera's plea to come back alive signals the danger ahead."
+   }
+  ],
+  "links": [
+   {
+    "scene": 1,
+    "kind": "continuation",
+    "why": "Arjun's vow that nobody will bow their head again is echoed in L11."
+   },
+   {
+    "scene": 2,
+    "kind": "setup_payoff",
+    "why": "Vikram's threat to the village is now felt through his men watching the temple."
+   }
+  ],
+  "open_threads": [
+   "Will Arjun confront Vikram and survive?",
+   "Vikram's men watching the temple",
+   "Arjun and Meera's romance",
+   "Meera's promise request: will Arjun come back alive?"
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 2200,
+  "output_tokens": 1104,
+  "cost_usd": 0.01598
+ }
+}

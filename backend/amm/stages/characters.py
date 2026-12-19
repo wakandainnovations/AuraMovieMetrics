@@ -45,7 +45,7 @@ class CharactersConfig(StageConfig):
 class CharactersStage(Stage):
     name = "characters"
     version = "3"  # 2: shot_s (in-shot screen time); 3: dialogue from speaker_identity (P10)
-    depends_on = ("identity", "faces", "scenes", "diarization", "speaker_identity")
+    depends_on = ("identity", "faces", "refine_scenes", "diarization", "speaker_identity")
     resource = "cpu"
     config_model = CharactersConfig
     label = "Characters & leads"

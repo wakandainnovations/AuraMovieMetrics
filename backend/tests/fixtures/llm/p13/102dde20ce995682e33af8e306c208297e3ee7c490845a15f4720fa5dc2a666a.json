@@ -1,0 +1,140 @@
+{
+ "data": {
+  "summary": "Arjun returns to his village to a hero's welcome, announced by Raju and chanted by a crowd. He vows that nobody will have to bow their head again.",
+  "scene_types": [
+   {
+    "type": "hero_intro",
+    "confidence": 0.9,
+    "why": "Raju announces 'Arjun is back', the crowd chants his name, and heroic BGM plays in the first 17% of the film."
+   },
+   {
+    "type": "opening",
+    "confidence": 0.6,
+    "why": "This is the first scene and it establishes the premise of the hero's return."
+   },
+   {
+    "type": "hero_buildup",
+    "confidence": 0.55,
+    "why": "The chanting and the vow line elevate Arjun over a recurring heroic theme."
+   }
+  ],
+  "genre_mix": [
+   {
+    "genre": "drama",
+    "weight": 0.5
+   },
+   {
+    "genre": "action",
+    "weight": 0.3
+   },
+   {
+    "genre": "social_message",
+    "weight": 0.2
+   }
+  ],
+  "location": "village",
+  "time_of_day": "day",
+  "narrative_function": {
+   "primary": "setup",
+   "secondary": [
+    "character_moment"
+   ],
+   "why": "It introduces the hero, his homecoming and his vow, which set up the main conflict."
+  },
+  "expressed_emotion": {
+   "family": "heroism",
+   "nuance": "swagger",
+   "intensity": 70,
+   "why": "Arjun's declarative lines and the crowd's chant show confidence and pride."
+  },
+  "induced_emotion": {
+   "family": "heroism",
+   "nuance": "goosebumps",
+   "intensity": 75,
+   "why": "The mass-style entry, the chanting and the heroic BGM at 0.8 energy are built to thrill the audience."
+  },
+  "tonality": [
+   "inspirational",
+   "serious",
+   "celebratory"
+  ],
+  "key_characters": [
+   "Arjun",
+   "Raju"
+  ],
+  "dialogue_impact": [
+   {
+    "line": 3,
+    "kinds": [
+     {
+      "kind": "punch",
+      "score": 0.85
+     },
+     {
+      "kind": "quotable",
+      "score": 0.6
+     },
+     {
+      "kind": "threat",
+      "score": 0.3
+     }
+    ],
+    "why": "The vow 'Nobody here will bow their head again' is a whistle-worthy hero line."
+   },
+   {
+    "line": 2,
+    "kinds": [
+     {
+      "kind": "punch",
+      "score": 0.7
+     },
+     {
+      "kind": "quotable",
+      "score": 0.6
+     },
+     {
+      "kind": "emotional_weight",
+      "score": 0.4
+     }
+    ],
+    "why": "'I left as a boy, I return as its son' is a classic homecoming declaration."
+   },
+   {
+    "line": 0,
+    "kinds": [
+     {
+      "kind": "exposition",
+      "score": 0.5
+     },
+     {
+      "kind": "punch",
+      "score": 0.3
+     }
+    ],
+    "why": "Raju announces the hero's return to the village."
+   },
+   {
+    "line": 1,
+    "kinds": [
+     {
+      "kind": "punch",
+      "score": 0.4
+     }
+    ],
+    "why": "The crowd chant of the name builds mass hype."
+   }
+  ],
+  "links": [],
+  "open_threads": [
+   "Who made the villagers bow their heads?",
+   "Why did Arjun leave the village as a boy?",
+   "Arjun's vow to end oppression"
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 1289,
+  "output_tokens": 903,
+  "cost_usd": 0.012148
+ }
+}

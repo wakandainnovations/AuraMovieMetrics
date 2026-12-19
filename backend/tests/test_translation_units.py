@@ -15,6 +15,7 @@ from amm.llm.provider import (
     FixtureProvider,
     LLMError,
     LLMResult,
+    UserContent,
     call_json,
     price,
     request_hash,
@@ -92,8 +93,8 @@ def test_call_json_cache_hit_skips_the_provider(tmp_path: Path) -> None:
         name, model = "counting", "m"
         calls = 0
 
-        def complete_json(self, system: str, user: str, schema: dict[str, Any], *,
-                          max_tokens: int) -> LLMResult:  # fmt: skip
+        def complete_json(self, system: str, user: UserContent, schema: dict[str, Any], *,
+                          max_tokens: int, effort: str | None = None) -> LLMResult:  # fmt: skip
             Counting.calls += 1
             return LLMResult(data={"ok": 1}, provider=self.name, model=self.model)
 

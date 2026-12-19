@@ -627,3 +627,58 @@ Elsewhere:
   aesthetic, hero_shots, palette, scale_mix, mood}`.
 - **Scenes** also get `location` (a label) and `time_of_day` from the tag votes. P13's LLM refines
   them.
+
+## LLM & story (P13)
+
+Four stages call an LLM (`backend/amm/llm`; Claude via the Anthropic SDK, else Ollama when no
+key is set): `refine_scenes` (Sonnet, merge/split review of scene boundaries), `scene_understanding`
+(Sonnet, per scene), `roles` (Opus) and `movie_synthesis` (Opus). Prompts are versioned files in
+`llm/prompts/`; vocabularies in `taxonomy/story.yaml` and `scene_types.yaml`. Every call is logged
+in `llm_calls`; answers are cached by request hash under `<movie>/llm/<purpose>/`, so a re-run only
+pays for requests that changed.
+
+Per-scene and per-line results ride on existing payloads:
+
+- scene segments: `data.scene_types[] = {type, confidence, why, source: llm | roles, label, group}`,
+  `data.genre_mix = {genre: weight}` (sums to 1), `data.llm = {summary, narrative_function,
+  narrative_secondary, narrative_why, expressed, induced ({family, nuance, intensity, why}),
+  tonality, key_characters, links [{scene (1-based), kind, why}], open_threads, model, prompt}`
+  (`null` before the stage ran);
+- utterance segments `data.impact` and transcript lines `impact`: `{kinds: {punch | humor |
+  quotable | threat | emotional_weight | exposition: 0–1}, top, why, scene, source, prompt}`.
+
+### GET /api/movies/{id}/llm/estimate?profile=
+
+Dry run, no API call: `{movie_id, scenes, exact, stages: [{stage, provider, model, calls,
+cached_calls, input_tokens, output_tokens, images, cost_usd, note}], total_usd, spent_usd,
+budget_usd, budget_default_usd, within_budget, note, llm_key_set}`. Cached requests cost 0.
+Before scenes exist it is a rough figure from the runtime (`exact: false`).
+
+### PUT /api/movies/{id}/llm/budget
+
+Body `{budget_usd: number | null}` (null = the default from `llm/models.yaml`, $10). Returns
+`{movie_id, budget_usd, custom, spent_usd}`. The budget caps the movie's cumulative Claude spend.
+
+### POST /api/movies/{id}/llm/run
+
+Body `{max_cost_usd?: number, profile?: string}`. Queues a job (`kind: "llm"`) up to
+`movie_synthesis`; stale upstream stages run too, fresh ones are skipped. `201 {job, estimate}`;
+`402` if the estimate would pass the budget; `409` if the estimate rose more than 5% above
+`max_cost_usd`, or a job is already active (`job_id`).
+
+### GET /api/movies/{id}/story
+
+`{movie_id, stages: {refine_scenes | scene_understanding | roles | movie_synthesis: {done,
+metrics}}, characters: [{id, name, story_role, story: {confidence, why, key}, lead_rank,
+screen_time_s, actor}], roles, themes: [{theme, role, character, confidence, why}],
+key_segments: [{kind, start_scene, end_scene (0-based), start_s, end_s, confidence, why}],
+synthesis: {logline, plot_summary, acts, themes, genre, tone, target_audience, what_worked,
+what_didnt, meta} | null}`.
+
+### GET /api/llm/costs?days=30&recent=50
+
+The cost dashboard: `{days, totals: {calls, cached_calls, errors, cost_usd, input_tokens,
+output_tokens, cache_read_tokens, cache_write_tokens, images, cache_hit_rate, latency_p50_ms,
+latency_p90_ms}, by_movie: [{movie_id, title, budget_usd, …}], by_purpose, by_model, by_day,
+recent: [{id, at, movie_id, title, provider, model, purpose, stage, tokens…, cost_usd,
+latency_ms, cached, error}], budget_default_usd, purposes}`.

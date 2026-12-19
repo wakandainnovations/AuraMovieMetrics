@@ -23,6 +23,7 @@ import { SEGMENT_KINDS, type Segment, type SegmentKindName } from '@/lib/api/tim
 import { mockCredits } from './credits';
 import { mockEmotionWindow } from './emotion';
 import { mockShotDetail, mockVisualSummary } from './visual';
+import { mockCosts, mockEstimate, mockStory } from './story';
 import { faceHandlers, faceStateFor, namedTranscript, speakingPeople } from './faces';
 import { seedMovies } from './data';
 import {
@@ -191,6 +192,17 @@ export interface MockDb {
   movies: MovieSummary[];
   jobs: MockJob[];
   latencyMs: number;
+}
+
+/** P13 mock LLM state per mock DB: custom budgets and spend so far, by movie id. */
+const llmState = new WeakMap<MockDb, { budget: Map<number, number>; spent: Map<number, number> }>();
+function llm(db: MockDb) {
+  let st = llmState.get(db);
+  if (!st) {
+    st = { budget: new Map(), spent: new Map() };
+    llmState.set(db, st);
+  }
+  return st;
 }
 
 export function createDb(opts: { latencyMs?: number } = {}): MockDb {
@@ -464,6 +476,80 @@ function timelineHandlers(db: MockDb) {
         scenes: tl.segments.scene.map((s) => ({ idx: s.data.idx, start_s: s.start_s, end_s: s.end_s, emotion: s.data.expressed_emotion })),
       }); // prettier-ignore
     }),
+    // ---- P13 LLM + story
+    http.get('/api/movies/:id/llm/estimate', ({ params }) => {
+      const id = Number(params.id);
+      const tl = timelineFor(db, id);
+      if (!tl) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      return HttpResponse.json(
+        mockEstimate(
+          id,
+          tl.segments.scene.length,
+          llm(db).spent.get(id) ?? 1.58,
+          llm(db).budget.get(id) ?? 10,
+        ),
+      );
+    }),
+    http.put('/api/movies/:id/llm/budget', async ({ params, request }) => {
+      const id = Number(params.id);
+      const body = (await request.json()) as { budget_usd: number | null };
+      if (body.budget_usd == null) llm(db).budget.delete(id);
+      else llm(db).budget.set(id, body.budget_usd);
+      return HttpResponse.json({
+        movie_id: id,
+        budget_usd: llm(db).budget.get(id) ?? 10,
+        custom: body.budget_usd != null,
+        spent_usd: llm(db).spent.get(id) ?? 1.58,
+      });
+    }),
+    http.post('/api/movies/:id/llm/run', async ({ params, request }) => {
+      const m = db.movies.find((x) => x.id === Number(params.id));
+      const tl = m && timelineFor(db, m.id);
+      if (!m || !tl) return HttpResponse.json({ detail: 'Movie not found' }, { status: 404 });
+      const body = (await request.json()) as { max_cost_usd?: number };
+      const est = mockEstimate(
+        m.id,
+        tl.segments.scene.length,
+        llm(db).spent.get(m.id) ?? 1.58,
+        llm(db).budget.get(m.id) ?? 10,
+      );
+      if (!est.within_budget)
+        return HttpResponse.json(
+          {
+            detail: 'Estimated cost would pass the budget. Raise the budget first.',
+            estimate: est,
+          },
+          { status: 402 },
+        );
+      if (body.max_cost_usd != null && est.total_usd > body.max_cost_usd * 1.05 + 0.01)
+        return HttpResponse.json(
+          { detail: `The estimate is now $${est.total_usd.toFixed(2)}.`, estimate: est },
+          { status: 409 },
+        );
+      const active = db.jobs.find(
+        (j) => j.movie_id === m.id && (j.status === 'queued' || j.status === 'running'),
+      );
+      if (active)
+        return HttpResponse.json(
+          {
+            detail: `“${m.title}” already has job #${active.id} ${active.status}`,
+            job_id: active.id,
+          },
+          { status: 409 },
+        );
+      const nj = newJob(db, m, 'llm');
+      db.jobs.push(nj);
+      return HttpResponse.json({ job: publicJob(nj), estimate: est }, { status: 201 });
+    }),
+    http.get('/api/movies/:id/story', ({ params }) => {
+      const id = Number(params.id);
+      const tl = timelineFor(db, id);
+      if (!tl) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      return HttpResponse.json(mockStory(id, tl.segments.scene));
+    }),
+    http.get('/api/llm/costs', ({ request }) =>
+      HttpResponse.json(mockCosts(Number(new URL(request.url).searchParams.get('days') ?? 30))),
+    ),
     http.get('/api/movies/:id/visual/summary', ({ params }) => {
       const tl = timelineFor(db, Number(params.id));
       if (!tl) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });

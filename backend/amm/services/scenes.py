@@ -39,6 +39,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict
 
 PLAN_JSON = "scenes/plan.json"
+REFINEMENTS_JSON = "scenes/refinements.json"  # P13 refine_scenes: LLM merges/splits
 EDIT_TARGET = "scene"
 EDIT_FIELD = "boundary"
 
@@ -414,6 +415,54 @@ def refine_scenes(plan: ScenePlan, inp: SceneInputs, cfg: ScenesConfig) -> Scene
 
 
 # --------------------------------------------------------------------------------------------
+# P13 refinements (LLM merges/splits, saved by the refine_scenes stage)
+# --------------------------------------------------------------------------------------------
+def plan_key(plan: ScenePlan) -> str:
+    """Identifies the automatic plan a refinements file was made for."""
+    import hashlib
+
+    blob = json.dumps([[round(c.t, 3), c.source] for c in plan.chosen] + [len(plan.bounds)])
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def load_refinements(movie_dir: Path, plan: ScenePlan) -> list[dict[str, Any]]:
+    """The applied LLM refinements for this plan ([] when none, or made for another plan)."""
+    f = movie_dir / REFINEMENTS_JSON
+    if not f.is_file():
+        return []
+    try:
+        data = json.loads(f.read_text())
+    except (OSError, json.JSONDecodeError):
+        return []
+    if data.get("plan_key") != plan_key(plan):
+        return []
+    return [r for r in data.get("applied", []) if r.get("op") in ("merge", "split")]
+
+
+def apply_refinements(plan: ScenePlan, refinements: Sequence[dict[str, Any]]) -> ScenePlan:
+    """A copy of the plan with LLM merges (boundary removed) and splits (boundary added, source
+    `refined:llm`). Region and human boundaries are never touched here."""
+    if not refinements:
+        return plan
+    bounds = np.asarray(plan.bounds, dtype=np.float64)
+    chosen = {round(c.t, 4): c for c in plan.chosen}
+    for r in refinements:
+        t = round(float(r["t"]), 4)
+        if r["op"] == "merge":
+            c = chosen.get(t)
+            if c is not None and c.source in ("auto", "max_split"):
+                del chosen[t]
+        elif r["op"] == "split" and t not in chosen and len(bounds):
+            i = int(np.argmin(np.abs(bounds - t)))
+            sig = {k: v[i] for k, v in plan.signals.items()}
+            chosen[t] = Choice(t, round(float(r.get("confidence", 0.0)), 3), "refined:llm",
+                               f"LLM split: {r.get('why', '')}".strip(), sig, i + 1)  # fmt: skip
+    out = ScenePlan.from_json(plan.to_json())
+    out.chosen = sorted(chosen.values(), key=lambda c: c.t)
+    return out
+
+
+# --------------------------------------------------------------------------------------------
 # Human edits
 # --------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
@@ -633,6 +682,7 @@ def rederive(session: Any, movie_dir: Path, movie_id: int) -> tuple[int, list[Ed
     if not plan_path.is_file() or not shots_path.is_file():
         raise PlanMissingError("scenes have not been computed for this movie yet")
     plan = ScenePlan.from_json(json.loads(plan_path.read_text()))
+    plan = apply_refinements(plan, load_refinements(movie_dir, plan))
     shots = json.loads(shots_path.read_text())["shots"]
     choices, outcomes = apply_edits(plan, load_edits(session, movie_id))
     rows = build_scenes(choices, shots, plan.duration, load_regions(session, movie_id))

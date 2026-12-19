@@ -62,8 +62,9 @@ def test_builtin_dag_and_profiles_validate() -> None:
         "asr", "diarization", "shots", "shot_embeddings", "credit_regions", "scenes",
         "translate", "transcript_qc", "credits_ocr", "credits_parse", "tmdb_enrich",
         "faces", "face_tracks", "face_clusters", "identity", "active_speaker", "speaker_identity",
-        "characters", "visual_tags", "cinematography", "facial_emotion", "speech_emotion",
-        "text_emotion", "emotion_fusion", "pose_energy",
+        "refine_scenes", "characters", "visual_tags", "cinematography", "facial_emotion",
+        "speech_emotion", "text_emotion", "emotion_fusion", "pose_energy",
+        "scene_understanding", "roles", "movie_synthesis",  # P13
     ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
@@ -88,6 +89,7 @@ def test_fingerprints_cascade_downstream() -> None:
         "characters",  # deep faces config
         "facial_emotion", "text_emotion", "emotion_fusion",  # faces; text reads translate
         "visual_tags", "cinematography", "pose_energy",  # scenes / the proxy
+        "refine_scenes", "scene_understanding", "roles", "movie_synthesis",  # P13: scenes
     }  # fmt: skip
 
     reg2 = Registry()
@@ -104,7 +106,9 @@ def test_fingerprints_cascade_downstream() -> None:
                     "characters",  # names from the transcript
                     "speech_emotion", "text_emotion", "emotion_fusion",
                     "visual_tags", "cinematography",  # scene spans
-                    "pose_energy"}  # song regions  # fmt: skip
+                    "pose_energy",  # song regions
+                    "refine_scenes", "scene_understanding", "roles",
+                    "movie_synthesis"}  # P13  # fmt: skip
     assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"} | audio_family
 
 
@@ -244,4 +248,5 @@ def test_taxonomy_inputs_refingerprint_only_the_audio_family(
         "active_speaker", "speaker_identity",  # speech segments and voices
         "speech_emotion", "text_emotion", "emotion_fusion",  # lines and music
         "visual_tags", "cinematography", "pose_energy",  # scenes, song regions
+        "refine_scenes", "scene_understanding", "roles", "movie_synthesis",  # P13
     }  # fmt: skip

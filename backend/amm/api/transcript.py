@@ -69,6 +69,9 @@ class UtteranceOut(BaseModel):
     emotion: dict[str, Any] | None = Field(
         None, description="Fused expressed emotion of the line (P11): face + voice + text"
     )
+    impact: dict[str, Any] | None = Field(
+        None, description="Dialogue impact (P13 LLM): {kinds: {punch: 0.8, …}, top, why, scene}"
+    )
 
 
 class Speaker(BaseModel):
@@ -149,6 +152,7 @@ def _out(
         flags=list(d.get("flags") or []),
         match=match,
         emotion=compact(d.get("emotion") or {}),
+        impact=dict(r.impact) if r.impact else None,
     )
 
 

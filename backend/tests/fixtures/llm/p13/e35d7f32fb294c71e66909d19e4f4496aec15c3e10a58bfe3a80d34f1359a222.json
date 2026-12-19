@@ -1,0 +1,96 @@
+{
+ "data": {
+  "roles": [
+   {
+    "character": "C1",
+    "role": "hero",
+    "confidence": 0.95,
+    "why": "Lead #1, staged hero welcome in S1, confronts and defeats Vikram in S4-S5."
+   },
+   {
+    "character": "C2",
+    "role": "heroine",
+    "confidence": 0.8,
+    "why": "Only female lead, romantic temple scene with Arjun in S3."
+   },
+   {
+    "character": "C3",
+    "role": "villain",
+    "confidence": 0.95,
+    "why": "Ruthless landlord who threatens villagers and burns the granary in S2, orders Arjun killed in S5."
+   },
+   {
+    "character": "C4",
+    "role": "sidekick",
+    "confidence": 0.6,
+    "why": "Announces Arjun in S1 and the village's freedom in S5, and pleads as a villager in S2."
+   }
+  ],
+  "themes": [
+   {
+    "theme": 1,
+    "role": "hero_theme",
+    "character": "C1",
+    "confidence": 0.85,
+    "why": "Heroic mood, plays over the hero intro (S1) and the climax fights (S5), with Arjun on screen most."
+   },
+   {
+    "theme": 2,
+    "role": "villain_theme",
+    "character": "C3",
+    "confidence": 0.85,
+    "why": "Scary mood, Vikram on screen 97% of the time, first heard at his intro in S2."
+   }
+  ],
+  "key_segments": [
+   {
+    "kind": "hero_intro",
+    "start_scene": 1,
+    "end_scene": 1,
+    "confidence": 0.9,
+    "why": "S1 stages Arjun's return with a crowd chanting, Raju's announcement and a vow."
+   },
+   {
+    "kind": "villain_intro",
+    "start_scene": 2,
+    "end_scene": 2,
+    "confidence": 0.85,
+    "why": "S2 establishes Vikram's menace through threats and the burning of the granary."
+   },
+   {
+    "kind": "heroine_intro",
+    "start_scene": 3,
+    "end_scene": 3,
+    "confidence": 0.75,
+    "why": "Meera first appears at the temple in S3."
+   },
+   {
+    "kind": "hero_buildup",
+    "start_scene": 4,
+    "end_scene": 4,
+    "confidence": 0.65,
+    "why": "Arjun's mass warning to Vikram in S4."
+   },
+   {
+    "kind": "pre_climax",
+    "start_scene": 4,
+    "end_scene": 4,
+    "confidence": 0.65,
+    "why": "The S4 confrontation sets up the final fight."
+   },
+   {
+    "kind": "climax",
+    "start_scene": 5,
+    "end_scene": 5,
+    "confidence": 0.9,
+    "why": "S5 festival fight in which Arjun defeats Vikram and the village is freed."
+   }
+  ]
+ },
+ "recorded_from": "claude-opus-5-5",
+ "usage": {
+  "input_tokens": 1530,
+  "output_tokens": 782,
+  "cost_usd": 0.022168
+ }
+}

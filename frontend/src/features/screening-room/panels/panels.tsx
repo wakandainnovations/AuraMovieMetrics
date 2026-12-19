@@ -34,6 +34,9 @@ import { useScreening } from '../context';
 import { EmotionPanel } from '@/features/emotion/emotion-panel';
 import { OnScreenPanel } from '@/features/faces/onscreen-panel';
 import { ShotVisualDebug } from '@/features/visual/shot-debug';
+import { LlmRunDialog } from '@/features/story/llm-run-dialog';
+import { GenreMixBar, SceneStory, SceneTypeBadges } from '@/features/story/story-ui';
+import type { SceneLLM, SceneTypeCall } from '@/lib/api';
 
 import { AudioPanel } from './audio-panel';
 import { TranscriptPanel } from './transcript-panel';
@@ -108,7 +111,9 @@ function CurrentScenePanel() {
       <p className="text-xs text-ink-subtle">Between {scenes?.length ? 'scenes' : 'chapters'}.</p>
     );
   const isScene = !!scenes?.length;
-  const types = (cur.data.scene_types as { type: string; confidence: number }[] | undefined) ?? [];
+  const types = (cur.data.scene_types as SceneTypeCall[] | undefined) ?? [];
+  const llm = (cur.data.llm as SceneLLM | null | undefined) ?? null;
+  const genreMix = (cur.data.genre_mix as Record<string, number> | undefined) ?? {};
   const conf = typeof cur.data.confidence === 'number' ? cur.data.confidence : null;
   const source = typeof cur.data.boundary_source === 'string' ? cur.data.boundary_source : null;
   const rationale = typeof cur.data.rationale === 'string' ? cur.data.rationale : null;
@@ -144,14 +149,26 @@ function CurrentScenePanel() {
           )}
         </div>
       )}
-      {types.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {types.slice(0, 4).map((t) => (
-            <Badge key={t.type} tone="outline">
-              {t.type.replace(/_/g, ' ')} {Math.round(t.confidence * 100)}%
-            </Badge>
-          ))}
-        </div>
+      <SceneTypeBadges types={types} />
+      {Object.keys(genreMix).length > 0 && <GenreMixBar mix={genreMix} />}
+      {isScene && !llm && !scenes?.some((s) => s.data.llm) && (
+        <LlmRunDialog
+          movieId={movieId}
+          trigger={
+            <Button size="sm" variant="outline">
+              Understand scenes…
+            </Button>
+          }
+        />
+      )}
+      {llm && (
+        <SceneStory
+          llm={llm}
+          onScene={(n) => {
+            const target = list[n - 1];
+            if (target) player.seek(target.start_s + 1e-3);
+          }}
+        />
       )}
       {keyframes.length > 0 && (
         <ul aria-label="Keyframes in this scene" className="grid grid-cols-4 gap-1">

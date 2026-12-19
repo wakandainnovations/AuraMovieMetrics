@@ -81,7 +81,7 @@ def load_tag_vectors(
 class VisualTagsStage(Stage):
     name = "visual_tags"
     version = "1"
-    depends_on = ("shots", "shot_embeddings", "scenes")
+    depends_on = ("shots", "shot_embeddings", "refine_scenes")
     resource = "cpu"
     config_model = VisualTagsConfig
     label = "Visual tags"

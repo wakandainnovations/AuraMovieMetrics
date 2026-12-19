@@ -21,7 +21,7 @@
 | P10 | Active speaker / named transcript | ✅ done | 2026-12-18 | branch `p10-active-speaker` → main (`c367656`) |
 | P11 | Emotion engine | ✅ done | 2026-12-18 | branch `p11-emotion` → main (`47d182f`) |
 | P12 | Visual & cinematography | ✅ done | 2026-12-19 | branch `p12-visual` → main (`f89777e`) |
-| P13 | LLM scene understanding | ⬜ todo | | |
+| P13 | LLM scene understanding | ✅ done | 2026-12-19 | branch `p13-llm-scenes` → main |
 | P14 | Virtual Audience + scores + rubrics | ⬜ todo | | |
 | P15 | Songs module | ⬜ todo | | |
 | P16 | Screening Room v2 | ⬜ todo | | |
@@ -199,6 +199,15 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-19 | Pose = **RTMO-s** (one-stage, Apache-2.0, ONNX via onnxruntime, CPU or CoreML, sha256-pinned) instead of RTMPose (needs a detector) or MediaPipe (single person). It runs only in song regions (P06) and fight spans (fight audio events plus shots with the fight/weapon tags ON). Synchronisation = mirror-invariant limb-angle similarity between dancers; fight intensity = 0.4 energy + 0.25 strikes + 0.15 proximity + 0.2 audio hits | One model finds and poses every dancer; 49 ms per frame on CoreML |
 | 2026-12-19 | Visual mood provider `@visual_mood("cinematography")`: per shot, the mood tag through `mood_families` plus cues (low key → fear/tension, warm saturated → joy, hero shot → heroism, high motion → excitement…) and tag cues (fire → tension), duration-weighted per scene. `emotion_fusion` → v2, depending on `cinematography` | Closes the P11 hook. SigLIP's mood is weak, so it stays a modest nudge (scene weight 0.5) |
 | 2026-12-19 | Migration 0008: `shots.cinematography` and `scenes.visual` JSONB. Existing columns are filled too (`shot_type`, `camera_motion`, `motion_energy`, `color_palette`, `aesthetic_score`, `clip_tags`, `scenes.location`, `scenes.time_of_day`) | The full records with rationale need a home; the flat columns keep simple queries simple |
+| 2026-12-19 | **`refine_scenes` runs before scene understanding**, right after `translate` + `speaker_identity`. `characters`, `visual_tags`, `cinematography` and `emotion_fusion` now depend on it (not on `scenes`) | The prompt numbers it after scene understanding. Running it first means every per-scene result (and every LLM call) uses the final boundaries, so nothing is paid for twice |
+| 2026-12-19 | LLM merges/splits are stored in `scenes/refinements.json`, keyed by the plan (`plan_key`), and reapplied on every derive (the scenes stage and the human-edit `rederive`), before human edits. Only decisions with confidence ≥ `apply_threshold` (0.75) are applied; the rest are logged as `below_threshold` | A human edit or a scenes rerun must not lose them, and a changed plan must not reuse stale ones. Humans still have the last word |
+| 2026-12-19 | **An LLM stage never reads its own downstream.** `refine_scenes` sees only the transcript speakers, plan signals and frames (no character rows or face identities; `FilmEvidence(with_characters=False)`); scene understanding does not see BGM theme roles; roles does not see the key-segment scene types it wrote | Found live: refine read the character table that `characters` rewrites after every refine, so each rerun asked differently, decided differently and re-ran scene understanding for $1.3. Now a second run of the whole chain is all cache hits ($0, verified on Maamannan and in `test_story_pipeline`) |
+| 2026-12-19 | "Story so far" = every earlier scene's one-line `S# time [types] summary` plus the most recent open threads, built from this run's answers; the calls are sequential | Deterministic and cache-friendly; an LLM-rewritten running summary would add calls and drift |
+| 2026-12-19 | Models: Sonnet 5.5 for refine and per-scene (effort medium), Opus 5.5 for roles and synthesis (effort high). Structured outputs (`output_config.format` json_schema, `strict_schema` strips unsupported keywords); Pydantic validates, clamps and drops out-of-vocabulary labels; one retry with the validation error. Server-side refusal fallback on (`fallbacks: "default"`). System prompt + taxonomy cached (`cache_control` ephemeral) | Opus for the two film-level judgements; Sonnet is ~half the price per scene. Cache reads were 90% of scene-understanding input tokens on Maamannan |
+| 2026-12-19 | **Budget = cumulative per-movie spend cap**: default $10 (`llm/models.yaml`), per-movie override `movies.llm_budget_usd`. Only Claude calls count. A call that would pass it raises `BudgetExceeded` (refine degrades to "no changes", the other stages fail non-retryably). `POST /llm/run` refuses with 402 past the budget and 409 when the estimate rose >5% above the amount the user confirmed | The user sees and confirms a dollar figure before anything is sent |
+| 2026-12-19 | The dry-run estimate is **offline** (tokens from character counts and image size w×h/750, output = mean of ≥3 earlier calls of that purpose, else the yaml default) and detects cached requests exactly by hashing what would be sent | No API call (count_tokens) just to show a number; it computes in ~3 s. On Maamannan it said $2.70 before the first run (real: $1.73); output defaults were then lowered |
+| 2026-12-19 | Key segments have rubric descriptions in `taxonomy/story.yaml` (1.1.0), rendered into the roles prompt (v2). The interval block must run through its cliffhanger to the last scene before the break; a deciding fight is part of the climax | Roles v1 stopped the interval one scene early (72:41 vs the 78:54 break) and called the climax fight "pre-climax" |
+| 2026-12-19 | Tests replay recorded Claude answers (`tests/fixtures/llm/p13/`, by request hash) through `FixtureProvider`. `AMM_LLM_RECORD=1` records only missing fixtures through `RecordingProvider` | No live calls in tests (CLAUDE.md), and re-recording after a prompt change only pays for what changed |
 
 ## Hand-off notes (latest first)
 
@@ -211,6 +220,90 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P13 — LLM scene understanding (2026-12-19)
+
+- **Built:**
+  - `backend/amm/llm`: provider layer on the Anthropic SDK (Claude) with an Ollama fallback
+    (`provider: auto` = Claude when a key is set) and a `fixture` provider for tests.
+    Structured outputs validated by Pydantic, retries, a 60 s sliding-window rate limiter
+    (40 rpm / 400k input tokens), the on-disk content-hash response cache, every call in
+    `llm_calls` (tokens, cache read/write, images, cost, latency, stage), prompt caching of
+    the system prompt + taxonomy, streaming above 16k max tokens, refusal / max_tokens
+    handling. Per-movie budget + offline dry-run estimate (`llm/budget.py`). Versioned prompts
+    in `llm/prompts/*.md` (front matter + `=== system ===` / `=== user ===`); the purpose
+    logged is `<name>-v<version>`.
+  - Stages (all versioned, idempotent, cached):
+    - `refine_scenes` (Sonnet): candidates = weak/short auto boundaries (merge?) and the best
+      unchosen boundaries in long scenes (split?), batched 6 per call with lines, signals and a
+      frame either side. Applied ≥ 0.75, logged in `scenes/refinements.json` and the job log.
+    - `scene_understanding` (Sonnet): per scene 4–8 letterbox-cropped keyframes (512 px), the
+      named transcript (original | English, numbered lines), sound shares and events, BGM cues,
+      songs, characters on screen with lead flags, the fused emotion and visual signals, plus
+      the story so far. Returns types (+confidence, why), genre mix, location / time, summary,
+      narrative function, expressed vs induced emotion, tonality, dialogue impact per notable
+      line, setup/payoff links and open threads. Writes `scenes.scene_types` (source `llm`),
+      `genre_mix`, `summary`, `location`, `time_of_day`, `llm_analysis`, `utterances.impact`.
+    - `roles` (Opus): hero / heroine / villains / comic & supporting roles, BGM theme → role +
+      character, key segments (hero intro, build-ups, heroine / villain intro, interval block,
+      pre-climax, climax, songs). Writes `characters.story_role/story`,
+      `bgm_cues.theme_role/associated_character_id`, key-segment scene types (source `roles`),
+      `movies.story`.
+    - `movie_synthesis` (Opus): logline, plot summary, acts, themes, genre, tone, target
+      audience, what worked / what didn't (each with scene numbers and why).
+  - Migration 0009 (`llm_calls.stage/images/cache_write_tokens`, `movies.llm_budget_usd/story`,
+    `characters.story_role/story`). Taxonomy `story.yaml` (+ loader).
+  - API (docs/API.md "LLM & story"): `GET /movies/{id}/llm/estimate`, `PUT …/llm/budget`,
+    `POST …/llm/run`, `GET …/story`, `GET /llm/costs`. Scene segments carry `data.llm`,
+    `data.genre_mix` and type labels/groups; utterances and transcript lines carry `impact`.
+  - UI: Current Scene card (type badges with why, genre mix bar, summary, narrative function,
+    on-screen vs audience emotion, links that seek), impact chips on transcript lines,
+    **Scene types** and **Key segments** timeline tracks, the "LLM understanding" dry-run
+    dialog with the budget (Analysis page; "Understand scenes…" in the Current Scene card),
+    the cost dashboard in Settings.
+- **Key files:** `backend/amm/llm/{provider,budget,schema,prompts}.py`, `llm/prompts/*.md`,
+  `llm/models.yaml`; `amm/services/{story_evidence,story_models,scene_understanding,
+  scene_refine,story_roles,movie_synthesis,llm_costs}.py`; `amm/stages/{_llm,refine_scenes,
+  story}.py`; `amm/api/llm.py`; `taxonomy/story.{yaml,py}`; migration `0009_llm_story.py`;
+  `frontend/src/features/story/*`, `src/features/timeline/tracks/story.ts`,
+  `src/lib/api/story.ts`, `src/mocks/story.ts`.
+- **How to verify:**
+  - `make test` (`tests/test_story_pipeline.py`: the four stages end to end on a synthetic
+    six-scene film replaying 8 recorded Claude answers, a second full pass all cache hits, the
+    API, the budget 402/409 gates; `src/features/story/story.test.tsx`), `make lint`.
+  - On a film: Analysis page → "LLM understanding" → check the estimate → Run (needs a worker).
+    Or `amm rerun --movie <id> --stage refine_scenes --downstream`.
+  - Screenshots: `docs/screenshots/p13/`.
+- **Deviations:** `refine_scenes` runs before scene understanding (see decisions). The estimate
+  is offline. "Story so far" is the list of earlier scene summaries, not an LLM summary.
+- **Known issues / TODO:**
+  - LLM answers vary between cold runs: refine applied 2 splits, then 1 merge + 1 split, then
+    nothing (the 7:30 split scored 0.70 without on-screen names) — the cache makes each film
+    stable once run, but the threshold (0.75) may deserve calibration against human edits.
+  - Hero intro and villain intro share Maamannan's scene 11 (4:02–8:07: the greyhound race
+    and Veera's gym intro are one auto scene).
+  - The title character Maamannan (Vadivelu, P09 lead #1) is cast as `family`, Athiveeran as
+    hero. Defensible (the marketing hero), but a "protagonist" role may be wanted later.
+  - Video playback in the Screening Room showed a spinner in the browser check (not P13).
+  - NOTA not run (dry run: $1.80 for 95 scenes).
+- **Recorded (Maamannan, movie 5, 2 h 8 min, 55 scenes):**
+  - **Acceptance timecodes** (final run, roles v2):
+    - Hero intro: scene 11, **4:03–8:08** (Veera coaching in the training hall; P12's hero
+      intro at 6:10 is inside). Heroine intro scene 14 (11:20–14:35).
+    - Interval block: scenes 34–38, **67:34–78:55**, ending at the break (P12: interval hero
+      moment 78:30–78:54; the next scene opens "after the siege night").
+    - Pre-climax 101:40–116:04; climax scenes 50–54, **116:04–127:23** (contains the 118:16
+      night fight and the 119:18 cut-rate peak).
+  - Roles: hero Athiveeran 'Veera' (0.75), heroine Leela (0.85), villain Ratnavel (0.92),
+    secondary villain Shanmugavel.
+  - Synthesis logline: a long-submissive Dalit MLA and his estranged son are pushed to defy
+    the caste-proud party strongman; primary genre drama (social message, thriller, action).
+  - **Cost of a full film (cold): $1.73** — refine $0.09 (7 calls), scene understanding $1.36
+    (56 calls, 296 frames, 357k input tokens of which 321k cache reads, 60k output),
+    roles $0.12, synthesis $0.16. Avg latency 8.5 s per scene; ~10 min wall time.
+    A second cold run cost $1.71; a re-run with nothing changed costs $0.00.
+  - P13 development spend on Maamannan: $5.05 (three full runs + a smoke call); the movie's
+    total LLM spend incl. P07 translation: $6.63 of its $10 budget.
 
 ### P12 follow-up — NOTA, native-frame-rate slow motion, hero needs a person (2026-12-19, `16357de`)
 

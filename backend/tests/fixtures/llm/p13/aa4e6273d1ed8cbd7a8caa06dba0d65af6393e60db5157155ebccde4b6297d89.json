@@ -1,0 +1,148 @@
+{
+ "data": {
+  "summary": "Vikram, a ruthless landlord, threatens villagers into signing away their land, mocks Raju's plea about three generations of farming, and orders the granary burned.",
+  "scene_types": [
+   {
+    "type": "villain_intro",
+    "confidence": 0.8,
+    "why": "Vikram is the lead antagonist and delivers his first cruel threats here, after Arjun's intro in scene 1."
+   },
+   {
+    "type": "villain_buildup",
+    "confidence": 0.7,
+    "why": "His threats and the order to burn the granary establish how dangerous he is."
+   },
+   {
+    "type": "exposition",
+    "confidence": 0.35,
+    "why": "The dialogue explains the land-grab conflict behind the villagers' oppression."
+   }
+  ],
+  "genre_mix": [
+   {
+    "genre": "drama",
+    "weight": 0.5
+   },
+   {
+    "genre": "thriller",
+    "weight": 0.2
+   },
+   {
+    "genre": "social_message",
+    "weight": 0.2
+   },
+   {
+    "genre": "action",
+    "weight": 0.1
+   }
+  ],
+  "location": "village farmland near the granary",
+  "time_of_day": "unknown",
+  "narrative_function": {
+   "primary": "setup",
+   "secondary": [
+    "escalation",
+    "complication"
+   ],
+   "why": "The scene introduces the antagonist and the land and oppression conflict that Arjun's vow in scene 1 must confront."
+  },
+  "expressed_emotion": {
+   "family": "anger",
+   "nuance": "contempt",
+   "intensity": 80,
+   "why": "Vikram's lines (L4, L6, L7) show contemptuous cruelty, while Raju pleads (L5)."
+  },
+  "induced_emotion": {
+   "family": "anger",
+   "nuance": "indignation",
+   "intensity": 75,
+   "why": "The audience is angered by the threats and the arson order, and the scary BGM (mood 0.70) adds dread."
+  },
+  "tonality": [
+   "dark",
+   "tense",
+   "serious"
+  ],
+  "key_characters": [
+   "Vikram",
+   "Raju"
+  ],
+  "dialogue_impact": [
+   {
+    "line": 4,
+    "kinds": [
+     {
+      "kind": "threat",
+      "score": 0.9
+     },
+     {
+      "kind": "exposition",
+      "score": 0.4
+     }
+    ],
+    "why": "Explicit threat that sets up the land-grab conflict."
+   },
+   {
+    "line": 6,
+    "kinds": [
+     {
+      "kind": "threat",
+      "score": 0.8
+     },
+     {
+      "kind": "quotable",
+      "score": 0.4
+     }
+    ],
+    "why": "A cold, cruel retort to Raju's plea."
+   },
+   {
+    "line": 7,
+    "kinds": [
+     {
+      "kind": "threat",
+      "score": 0.85
+     },
+     {
+      "kind": "punch",
+      "score": 0.3
+     }
+    ],
+    "why": "The order to burn the granary shows his ruthlessness."
+   },
+   {
+    "line": 5,
+    "kinds": [
+     {
+      "kind": "emotional_weight",
+      "score": 0.6
+     }
+    ],
+    "why": "Raju's plea about three generations of farming carries the villagers' pain."
+   }
+  ],
+  "links": [
+   {
+    "scene": 1,
+    "kind": "setup_payoff",
+    "why": "Vikram is the oppressor behind the bowed heads that Arjun's vow targets in scene 1."
+   },
+   {
+    "scene": 1,
+    "kind": "contrast",
+    "why": "Scene 1's celebratory welcome gives way to menace and cruelty."
+   }
+  ],
+  "open_threads": [
+   "Will the granary be burned?",
+   "Will Arjun confront Vikram over the land?",
+   "Will the villagers sign the papers?"
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 1408,
+  "output_tokens": 1006,
+  "cost_usd": 0.013416
+ }
+}

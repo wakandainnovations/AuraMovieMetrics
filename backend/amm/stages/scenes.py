@@ -59,7 +59,10 @@ class ScenesStage(Stage):
         ctx.progress(0.7, "applying human edits")
         with ctx.db() as s:
             edits = svc.load_edits(s, ctx.movie.id)
-            choices, outcomes = svc.apply_edits(plan, edits)
+            # P13: keep the LLM refinements made for this exact plan (refine_scenes re-runs
+            # downstream anyway when the plan changed)
+            refined = svc.apply_refinements(plan, svc.load_refinements(ctx.movie_dir, plan))
+            choices, outcomes = svc.apply_edits(refined, edits)
             rows = svc.build_scenes(choices, shots, duration, regions)
             n = svc.persist_scenes(s, ctx.movie.id, rows)
 
