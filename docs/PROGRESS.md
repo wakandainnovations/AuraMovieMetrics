@@ -23,7 +23,7 @@
 | P12 | Visual & cinematography | ✅ done | 2026-12-19 | branch `p12-visual` → main (`f89777e`) |
 | P13 | LLM scene understanding | ✅ done | 2026-12-19 | branch `p13-llm-scenes` → main (`e45aa17`) |
 | P14 | Virtual Audience + scores + rubrics | ✅ done | 2026-12-19 | branch `p14-audience` → main (`1571ab5`) |
-| P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main |
+| P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main (`5a76174`) |
 | P16 | Screening Room v2 | ⬜ todo | | |
 | P17 | Movie Report + explorer pages | ⬜ todo | | |
 | P18 | Social validation | ⬜ todo | | |
