@@ -368,6 +368,15 @@ class Song(Base):
     lyrics: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     video_features: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     scores: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P15 (migration 0011)
+    idx: Mapped[int | None] = mapped_column(Integer)
+    presentation: Mapped[str | None] = mapped_column(String(16))  # performance|background|mixed
+    confidence: Mapped[float | None] = mapped_column(Float)
+    sources: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # field → source
+    placement: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # evidence + rationale
+
+    __table_args__ = (Index("ix_songs_movie_start", "movie_id", "start_s"),)
 
 
 class AudioEvent(Base):

@@ -27,6 +27,11 @@ purposes:
     effort: high
     max_tokens: 32000
     expected_output: 7000
+  song_lyrics:                # P15: one call per song (title match + lyric analysis)
+    model: {claude: claude-sonnet-5-5, ollama: gemma4:e2b}
+    effort: medium
+    max_tokens: 16000
+    expected_output: 2500
 
 pricing:
   # cache_write: 5-minute cache writes cost 1.25 × input

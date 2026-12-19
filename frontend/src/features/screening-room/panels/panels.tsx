@@ -37,6 +37,7 @@ import { ShotVisualDebug } from '@/features/visual/shot-debug';
 import { LlmRunDialog } from '@/features/story/llm-run-dialog';
 import { GenreMixBar, SceneStory, SceneTypeBadges } from '@/features/story/story-ui';
 import { SceneScoreSummary } from '@/features/audience/scene-score';
+import { LyricsPanel } from '@/features/songs/lyrics-panel';
 import type {
   AudienceBrief,
   EngagementBrief,
@@ -268,11 +269,7 @@ function SceneEditLog({ movieId, fps }: { movieId: number; fps: number | null })
 }
 
 // ---------------------------------------------------------------- Emotion / On Screen / Lyrics
-const LyricsPanel = () => (
-  <PanelEmpty icon={Music} prompt="P15 (songs)">
-    Karaoke-style lyrics with the original and English lines during songs.
-  </PanelEmpty>
-);
+// LyricsPanel: features/songs/lyrics-panel (P15)
 
 // ---------------------------------------------------------------- Debug
 function DebugPanel() {

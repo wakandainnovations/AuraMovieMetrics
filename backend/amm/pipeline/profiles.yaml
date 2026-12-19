@@ -59,6 +59,11 @@ pipeline:
     movie_synthesis: 2
     audience_model: 1
     scene_scores: 1
+    songs_detect: 1
+    song_audio: 4
+    song_lyrics: 3
+    song_video: 3
+    song_scores: 1
 
 stages:
   ingest:
@@ -730,6 +735,75 @@ stages:
   scene_scores:
     min_type_confidence: 0.3
     skip_regions: [end_credits]
+  # --- P15: songs (taxonomy/songs.yaml: song types, sub-score criteria, virality) -----------
+  songs_detect:
+    smooth_s: 5.0             # song-likeness is smoothed over this window…
+    seed_on: 0.35             # …and a seed is ≥ this…
+    seed_min_s: 6.0           # …for at least this long
+    lyric_weight: 0.8         # a lyric line (P07 kind=lyrics) counts as 0.8 singing
+    scene_weight: 0.3         # a song-typed scene (P13) adds 0.3 × music
+    merge_gap_s: 8.0          # seeds this close always join
+    instrumental_gap_s: 30.0  # a gap up to this joins when it is music (an instrumental break)…
+    instrumental_share: 0.55  # …i.e. music + singing cover this share of it
+    interrupt_max_s: 60.0     # a dialogue interruption up to this joins when both sides sound alike…
+    same_song_chroma: 0.85    # …chroma key profile cosine (music stem) ≥ this
+    chroma_window_s: 20.0
+    extend_on: 0.5            # intro / outro: seconds with smoothed music ≥ this…
+    speech_veto: 0.5          # …and speech below this
+    intro_max_s: 40.0
+    outro_max_s: 30.0
+    edge_novelty_min: 0.5     # an intro / outro stops at the nearest music change this strong…
+    edge_inside_s: 1.0        # …(found up to 1 s inside the sung edge too)…
+    edge_novelty_kernel_s: 4.0  # …from a ±4 s novelty kernel on the music stem
+    snap_s: 2.0               # song edges snap to a shot cut this close
+    min_song_s: 25.0          # shorter candidates are dropped
+    min_vocal_s: 8.0          # a song needs this many seconds of vocals stem (or lyric lines)…
+    vocal_on_db: -48.0        # …sounding at or above this level…
+    seed_vocal_share: 0.2     # a singing seed needs vocals in this share of its seconds
+    vocal_margin_db: 6.0      # …and this far over the dialogue stem (speech is in both alike)
+    full_song_s: 60.0         # shorter ones are "bit" songs (snippets, reprises)
+    seed_regions: true
+    scene_types: [song, item_number]
+    min_scene_confidence: 0.3
+    dance_energy: 0.2         # pose energy ≥ this with someone in frame = dancing
+    dance_share: 0.35         # dancing this share of the song → on-screen performance
+    face_share: 0.4
+  song_audio:
+    backend: auto             # auto (Essentia child, else librosa) | essentia | librosa
+    # Essentia needs numpy < 2: it runs in its own cached uv environment
+    essentia_cmd: [uv, run, --no-project, --quiet, --python, "3.11", --with, essentia-tensorflow==2.1b6.dev1177, --with, "numpy<2", python]
+    essentia_timeout_s: 1800
+    embedder: clap            # clap (LAION CLAP, as bgm_cues) | chroma
+    model: laion/clap-htsat-unfused
+    device: auto
+    frame_s: 0.5              # structure frames without a beat grid
+    min_section_s: 8.0        # sections at least this long
+    novelty_kernel_s: 8.0     # checkerboard kernel width
+    cluster_distance: 0.12    # average-linkage cosine distance joining sections into one label
+    hook_s: 6.0               # hook window
+    hook_sim: 0.8             # chroma + timbre similarity along the window for a repeat…
+    hook_z: 2.0               # …and this many SDs above the rest of its row
+    vocal_db: -40.0           # vocals stem level counted as singing
+    pitch: true               # pYIN vocal pitch (memorability, range)
+    library_top_k: 5
+  song_lyrics:
+    provider: auto            # auto (claude with ANTHROPIC_API_KEY, else ollama) | claude | ollama | fixture | none
+    split_gap_s: 0.6          # an ASR line is split at a word gap this long…
+    max_words: 10             # …or after this many words (karaoke lines)
+    pad_s: 1.5                # lyric lines this close to the song's edges belong to it
+    repeat_ratio: 85.0        # two lines are the same lyric at fuzzy ratio ≥ this
+    transcribe_missing: true  # Whisper the vocals stem of songs P07 did not transcribe
+    min_coverage: 0.1
+    max_lines: 120
+    title_min_confidence: 0.6 # the LLM's title is stored at or above this confidence
+    context_scenes: 1         # scenes either side described to the LLM
+  song_video:
+    beat_tolerance_s: 0.06    # a cut within 60 ms (≈ 1.5 frames) of a beat counts as on the beat
+    pose: auto                # auto: reuse P12 pose where it covers the song, pose the rest | reuse | none
+    pose_cover: 0.6
+  song_scores:
+    lyric_hook_min_reps: 3    # a lyric line repeated this often competes as the hook
+    drop_risk_at: 0.55        # = audience_model.drop_risk
 
 profiles:
   fast:
@@ -745,6 +819,7 @@ profiles:
       speech_emotion: {model: emotion2vec/emotion2vec_plus_base}
       cinematography: {decode_fps: 4.0, aesthetic: {kinds: [mid]}}
       pose_energy: {fps: 2.0}
+      song_audio: {embedder: chroma}
   standard:
     description: Full pipeline at default density
     stages: {}

@@ -9,7 +9,8 @@ import {
 import { AppShell } from '@/components/shell/app-shell';
 import { AnalysisPage, MovieAnalysisPage } from '@/features/analysis/analysis-pages';
 import { validateMonitorSearch } from '@/features/analysis/search';
-import { ScreeningPage } from '@/features/screening-room/screening-page';
+import { ScreeningPage, validateScreeningSearch } from '@/features/screening-room/screening-page';
+import { SongsPage } from '@/features/songs/songs-page';
 import { LibraryPage } from '@/features/library/library-page';
 import { validateLibrarySearch } from '@/features/library/search';
 import { HealthPage } from '@/pages/HealthPage';
@@ -20,7 +21,6 @@ import {
   ReportPage,
   ScenesPage,
   SettingsPage,
-  SongsPage,
   StudioPage,
   ValidationPage,
 } from '@/pages/planned-pages';
@@ -85,7 +85,13 @@ export const routeTree = rootRoute.addChildren([
   }),
   movieRoute.addChildren([
     movieIndex,
-    movieChild('/screening', 'Screening Room', ScreeningPage),
+    createRoute({
+      getParentRoute: () => movieRoute,
+      path: '/screening',
+      component: ScreeningPage,
+      validateSearch: validateScreeningSearch,
+      staticData: { crumb: 'Screening Room' },
+    }),
     movieChild('/report', 'Report', ReportPage),
     movieChild('/scenes', 'Scenes', ScenesPage),
     movieChild('/songs', 'Songs', SongsPage),

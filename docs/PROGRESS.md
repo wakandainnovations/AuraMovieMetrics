@@ -23,7 +23,7 @@
 | P12 | Visual & cinematography | ✅ done | 2026-12-19 | branch `p12-visual` → main (`f89777e`) |
 | P13 | LLM scene understanding | ✅ done | 2026-12-19 | branch `p13-llm-scenes` → main (`e45aa17`) |
 | P14 | Virtual Audience + scores + rubrics | ✅ done | 2026-12-19 | branch `p14-audience` → main (`1571ab5`) |
-| P15 | Songs module | ⬜ todo | | |
+| P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main |
 | P16 | Screening Room v2 | ⬜ todo | | |
 | P17 | Movie Report + explorer pages | ⬜ todo | | |
 | P18 | Social validation | ⬜ todo | | |
@@ -209,6 +209,13 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-19 | Key segments have rubric descriptions in `taxonomy/story.yaml` (1.1.0), rendered into the roles prompt (v2). The interval block must run through its cliffhanger to the last scene before the break; a deciding fight is part of the climax | Roles v1 stopped the interval one scene early (72:41 vs the 78:54 break) and called the climax fight "pre-climax" |
 | 2026-12-19 | Tests replay recorded Claude answers (`tests/fixtures/llm/p13/`, by request hash) through `FixtureProvider`. `AMM_LLM_RECORD=1` records only missing fixtures through `RecordingProvider` | No live calls in tests (CLAUDE.md), and re-recording after a prompt change only pays for what changed |
 | 2026-12-19 | P14 adds **no LLM calls**: the induced emotion fuses P13's per-scene `induced` judgment (weight 0.5) with numeric signals (0.3) and reaction probabilities (0.2); reactions and rubric scores are numeric models, not an LLM judge | Cost $0 per film, deterministic and testable; the PLAN's optional LLM-judge pass can be added later behind the same score shape |
+| 2026-12-19 | P15 Essentia runs in an **isolated uv env** (`essentia-tensorflow` needs numpy<2) as a child process; librosa fallback. Its models are **CC BY-NC-SA 4.0 (non-commercial)** | The main env is numpy 2; a commercial deployment needs an Essentia licence or the librosa path |
+| 2026-12-19 | P15 a song needs **vocals-stem evidence** (vocals ≥ −48 dB and ≥ 6 dB over the dialogue stem, P06 puts speech in both stems alike) | The P06 singing classifier fires on instrumental score with a lead line: NOTA had 2 such false "songs", Maamannan 2 |
+| 2026-12-19 | P15 intro / outro extension stops at P05 scene boundaries and at the nearest strong music change (mel+chroma novelty on the music stem) | A background song over a longer score cue otherwise swallows 30 s of score |
+| 2026-12-19 | P15 the LLM title / singer match lives in `song_lyrics` (one call per song, names fuzzy-matched to credits, a credited title kept only by its most confident song), not in `songs_detect` | Detection stays cheap and LLM-free; titles need the lyrics |
+| 2026-12-19 | P15 presentation (performance vs background) from pose dance share + face share, LLM has the last word; not from ASD | ASD (P10) only scores dialogue |
+| 2026-12-19 | P15 `song_lyrics` transcribes songs P07 left without lyrics (Whisper on the vocals stem); `song_video` poses songs P12 did not cover | Song features should not depend on whether P07/P12 happened to cover the span |
+| 2026-12-19 | P15 song criteria targets and virality weights are **heuristic** (`taxonomy/songs.yaml`, `benchmark.source: heuristic`) until fit to streaming / social data (P18) | No labelled song library yet |
 | 2026-12-19 | Engagement = attention/fatigue dynamics over a stimulus that is a power mean (p=2) of 10 features (arousal, change, star, novelty, music, dialogue, events, spectacle, sound, **feeling**), blended 50/50 with its film-relative rank (`contrast: 0.5`) | The absolute mix was too compressed (p10–p90 ≈ 45–60); emotional scenes scored as dull until a "feeling" feature (P13 induced intensity + valence swing) was added; quiet singing now counts as music |
 | 2026-12-19 | Rubric targets are **heuristic** (`benchmark.source: heuristic, n_films: 0`), one YAML per key type with weighted criteria over named signals (`services/scene_signals.py`, `@signal` registry, `mode: range|up|down`); a missing input makes a criterion `n/a` and lowers `coverage` instead of the score | Learned targets need the benchmark library (P18/P20); explainable now |
 | 2026-12-19 | Novelty = 1 − nearest cosine of the scene's mean shot embedding against the benchmark library (same type first), after **centring** on the pool mean; falls back to the rest of the film when the library has < 3 refs | Raw SigLIP cosines were > 0.97 everywhere, so novelty was ~0 |
@@ -217,6 +224,57 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-19 | Score feedback (👍 confirm / ✏️ correct) is an `annotations` row (`target_type: scene_score`, `field` = score key, `old_value` = model value + scores version) | Reuses the P02 annotations table; later calibration can read model vs human values |
 
 ## Hand-off notes (latest first)
+
+### P15 Songs module (2026-12-19)
+
+**Built.** Five stages after `scene_scores`: `songs_detect` (cpu) → `song_audio` (gpu-heavy) →
+`song_lyrics` (io, LLM) → `song_video` (gpu-heavy) → `song_scores` (cpu). Migration 0011 (songs:
+idx, presentation, confidence, sources, placement, data). API `amm/api/songs.py` (docs/API.md
+"Songs"). UI: Songs page (`features/songs/songs-page.tsx`: card per song, 4 sub-score rings +
+overall + virality, play → Screening Room `?t=`, structure bar with hook ticks, music radar,
+lyrics with romanization + English, criteria table), karaoke Lyrics panel
+(`features/songs/lyrics-panel.tsx`), Songs timeline lane (`tracks/songs.ts`). Screening route
+gained `?t=` (seek once ready).
+
+**Key files.** `services/songs_detect.py` (evidence → seeds → merge across instrumental breaks and
+same-song dialogue interruptions → scene/music-change bounded extent → vocal check),
+`services/song_audio.py` (beat-sync SSM structure, hook with per-row z threshold, pYIN melodic
+memorability, Krumhansl key fallback), `ml/essentia_music.py` (isolated child; 14 sha-pinned models
+in `~/.cache/amm/models/essentia`), `services/song_lyrics.py` + `llm/prompts/song_lyrics.md`,
+`services/song_video.py` (chance-corrected beat-cut alignment, Gini-Simpson locations, scale),
+`services/song_scores.py` + `taxonomy/songs.yaml` (criteria, weights, placement, virality, fix texts).
+
+**Verify.** `make test` (unit `tests/test_songs_units.py`, DB pipeline `tests/test_songs_pipeline.py`
+on a synthetic film with recorded LLM fixtures `tests/fixtures/llm/p15/`; re-record with
+`AMM_LLM_RECORD=1`), `make lint`, then `/movies/<id>/songs`.
+
+**Acceptance: boundaries** (ground truth labelled by hand from mel spectrograms, stem levels and
+frame strips, independently of the detector; a whole-film vocals-stem scan for missed songs):
+
+| Film | Song | Label | Detected | Δ start / end |
+|---|---|---|---|---|
+| NOTA | "Shot Number One" | 53.7–248.3 | 54.0–248.2 | +0.3 / −0.1 ✅ |
+| NOTA | "Raja Raja Kula" | 2936.5–3161.2 | 2935.5–3161.0 | −1.0 / −0.2 ✅ |
+| Songmix | aria (constructed) | 60.0–120.0 | 60.0–120.0 | 0 / 0 ✅ |
+| Maamannan | background vocal over a fight cue | 524.8–584.5 (alt. 609) | 523.0–596.9 | −1.8 / +12.4 ❌ |
+
+All songs found (NOTA 2/2, Songmix 1/1, Maamannan 1/1), no false positives after the vocal check
+(4 instrumental-score false positives removed). NOTA song 1's start is a judgment call: the 0:25–0:53
+party music under dialogue is a different texture (labelled not part of the song). The Maamannan
+end is ill-defined: the vocal sits inside one continuous score cue.
+
+**Acceptance: scores.** No verified chartbuster in the local media. NOTA's lead single "Shot
+Number One" overall 69.7 (audio 87.6, virality 71.3) and "Raja Raja Kula" 70.3 vs Maamannan's
+4-line background vocal 35.5 (lyrics 2.1, virality 33.9) and the Songmix test aria 40.1. The
+synthetic pipeline test asserts a hooky song beats a flat one by ≥ 15 overall with a higher
+speed-breaker risk for the one engagement falls under; the unit test separates strong / weak
+feature sets by ≥ 30 on every sub-score. LLM cost: NOTA $0.040, Maamannan $0.009, Songmix $0.009.
+
+**Known issues.** Live playback / karaoke not watched in a browser this session (the automation
+tab is background-hidden, so Chrome never loads media; pre-existing, also without `?t=`); covered
+by tests. Titles: no song in the test films got a confident title (NOTA's credits name only "Power
+Play"). Scores are heuristic until P18 calibration.
+
 
 <!-- Each prompt appends a block like this:
 ### P0X — <name> (YYYY-MM-DD)
