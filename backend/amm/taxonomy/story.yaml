@@ -1,0 +1,96 @@
+# Story-level vocabularies for the LLM stages (P13): scene_understanding, refine_scenes, roles,
+# movie_synthesis. Scene types and genres live in scene_types.yaml, emotions in emotions.yaml.
+# Bump `version` whenever ids change (it is part of the LLM stages' fingerprints).
+version: "1.1.0"
+
+narrative_functions:
+  - {id: setup, label: Setup, description: "introduces a character, world, conflict or object that pays off later"}
+  - {id: inciting_incident, label: Inciting incident, description: "the event that sets the main conflict moving"}
+  - {id: escalation, label: Escalation, description: "raises the stakes or the pressure"}
+  - {id: complication, label: Complication, description: "an obstacle or reversal for the protagonist"}
+  - {id: payoff, label: Payoff, description: "resolves or pays off an earlier setup"}
+  - {id: reveal, label: Reveal, description: "discloses hidden information (twist, identity, motive)"}
+  - {id: character_moment, label: Character moment, description: "deepens a character without moving the plot much"}
+  - {id: relief, label: Relief, description: "comic or emotional release after tension"}
+  - {id: confrontation, label: Confrontation, description: "protagonist and antagonist face off"}
+  - {id: resolution, label: Resolution, description: "ties up the conflict or a subplot"}
+  - {id: transition, label: Transition, description: "moves time or place; little story content"}
+  - {id: spectacle, label: Spectacle, description: "song, fight or visual set piece valued for itself"}
+
+# Dialogue impact per notable line (utterances.impact). Each is scored 0..1 when present.
+dialogue_impacts:
+  - {id: punch, label: Punch / mass, description: "a hero or villain line built to make the audience whistle or clap"}
+  - {id: humor, label: Humor, description: "a line meant to make the audience laugh"}
+  - {id: quotable, label: Quotable, description: "likely to be repeated by fans or become a meme"}
+  - {id: threat, label: Threat, description: "an explicit or veiled threat"}
+  - {id: emotional_weight, label: Emotional weight, description: "carries grief, love or moral weight"}
+  - {id: exposition, label: Exposition, description: "delivers plot information the audience needs"}
+
+tonalities:
+  - {id: serious, label: Serious}
+  - {id: light, label: Light-hearted}
+  - {id: dark, label: Dark}
+  - {id: tense, label: Tense}
+  - {id: celebratory, label: Celebratory}
+  - {id: melancholic, label: Melancholic}
+  - {id: romantic, label: Romantic}
+  - {id: satirical, label: Satirical}
+  - {id: inspirational, label: Inspirational}
+  - {id: violent, label: Violent}
+
+story_roles:
+  - {id: hero, label: Hero}
+  - {id: heroine, label: Heroine}
+  - {id: villain, label: Villain}
+  - {id: secondary_villain, label: Secondary villain / henchman}
+  - {id: comic_relief, label: Comic relief}
+  - {id: mentor, label: Mentor / elder}
+  - {id: family, label: Family}
+  - {id: sidekick, label: Sidekick / friend}
+  - {id: supporting, label: Supporting}
+
+# Key segments the roles stage marks (start/end on scene boundaries).
+key_segments:
+  - id: hero_intro
+    label: Hero intro
+    single: true
+    description: The hero's first proper appearance, usually staged as an event (build-up shots, theme, a crowd or a feat). Not a passing glimpse.
+  - id: hero_buildup
+    label: Hero build-up
+    single: false
+    description: Moments that grow the hero's stature (feats, mass lines, the theme swelling).
+  - id: heroine_intro
+    label: Heroine intro
+    single: true
+    description: The heroine's first proper scene.
+  - id: villain_intro
+    label: Villain intro
+    single: true
+    description: The scene that establishes the villain's menace, which may come after his first glimpse.
+  - id: interval_block
+    label: Interval block
+    single: true
+    description: The sequence that builds to the interval break in an Indian film, and its cliffhanger. It ends at the last scene before the break, which is usually followed by a reset (the next day, an aftermath, a calmer tone), so include the whole sequence through its peak, not only its start. Most often 45-65% into the runtime.
+  - id: pre_climax
+    label: Pre-climax
+    single: true
+    description: The stretch that sets up the final confrontation (stakes raised, the last plans, the build to it).
+  - id: climax
+    label: Climax
+    single: true
+    description: Where the main conflict is decided, which may be a fight, a contest or a confrontation, through to its resolution. When a final fight or attack decides the conflict, it is part of the climax, not the pre-climax.
+  - id: song
+    label: Song
+    single: false
+    description: A song sequence (lyrics with music), on screen or as a montage.
+
+bgm_theme_roles:
+  - {id: hero_theme, label: Hero theme}
+  - {id: villain_theme, label: Villain theme}
+  - {id: romance_theme, label: Romance theme}
+  - {id: sad_theme, label: Sad theme}
+  - {id: comedy_theme, label: Comedy theme}
+  - {id: tension_theme, label: Tension theme}
+  - {id: none, label: No role}
+
+narrative_acts: [act_1, act_2a, act_2b, act_3]

@@ -24,6 +24,7 @@ import './audio';
 import './emotion';
 import './speech';
 import './visual';
+import './story';
 import { PRESENCE_LANES, usePresenceData } from './presence';
 import {
   segmentsData,

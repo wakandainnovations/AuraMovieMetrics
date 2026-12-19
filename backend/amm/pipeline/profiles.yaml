@@ -53,6 +53,10 @@ pipeline:
     visual_tags: 1
     cinematography: 10
     pose_energy: 4
+    refine_scenes: 2
+    scene_understanding: 25
+    roles: 2
+    movie_synthesis: 2
 
 stages:
   ingest:
@@ -172,7 +176,7 @@ stages:
     max_scene_s: 420.0        # longer scenes are split at their strongest internal boundary
     credits_force_boundaries: true
     snap_s: 1.0               # human splits snap to a shot boundary this close
-    refiners: []              # refine_scenes extension point, applied in order (P13 adds "llm")
+    refiners: []              # in-stage refiner hook (code refiners); the LLM review is the refine_scenes stage
 
   # --- P06: audio_separation → audio_segmentation → audio_events / audio_features → bgm_cues ----
   audio_separation:
@@ -652,6 +656,40 @@ stages:
     energy_scale: 1.5         # limb speed (body heights / s) → energy 1 − exp(−v / scale)
     match_iou: 0.3            # person association between samples
     sync_min_people: 2
+
+  # --- P13: LLM stages (amm/llm/models.yaml: models, effort, prices, budget, rate limits) ------
+  refine_scenes:
+    provider: auto            # auto (claude with ANTHROPIC_API_KEY, else ollama) | claude | ollama | fixture | none
+    enabled: true
+    merge_below: 0.62         # automatic boundaries below this confidence are merge candidates…
+    short_scene_s: 20.0       # …and so are boundaries that leave a scene shorter than this
+    split_above_s: 240.0      # scenes longer than this get split candidates…
+    split_min_score: 0.35     # …at their strongest unchosen shot boundaries (score ≥ this)
+    split_per_scene: 2
+    max_candidates: 40        # per film (half merges, half splits when both are plentiful)
+    batch_size: 6             # candidates per LLM call (2 keyframes each)
+    context_lines: 6          # lines shown on each side of a candidate
+    apply_threshold: 0.75     # merge/split answers below this confidence are logged, not applied
+    frame_width: 384
+  scene_understanding:
+    provider: auto
+    min_type_confidence: 0.3  # scene types below this are dropped
+    keyframes_min: 4          # keyframes per scene: one per keyframe_every_s, clamped to 4–8
+    keyframes_max: 8
+    keyframe_every_s: 25.0
+    frame_width: 512          # keyframes are letterbox-cropped and downscaled to this width
+    max_lines: 220            # transcript lines per scene shown (the rest are counted)
+    open_threads: 12          # open setups carried in the story so far
+    skip_regions: [end_credits]
+  roles:
+    provider: auto
+    max_characters: 14
+    min_theme_cues: 2         # BGM themes heard at least this often are linked
+    impact_min: 0.6           # a line counts as punch/threat/humor for its speaker at ≥ this
+    min_confidence: 0.4       # roles, theme links and key segments below this are dropped
+  movie_synthesis:
+    provider: auto
+    lines_per_scene: 2        # notable lines quoted per scene
 
 profiles:
   fast:

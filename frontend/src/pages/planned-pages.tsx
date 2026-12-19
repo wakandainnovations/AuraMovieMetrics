@@ -4,6 +4,7 @@ import { Component, HeartPulse } from 'lucide-react';
 import { MOVIE_TABS } from '@/app/nav';
 import { PlannedPage } from '@/components/layout/planned-page';
 import { Card, CardBody, CardDescription, CardTitle } from '@/components/ui';
+import { CostDashboard } from '@/features/story/cost-dashboard';
 import { useMovie, useMovieTitle } from '@/lib/api';
 
 /* Route skeletons for every page in PLAN.md §9. Each names the prompt that builds it. */
@@ -69,6 +70,9 @@ export const SettingsPage = () => (
           </CardBody>
         </Card>
       </Link>
+    </div>
+    <div className="mt-10">
+      <CostDashboard />
     </div>
   </PlannedPage>
 );

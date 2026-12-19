@@ -71,7 +71,7 @@ export interface Job {
   id: number;
   movie_id: number | null;
   movie_title: string | null;
-  kind: 'analyze' | 'rerun_stage' | 'export' | 'studio';
+  kind: 'analyze' | 'rerun_stage' | 'llm' | 'export' | 'studio';
   status: JobStatus;
   progress: number;
   stage: string | null;

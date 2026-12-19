@@ -1,0 +1,149 @@
+{
+ "data": {
+  "summary": "Arjun confronts the landlord Vikram and warns that the land will be his grave if he touches another farmer. Vikram mocks him that heroes die first, and Arjun answers with a challenge to try.",
+  "scene_types": [
+   {
+    "type": "pre_climax",
+    "confidence": 0.6,
+    "why": "Scene 4 of 5 at 60-78% of the runtime, a direct hero-villain face-off that sets up the finale."
+   },
+   {
+    "type": "hero_buildup",
+    "confidence": 0.55,
+    "why": "Arjun's defiant lines (L13, L15) are built to elevate him, backed by high-energy BGM."
+   },
+   {
+    "type": "villain_buildup",
+    "confidence": 0.4,
+    "why": "Vikram's taunt in L14 reasserts his menace."
+   },
+   {
+    "type": "interval_block",
+    "confidence": 0.3,
+    "why": "The face-off could work as an interval beat, though the position is slightly past the usual 45-60% range."
+   }
+  ],
+  "genre_mix": [
+   {
+    "genre": "action",
+    "weight": 0.45
+   },
+   {
+    "genre": "drama",
+    "weight": 0.3
+   },
+   {
+    "genre": "thriller",
+    "weight": 0.15
+   },
+   {
+    "genre": "social_message",
+    "weight": 0.1
+   }
+  ],
+  "location": "village land, open ground",
+  "time_of_day": "unknown",
+  "narrative_function": {
+   "primary": "confrontation",
+   "secondary": [
+    "escalation",
+    "setup"
+   ],
+   "why": "Arjun and Vikram face off verbally, as set up by the threats in S2 and Arjun's vow in S1, and the scene ends on a challenge."
+  },
+  "expressed_emotion": {
+   "family": "heroism",
+   "nuance": "defiance",
+   "intensity": 75,
+   "why": "Arjun's line 'this land will be your grave' and 'Then come and try' express defiance, met by Vikram's contempt."
+  },
+  "induced_emotion": {
+   "family": "heroism",
+   "nuance": "goosebumps",
+   "intensity": 70,
+   "why": "The mass-style retorts over a scary, high-energy BGM cue (theme 2) should draw whistles and anticipation of the fight."
+  },
+  "tonality": [
+   "tense",
+   "serious",
+   "dark"
+  ],
+  "key_characters": [
+   "Arjun",
+   "Vikram"
+  ],
+  "dialogue_impact": [
+   {
+    "line": 13,
+    "kinds": [
+     {
+      "kind": "punch",
+      "score": 0.8
+     },
+     {
+      "kind": "threat",
+      "score": 0.8
+     }
+    ],
+    "why": "Hero's warning built around the 'grave' image, a typical whistle line."
+   },
+   {
+    "line": 14,
+    "kinds": [
+     {
+      "kind": "threat",
+      "score": 0.7
+     },
+     {
+      "kind": "quotable",
+      "score": 0.6
+     }
+    ],
+    "why": "'Heroes die first' is a menacing villain taunt."
+   },
+   {
+    "line": 15,
+    "kinds": [
+     {
+      "kind": "punch",
+      "score": 0.85
+     },
+     {
+      "kind": "quotable",
+      "score": 0.55
+     }
+    ],
+    "why": "A short, defiant comeback that closes the exchange."
+   }
+  ],
+  "links": [
+   {
+    "scene": 2,
+    "kind": "continuation",
+    "why": "Arjun answers Vikram's threats to farmers and his land grab from S2."
+   },
+   {
+    "scene": 1,
+    "kind": "setup_payoff",
+    "why": "Pays off Arjun's vow that nobody will bow their head again."
+   },
+   {
+    "scene": 3,
+    "kind": "setup_payoff",
+    "why": "Meera's plea that Arjun come back alive now has real danger behind it."
+   }
+  ],
+  "open_threads": [
+   "Will Arjun survive Vikram's retaliation?",
+   "Vikram's 'heroes die first' threat",
+   "The final showdown over the land",
+   "Will the villagers stand with Arjun?"
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 1896,
+  "output_tokens": 1111,
+  "cost_usd": 0.015442
+ }
+}

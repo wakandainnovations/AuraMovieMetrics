@@ -303,7 +303,7 @@ def test_segments_kinds_and_window(client: TestClient, seeded: int) -> None:
                                 "transition_in": None, "confidence": None, "keyframes": [],
                                 "visual": None},
     }  # fmt: skip
-    assert [s["label"] for s in k["scene"]["items"]] == ["hero intro", "Scene 2"]
+    assert [s["label"] for s in k["scene"]["items"]] == ["Hero intro", "Scene 2"]  # taxonomy label
     u = k["utterance"]["items"][0]
     assert u["label"] == "Hello" and u["group"] == "S1" and u["data"]["text_original"] == "నమస్తే"
     assert k["song"] == {"count": 0, "truncated": False, "items": [], "meta": {}}

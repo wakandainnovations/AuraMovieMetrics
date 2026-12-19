@@ -9,6 +9,7 @@ from amm.api import (
     faces,
     health,
     jobs,
+    llm,
     movies,
     scenes,
     speakers,
@@ -31,6 +32,7 @@ def create_app() -> FastAPI:
     app.include_router(speakers.router, prefix="/api")
     app.include_router(emotion.router, prefix="/api")
     app.include_router(visual.router, prefix="/api")
+    app.include_router(llm.router, prefix="/api")
     return app
 
 

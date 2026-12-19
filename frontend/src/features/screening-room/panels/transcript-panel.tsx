@@ -18,6 +18,7 @@ import {
   type Utterance,
 } from '@/lib/api';
 import { isExpressive } from '@/lib/api/emotion';
+import { ImpactChips } from '@/features/story/story-ui';
 import { cn } from '@/lib/cn';
 import { languageName } from '@/lib/format';
 import { useTheme } from '@/lib/theme';
@@ -202,6 +203,7 @@ const TranscriptLine = memo(function TranscriptLine({
             <EmotionChip family={u.emotion.family} nuance={u.emotion.nuance} intensity={u.emotion.intensity} size="sm" hideValue />
           </span>
         )}
+        {!lyrics && <ImpactChips impact={u.impact} />}
         {lang === 'original' && u.text_roman && u.text_roman !== u.text_original && current && (
           <span className="mt-0.5 block text-2xs text-ink-subtle">{u.text_roman}</span>
         )}

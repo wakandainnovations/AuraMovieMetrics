@@ -1,0 +1,197 @@
+{
+ "data": {
+  "logline": "A village son returns home to a hero's welcome and vows to free his people from a ruthless landlord, a fight that ends in a festival-night showdown.",
+  "plot_summary": "Arjun returns to his village to a crowd chanting his name, announced by his friend Raju. He vows that nobody there will have to bow their head again. We then meet Vikram, a landlord who forces villagers to sign away their land under threat of mutilation, mocks Raju's plea about three generations of farming, and orders the village granary burned.\n\nAt the village temple Arjun meets Meera, a childhood acquaintance. She warns him that Vikram's men are watching. Arjun dismisses caution as the thing that has kept the village on its knees, and Meera asks him to promise he will come back alive.\n\nArjun confronts Vikram directly and warns that if he touches another farmer, the land will be his grave. Vikram replies that heroes die first, and Arjun dares him to try. Six months later, at the night-time temple festival, Vikram orders his men to kill Arjun. Arjun defeats them, declares that the village belongs to those who sweat on it, and Raju announces that Vikram is finished and the village is free.",
+  "acts": [
+   {
+    "act": "act_1",
+    "start_scene": 1,
+    "end_scene": 2,
+    "summary": "Setup of hero and villain: Arjun's triumphant return and vow, then Vikram's land grab and the order to burn the granary, which establish the stakes."
+   },
+   {
+    "act": "act_2a",
+    "start_scene": 3,
+    "end_scene": 3,
+    "summary": "Character beat at the temple: Meera's introduction, her warning about Vikram's men and her plea for Arjun to come back alive."
+   },
+   {
+    "act": "act_2b",
+    "start_scene": 4,
+    "end_scene": 4,
+    "summary": "Face-to-face confrontation and mutual challenge between Arjun and Vikram, serving as the pre-climax."
+   },
+   {
+    "act": "act_3",
+    "start_scene": 5,
+    "end_scene": 5,
+    "summary": "After a six-month jump, a festival-night fight in which Arjun defeats Vikram's men and the village is declared free."
+   }
+  ],
+  "themes": [
+   {
+    "point": "Land belongs to those who work it",
+    "scenes": [
+     2,
+     4,
+     5
+    ],
+    "why": "Vikram's forced land signatures and Raju's three-generations plea (S2) set up the argument that Arjun's closing line resolves: 'This village belongs to the people who sweat on it' (S5)."
+   },
+   {
+    "point": "Dignity and refusing to submit",
+    "scenes": [
+     1,
+     3,
+     5
+    ],
+    "why": "Arjun's vow that nobody will bow their head (S1), his rejection of caution as what kept the village 'on its knees' (S3) and the liberation declaration (S5) form a consistent through-line."
+   },
+   {
+    "point": "The returning son as the community's protector",
+    "scenes": [
+     1,
+     4,
+     5
+    ],
+    "why": "'I left this village as a boy. I return as its son' (S1) frames Arjun as the village's champion against feudal power."
+   },
+   {
+    "point": "Love as the cost of heroism",
+    "scenes": [
+     3
+    ],
+    "why": "Meera's 'promise me you will come back alive' is the film's only beat that sets personal stakes against the hero's mission."
+   }
+  ],
+  "genre": {
+   "primary": "action",
+   "secondary": [
+    "drama",
+    "social_message",
+    "romance"
+   ],
+   "why": "Drama has the largest share of runtime (36%), but the structure is a hero-versus-villain arc with three hero-buildup scenes, a confrontation and a fight climax, and heroism makes up 57% of the induced emotion. The land-rights conflict adds a social message (19%), and S3 adds a light romance (11%)."
+  },
+  "tone": {
+   "tonalities": [
+    "serious",
+    "tense",
+    "inspirational",
+    "violent",
+    "celebratory"
+   ],
+   "why": "The oppression in S2 and the warnings in S3 and S4 keep the tone serious and tense. Arjun's vows and the final liberation are built to inspire, the return in S1 and the festival victory in S5 are celebratory, and the climax is a fight to the death."
+  },
+  "target_audience": {
+   "segments": [
+    "Mass-audience fans of hero-centric commercial cinema",
+    "Rural and semi-urban audiences who connect with land-rights stories",
+    "Family audiences comfortable with stylised action"
+   ],
+   "certification_guess": "U/A 13+",
+   "why": "There are threats of mutilation, arson and an order to kill, plus a fight climax. Nothing in the summaries points to graphic gore or sexual content, so the material looks moderate rather than adult."
+  },
+  "what_worked": [
+   {
+    "point": "Clean, efficient setup of hero and villain",
+    "scenes": [
+     1,
+     2
+    ],
+    "why": "Within about three minutes the film establishes Arjun's stature and Vikram's cruelty (land threats, the granary order). The anger induced in S2 (75) gives the audience a clear reason to want the hero to win."
+   },
+   {
+    "point": "A punch-dialogue track that builds steadily",
+    "scenes": [
+     1,
+     3,
+     4,
+     5
+    ],
+    "why": "Arjun's lines escalate from vow (S1) to rebuke (S3), threat ('this land will be your grave', S4) and thesis (S5). The final line echoes the land theme from S2, which gives the climax a sense of thematic payoff."
+   },
+   {
+    "point": "Heroism peaks where it should",
+    "scenes": [
+     1,
+     4,
+     5
+    ],
+    "why": "Induced heroism runs 75, then 70, then 80, highest at the climax. The emotional curve follows the classic mass-film shape."
+   },
+   {
+    "point": "A reflective middle beat varies the rhythm",
+    "scenes": [
+     3
+    ],
+    "why": "The quieter temple scene drops to tension/anticipation (55) between two high-intensity scenes, and Meera's plea adds personal stakes before the confrontation."
+   },
+   {
+    "point": "Distinct musical identities for hero and villain",
+    "scenes": [
+     1,
+     2
+    ],
+    "why": "Separate BGM themes are identified for Arjun and Vikram, which supports the intro scenes. The data does not show where each theme recurs, so their use in S4 and S5 should be checked against the cut."
+   }
+  ],
+  "what_didnt": [
+   {
+    "point": "The hero never faces real adversity",
+    "scenes": [
+     1,
+     4,
+     5
+    ],
+    "why": "Arjun arrives already celebrated, confronts Vikram without consequence and wins the climax. He has no setback, defeat or cost, so the 'heroes die first' threat (S4) never lands, and the arc is flat rather than earned."
+   },
+   {
+    "point": "An unexplained six-month jump",
+    "scenes": [
+     4,
+     5
+    ],
+    "why": "S5 opens 'six months later' with no bridging. Whatever happened to the village, the burned granary or the conflict in that time is skipped, which drains momentum from the confrontation in S4."
+   },
+   {
+    "point": "The villain's threats have no visible payoff",
+    "scenes": [
+     2,
+     5
+    ],
+    "why": "The granary burning and land seizures are ordered but their impact is never shown. Vikram does not escalate between S2 and S5, so he stays one-note and the victory feels lighter."
+   },
+   {
+    "point": "Meera is underused",
+    "scenes": [
+     3,
+     5
+    ],
+    "why": "She appears only in S3 (2.5 min, 3 lines). She is not named among the key characters in S5, so her plea for Arjun to come back alive is never paid off at the climax."
+   },
+   {
+    "point": "The sidekick has no comic or dramatic function of his own",
+    "scenes": [
+     1,
+     2,
+     5
+    ],
+    "why": "Raju works mainly as a herald (announcing Arjun in S1 and victory in S5). He has one affecting moment in S2, and the film contains no comedy to relieve its uniformly high-pitched tone."
+   },
+   {
+    "point": "The climax leans on resolution rather than spectacle",
+    "scenes": [
+     5
+    ],
+    "why": "The fight is summarised by its outcome. There is no turning point inside the climax, such as the hero being overpowered before rallying, so the festival setting is underexploited."
+   }
+  ]
+ },
+ "recorded_from": "claude-opus-5-5",
+ "usage": {
+  "input_tokens": 1753,
+  "output_tokens": 2972,
+  "cost_usd": 0.066854
+ }
+}

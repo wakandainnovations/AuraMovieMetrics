@@ -40,6 +40,8 @@ export interface Utterance {
   match: string[] | null;
   /** P11: fused expressed emotion of the line (speaker's face + voice + text). */
   emotion?: import('./emotion').EmotionReading | null;
+  /** P13: dialogue impact of the line (LLM scene understanding): punch, humor, quotable… */
+  impact?: import('./story').LineImpact | null;
 }
 
 export interface TranscriptSpeaker {

@@ -9,6 +9,7 @@ import type { Utterance } from '@/lib/api/transcript';
 
 import { mockEmotionSeries, mockReading } from './emotion';
 import { attachShotVisual, mockVisualSeries } from './visual';
+import { mockImpact, mockSceneStory } from './story';
 
 /** Mock movie with demo media (`npm run demo-media` writes it to e2e/media/). */
 export const DEMO_MOVIE_ID = 1;
@@ -156,6 +157,7 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
     })); // prettier-ignore
     k += n;
   }
+  scene.forEach((sc, i) => Object.assign(sc.data, mockSceneStory(sc, i)));
   const chapter: Segment[] = [];
   const nCh = 8;
   for (let i = 0; i < nCh; i++)
@@ -349,13 +351,16 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
     (sc) => (sc.data.scene_types as { type: string }[] | undefined)?.[0]?.type === 'song',
   );
   const transcript = syntheticTranscript(subtitle, songScenes, r).map((u) =>
-    u.kind === 'dialogue' ? { ...u, emotion: mockReading(scene, u.start_s, u.end_s) } : u,
+    u.kind === 'dialogue'
+      ? { ...u, emotion: mockReading(scene, u.start_s, u.end_s), impact: mockImpact(u.idx) }
+      : u,
   );
   const utterance = transcript.map((u) =>
     seg('utterance', u.id, u.start_s, u.end_s, u.text_en ?? u.text_original, u.speaker, {
       idx: u.idx, kind: u.kind, speaker_cluster: u.speaker, language: u.language,
       text_original: u.text_original, text_roman: u.text_roman, text_en: u.text_en,
       confidence: u.confidence, overlap: u.overlap, source: u.source,
+      impact: u.kind === 'dialogue' ? mockImpact(u.idx) : null,
     }),
   ); // prettier-ignore
 

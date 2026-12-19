@@ -52,6 +52,7 @@ export const RESOURCE: Record<ResourceClass, { label: string; icon: LucideIcon; 
 export const KIND_LABEL: Record<string, string> = {
   analyze: 'Analysis',
   rerun_stage: 'Stage rerun',
+  llm: 'LLM understanding',
   export: 'Export',
   studio: 'Studio',
 };

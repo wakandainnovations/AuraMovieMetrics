@@ -14,6 +14,7 @@ import html
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -76,11 +77,25 @@ def _shot(r: Shot) -> Segment:
     )
 
 
+@lru_cache(maxsize=1)
+def _type_catalog() -> dict[str, tuple[str, str]]:
+    """scene type id -> (label, group), from scene_types.yaml."""
+    from amm.taxonomy.loader import load_scene_types
+
+    return {t.id: (t.label, t.group) for t in load_scene_types().scene_types}
+
+
 def _scene(r: Scene) -> Segment:
-    types = [t for t in (r.scene_types or []) if isinstance(t, dict)]
-    top = max(types, key=lambda t: float(t.get("confidence") or 0), default=None)
+    cat = _type_catalog()
+    types = []
+    for t in r.scene_types or []:
+        if isinstance(t, dict):
+            label, group = cat.get(str(t.get("type")), (None, None))
+            types.append({**t, "label": label, "group": group})
+    types.sort(key=lambda t: -float(t.get("confidence") or 0))
+    top = types[0] if types else None
     if top and top.get("type"):
-        label = str(top["type"]).replace("_", " ")
+        label = str(top.get("label") or top["type"]).replace("_", " ")
     elif r.region:
         label = REGION_LABELS.get(r.region, r.region.replace("_", " ").capitalize())
     else:
@@ -111,8 +126,35 @@ def _scene(r: Scene) -> Segment:
             "boundary_source": b.get("source"),
             "signals": b.get("signals") or {},
             "visual": scene_brief(r.visual or {}),
+            # P13 (LLM scene understanding)
+            **_llm_brief(r),
         },
     )
+
+
+def _llm_brief(r: Scene) -> dict[str, Any]:
+    a = r.llm_analysis or {}
+    if not a.get("summary"):
+        return {"llm": None}
+    nf = a.get("narrative_function") or {}
+    meta = a.get("meta") or {}
+    return {
+        "genre_mix": dict(r.genre_mix or {}),
+        "llm": {
+            "summary": a.get("summary"),
+            "narrative_function": nf.get("primary"),
+            "narrative_secondary": nf.get("secondary") or [],
+            "narrative_why": nf.get("why"),
+            "expressed": a.get("expressed_emotion"),
+            "induced": a.get("induced_emotion"),
+            "tonality": a.get("tonality") or [],
+            "key_characters": a.get("key_characters") or [],
+            "links": a.get("links") or [],
+            "open_threads": a.get("open_threads") or [],
+            "model": meta.get("model"),
+            "prompt": meta.get("prompt"),
+        },
+    }
 
 
 def _emotion_brief(e: dict[str, Any]) -> dict[str, Any] | None:
@@ -187,6 +229,7 @@ def _utterance(r: Utterance) -> Segment:
             "speaker_key": ((r.data or {}).get("speaker_id") or {}).get("key"),
             "speaker_source": ((r.data or {}).get("speaker_id") or {}).get("source"),
             "speaker_confidence": ((r.data or {}).get("speaker_id") or {}).get("confidence"),
+            "impact": dict(r.impact) if r.impact else None,  # P13
         },
     )
 

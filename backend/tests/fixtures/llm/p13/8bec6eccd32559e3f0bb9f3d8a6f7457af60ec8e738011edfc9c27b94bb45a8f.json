@@ -1,0 +1,24 @@
+{
+ "data": {
+  "decisions": [
+   {
+    "candidate": 1,
+    "action": "merge",
+    "confidence": 0.8,
+    "why": "Meera and Arjun continue the same temple conversation across the cut, and the background and setting are unchanged; only the figure shifts position."
+   },
+   {
+    "candidate": 2,
+    "action": "split",
+    "confidence": 0.9,
+    "why": "Raju's line 'Six months have passed' marks a hard time jump, and the frame changes from a red daytime setting to a night festival scene with a new background."
+   }
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 1058,
+  "output_tokens": 158,
+  "cost_usd": 0.006008
+ }
+}

@@ -56,6 +56,9 @@ class Movie(Base, TimestampMixin):
     analysis_profile: Mapped[str] = mapped_column(String(16), server_default="standard")
     # TMDB details (P08): poster/backdrop paths + cached files, genres, keywords, release date…
     tmdb: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P13: LLM spend cap (None = models.yaml default) and the story: roles, key segments, synthesis
+    llm_budget_usd: Mapped[float | None] = mapped_column(Float)
+    story: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -278,6 +281,9 @@ class Character(Base):
     lead_rank: Mapped[int | None] = mapped_column(Integer)
     first_appearance_s: Mapped[float | None] = mapped_column(Float)
     stats: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P13: story role (hero / heroine / villain / comic_relief…) with confidence + rationale
+    story_role: Mapped[str | None] = mapped_column(String(32))
+    story: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
 
 class FaceTrack(Base):
@@ -527,6 +533,12 @@ class LlmCall(Base, TimestampMixin):
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     cached: Mapped[bool] = mapped_column(Boolean, server_default="false")
     error: Mapped[str | None] = mapped_column(Text)
+    # P13
+    stage: Mapped[str | None] = mapped_column(String(64))
+    images: Mapped[int] = mapped_column(Integer, server_default="0")
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, server_default="0")
+
+    __table_args__ = (Index("ix_llm_calls_created_at", "created_at"),)
 
 
 ALL_TABLES = sorted(Base.metadata.tables)
