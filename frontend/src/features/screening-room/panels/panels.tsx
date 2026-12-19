@@ -36,7 +36,14 @@ import { OnScreenPanel } from '@/features/faces/onscreen-panel';
 import { ShotVisualDebug } from '@/features/visual/shot-debug';
 import { LlmRunDialog } from '@/features/story/llm-run-dialog';
 import { GenreMixBar, SceneStory, SceneTypeBadges } from '@/features/story/story-ui';
-import type { SceneLLM, SceneTypeCall } from '@/lib/api';
+import { SceneScoreSummary } from '@/features/audience/scene-score';
+import type {
+  AudienceBrief,
+  EngagementBrief,
+  SceneLLM,
+  SceneScoresBrief,
+  SceneTypeCall,
+} from '@/lib/api';
 
 import { AudioPanel } from './audio-panel';
 import { TranscriptPanel } from './transcript-panel';
@@ -103,7 +110,7 @@ function CurrentScenePanel() {
   if (!list?.length)
     return (
       <PanelEmpty icon={Clapperboard} prompt="P05 (scenes) and P13 (types, genre)">
-        Scene type badges, genre mix and the emotion score ring for the scene on screen.
+        Scene type badges, genre mix and the emotion score ring (P14) for the scene on screen.
       </PanelEmpty>
     );
   if (!cur)
@@ -148,6 +155,15 @@ function CurrentScenePanel() {
             <Badge tone="info" size="sm">{cur.data.region.replace(/_/g, ' ')}</Badge>
           )}
         </div>
+      )}
+      {isScene && typeof cur.data.idx === 'number' && (
+        <SceneScoreSummary
+          movieId={movieId}
+          sceneIdx={cur.data.idx}
+          brief={cur.data.scores as SceneScoresBrief | null | undefined}
+          engagement={cur.data.engagement as EngagementBrief | null | undefined}
+          audience={cur.data.audience as AudienceBrief | null | undefined}
+        />
       )}
       <SceneTypeBadges types={types} />
       {Object.keys(genreMix).length > 0 && <GenreMixBar mix={genreMix} />}

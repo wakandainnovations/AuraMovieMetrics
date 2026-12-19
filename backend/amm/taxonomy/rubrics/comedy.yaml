@@ -1,0 +1,49 @@
+id: comedy
+label: Comedy track
+version: "1.0.0"
+applies_to: [comedy_track]
+description: >
+  A comedy scene lives on laughs per minute: humour lines that land, laughter, and a light mood,
+  without overstaying.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: humor_lines
+    label: Humour lines per minute
+    signal: line_impact
+    params: {kind: humor, stat: per_min}
+    weight: 1.0
+    mode: up
+    target: [0.5, 3]
+    why: Jokes per minute is the first test of a comedy track.
+  - id: laughs
+    label: Laughs per minute
+    signal: reaction
+    params: {kind: laugh, stat: per_min}
+    weight: 1.2
+    mode: up
+    target: [0.5, 2.5]
+    why: The virtual audience's laughs are the payoff.
+  - id: laugh_peak
+    label: Biggest laugh
+    signal: reaction
+    params: {kind: laugh, stat: max}
+    weight: 0.8
+    mode: up
+    target: [0.2, 0.7]
+    why: One big laugh is remembered more than many small ones.
+  - id: joy
+    label: Joy in the audience mix
+    signal: induced_share
+    params: {families: [joy]}
+    weight: 0.6
+    mode: up
+    target: [0.15, 0.5]
+    why: The mood should be light.
+  - id: cringe
+    label: Low cringe
+    signal: reaction
+    params: {kind: cringe, stat: max}
+    weight: 0.6
+    mode: down
+    target: [0.1, 0.5]
+    why: Forced comedy produces cringe instead of laughs.

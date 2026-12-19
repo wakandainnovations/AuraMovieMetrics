@@ -1,5 +1,5 @@
-"""`amm` command line: serve, worker, analyze, rerun, cancel, jobs, eval-boundaries, db upgrade,
-doctor."""
+"""`amm` command line: serve, worker, analyze, rerun, cancel, jobs, eval-boundaries, benchmark,
+db upgrade, doctor."""
 
 from __future__ import annotations
 
@@ -15,6 +15,11 @@ from amm.core.logging import configure_logging
 app = typer.Typer(help="AuraMovieMetrics backend CLI.", no_args_is_help=True)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
+bench_app = typer.Typer(
+    help="Benchmark library: analysed movies marked as references (hit / average / flop).",
+    no_args_is_help=True,
+)
+app.add_typer(bench_app, name="benchmark")
 console = Console()
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -246,6 +251,65 @@ def eval_boundaries(
             fp = ", ".join(f"{t:.2f}" for t in r["false_positives"][:20])
             console.print(f"  {level} misses: {miss or '—'}")
             console.print(f"  {level} false positives: {fp or '—'}")
+
+
+@bench_app.command("add")
+def benchmark_add(
+    movie: list[int] = typer.Option(..., "--movie", help="Movie id (repeatable)."),
+    label: str | None = typer.Option(
+        None, help="hit | average | flop | unknown (default: from AuraPredictor's box office)."
+    ),
+    note: str | None = typer.Option(None, help="Free-text note."),
+) -> None:
+    """Mark analysed movies as references; the label comes from AuraPredictor when not given."""
+    from amm.core.db import session_scope
+    from amm.services import benchmarks as bm
+
+    with session_scope() as s:
+        for mid in movie:
+            try:
+                b = bm.add(s, mid, label=label, note=note)
+            except bm.BenchmarkError as exc:
+                console.print(f"[red]✗[/] {exc}")
+                raise typer.Exit(2) from None
+            o = b.outcome or {}
+            src = (
+                f"{o.get('table')}: {o.get('matched', {}).get('movie_name')} "
+                f"({o.get('matched', {}).get('release_date')})"
+                if o
+                else b.source
+            )
+            console.print(f"[green]✓[/] movie {mid}: [bold]{b.label}[/] ({src})")
+
+
+@bench_app.command("remove")
+def benchmark_remove(movie: int = typer.Option(..., "--movie", help="Movie id.")) -> None:
+    """Take a movie out of the benchmark library."""
+    from amm.core.db import session_scope
+    from amm.services import benchmarks as bm
+
+    with session_scope() as s:
+        ok = bm.remove(s, movie)
+    console.print(f"[green]✓[/] removed {movie}" if ok else f"movie {movie} is not a benchmark")
+
+
+@bench_app.command("list")
+def benchmark_list() -> None:
+    """List the benchmark library."""
+    from amm.core.db import session_scope
+    from amm.services import benchmarks as bm
+
+    with session_scope() as s:
+        items = bm.listing(s)
+    table = Table(box=None)
+    for col in ("movie", "title", "year", "label", "source", "revenue/budget", "scored"):
+        table.add_column(col)
+    for b in items:
+        rbr = (b["outcome"] or {}).get("revenue_budget_ratio")
+        table.add_row(str(b["movie_id"]), b["title"], str(b["year"] or "—"), b["label"],
+                      b["source"], "—" if rbr is None else f"{rbr:.2f}",
+                      "yes" if b["scored"] else "no")  # fmt: skip
+    console.print(table if items else "no benchmarks (amm benchmark add --movie <id>)")
 
 
 @db_app.command("upgrade")

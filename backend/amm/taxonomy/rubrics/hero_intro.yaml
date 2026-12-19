@@ -1,0 +1,79 @@
+id: hero_intro
+label: Hero intro
+version: "1.0.0"
+applies_to: [hero_intro]
+description: >
+  The star's first appearance. Indian mass cinema builds it as an event: a delayed reveal (feet,
+  back, silhouette, the crowd first), low angles and slow motion, the hero theme dropping on the
+  reveal, people on screen reacting, a punch line, and a whistle moment.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: reveal_delay
+    label: Reveal delay
+    signal: reveal_delay_s
+    params: {role: hero}
+    weight: 1.0
+    mode: range
+    target: [10, 75]
+    tolerance: 60
+    why: A short wait builds anticipation; an instant reveal wastes it, a very long one tires.
+  - id: low_angle
+    label: Low-angle share
+    signal: low_angle_share
+    weight: 0.8
+    mode: up
+    target: [0.05, 0.25]
+    why: Low angles make the hero look larger than life.
+  - id: slow_motion
+    label: Slow-motion share
+    signal: slow_motion_share
+    weight: 0.6
+    mode: up
+    target: [0.0, 0.08]
+    why: A slow-motion walk or strike gives the audience time to cheer.
+  - id: hero_shots
+    label: Hero shots
+    signal: hero_shot_count
+    weight: 0.6
+    mode: up
+    target: [0, 3]
+    why: Framed hero poses are the images fans remember and share.
+  - id: theme_drop
+    label: Hero theme on the reveal
+    signal: theme_cue
+    params: {role: hero}
+    weight: 1.0
+    mode: up
+    target: [0.0, 1.0]
+    why: The hero theme (ideally with a drop) tells the audience to celebrate.
+  - id: crowd_reaction
+    label: Crowd reaction
+    signal: crowd_reaction
+    weight: 0.6
+    mode: up
+    target: [0.0, 0.15]
+    why: On-screen crowds cheering cue the theatre audience to join in.
+  - id: punch_line
+    label: Punch line
+    signal: line_impact
+    params: {kind: punch, stat: max}
+    weight: 0.8
+    mode: up
+    target: [0.3, 0.8]
+    why: A mass dialogue gives the reveal a verbal payoff.
+  - id: peak_arousal
+    label: Peak audience arousal
+    signal: engagement
+    params: {stat: p90}
+    weight: 1.0
+    mode: up
+    target: [55, 85]
+    why: The intro should be one of the film's high points.
+  - id: whistle
+    label: Whistle probability
+    signal: reaction
+    params: {kind: whistle, stat: max}
+    weight: 1.2
+    mode: up
+    target: [0.2, 0.7]
+    why: The goal of a mass intro is a whistle moment.

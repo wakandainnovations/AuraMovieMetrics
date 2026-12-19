@@ -1,0 +1,47 @@
+id: twist
+label: Twist / reveal
+version: "1.0.0"
+applies_to: [twist_reveal]
+description: >
+  A reveal that recontextualises the story: surprise in the audience, a sharp change of feeling,
+  a gasp, and attention that spikes rather than drifts.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: surprise
+    label: Surprise in the audience mix
+    signal: induced_share
+    params: {families: [surprise, fear, tension]}
+    weight: 1.0
+    mode: up
+    target: [0.15, 0.5]
+    why: A twist must surprise.
+  - id: gasp
+    label: Gasp probability
+    signal: reaction
+    params: {kind: gasp, stat: max}
+    weight: 1.2
+    mode: up
+    target: [0.15, 0.6]
+    why: The gasp is the twist landing.
+  - id: swing
+    label: Valence swing
+    signal: valence_swing
+    weight: 0.6
+    mode: up
+    target: [0.3, 1.0]
+    why: A reveal changes how the moment feels.
+  - id: sting
+    label: Sound sting
+    signal: loudness_jump_db
+    weight: 0.4
+    mode: up
+    target: [4, 12]
+    why: A music or sound sting punctuates the reveal.
+  - id: peak
+    label: Peak engagement
+    signal: engagement
+    params: {stat: max}
+    weight: 0.8
+    mode: up
+    target: [55, 85]
+    why: Attention should spike.

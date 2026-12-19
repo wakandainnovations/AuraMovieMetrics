@@ -1,0 +1,46 @@
+id: romance
+label: Romance
+version: "1.0.0"
+applies_to: [romance]
+description: >
+  Hero and heroine together, warmth in the audience, light humour or tenderness, music under it.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: couple
+    label: Hero and heroine together
+    signal: role_together_share
+    params: {roles: [hero, heroine]}
+    weight: 1.0
+    mode: up
+    target: [0.1, 0.4]
+    why: Chemistry needs both in frame.
+  - id: love
+    label: Love / joy in the audience mix
+    signal: induced_share
+    params: {families: [love, joy]}
+    weight: 1.0
+    mode: up
+    target: [0.2, 0.55]
+    why: The audience should root for the couple.
+  - id: music
+    label: Music under the scene
+    signal: music_share
+    weight: 0.4
+    mode: up
+    target: [0.1, 0.5]
+    why: A romance theme carries the mood.
+  - id: aesthetic
+    label: Visual warmth and polish
+    signal: aesthetic
+    weight: 0.4
+    mode: up
+    target: [4.0, 6.0]
+    why: Romance scenes are shot to look beautiful.
+  - id: engagement
+    label: Mean engagement
+    signal: engagement
+    params: {stat: mean}
+    weight: 0.8
+    mode: up
+    target: [35, 65]
+    why: Romance tracks are a common drag point.

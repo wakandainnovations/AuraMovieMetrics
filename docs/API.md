@@ -682,3 +682,56 @@ output_tokens, cache_read_tokens, cache_write_tokens, images, cache_hit_rate, la
 latency_p90_ms}, by_movie: [{movie_id, title, budget_usd, …}], by_purpose, by_model, by_day,
 recent: [{id, at, movie_id, title, provider, model, purpose, stage, tokens…, cost_usd,
 latency_ms, cached, error}], budget_default_usd, purposes}`.
+
+## Virtual audience & scores (P14)
+
+Two stages, no LLM calls: `audience_model` (per-second engagement 0–100 with attention /
+fatigue dynamics, attention-drop windows, reaction probabilities and an induced-emotion mix that
+fuses P13's per-scene judgment with numeric signals) and `scene_scores` (per-scene emotion score,
+craft scores, rubric score for the scene's key type, memorability, drag, skippable, novelty).
+Weights, norms and reaction models live in `taxonomy/audience.yaml`; one rubric per key scene type
+in `taxonomy/rubrics/*.yaml`. Every score is `{value (0–100 or null when its inputs are missing),
+inputs, rationale}`.
+
+Series (via `/series`): `audience.engagement` (1 Hz: `engagement, attention, fatigue, risk`),
+`audience.reactions` (1 Hz: one probability column per reaction), `audience.induced` (1 Hz: one
+share column per emotion family).
+
+Segments: kind `reaction`: points (`start_s == end_s`) with `group` = `laugh | whistle |
+applause | gasp | tears | cringe | boredom` and `data = {p, scene, why}`; attention-drop windows
+are spans with `group: "drop"` and `data = {risk, scene, why}`.
+
+Scene segments gain `data.engagement = {mean, min, max, p90, slope_per_min, drop_risk_share,
+peak, dip}`, `data.audience = {family, nuance, intensity, families, rationale}` and
+`data.scores = {emotion, craft, rubric: {id, label, value}, memorability, skippable, novelty,
+drag}` (each `null` until the stage ran).
+
+### GET /api/movies/{id}/audience
+
+`{movie_id, available, summary}`: film engagement stats (`mean, median, p10, p90, first_20_min,
+drop_seconds, interval_reset_s`), marker counts per reaction, drop windows, missing inputs.
+
+### GET /api/movies/{id}/scenes/{idx}/scores
+
+One scene's full breakdown: `{movie_id, scene, available, scores: {version, taxonomy, emotion,
+craft: {pacing, cinematography, bgm_fit, sound, performance, dialogue}, craft_overall, rubrics:
+[{id, label, version, type, type_confidence, value, coverage, benchmark, criteria: [{id, label,
+signal, params, value, target, mode: range|up|down, score, weight, detail, why}], rationale}],
+rubric, memorability, drag (+flag), skippable, novelty (+basis library|film, nearest[])},
+engagement, audience_emotion, feedback[]}`.
+
+### GET · POST /api/movies/{id}/scores/feedback · DELETE /{fid}
+
+👍 / ✏️ on a score, stored as an annotation (`target_type: "scene_score"`). Body `{scene_idx,
+score, verdict: confirm | correct, value? (0–100, required for correct), note?}`; `score` is
+`emotion | craft_overall | memorability | drag | skippable | novelty | engagement |
+audience_emotion | craft.<name> | rubric:<id>` (else 422). POST → 201 `{id, scene_idx, score,
+verdict, model_value, value, note, created_at}` (`model_value` = the score when the feedback was
+given). GET lists them (`?scene_idx=`); DELETE undoes one.
+
+### GET /api/benchmarks
+
+The benchmark library: `{items: [{movie_id, title, year, label: hit | average | flop, source,
+outcome, note, active, scored, created_at}]}` (`scored` = the movie has scene scores). Managed with `amm benchmark add --movie ID [--label] [--note]`,
+`remove`, `list`; without `--label` the outcome is read (read-only) from AuraPredictor
+(`india_movies_data_collection.hit_flop_avg`, else `movie_prediction_features.performance_tier`).

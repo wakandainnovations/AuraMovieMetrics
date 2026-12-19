@@ -12,3 +12,4 @@ export * from './timeline';
 export * from './transcript';
 export * from './visual';
 export * from './story';
+export * from './audience';

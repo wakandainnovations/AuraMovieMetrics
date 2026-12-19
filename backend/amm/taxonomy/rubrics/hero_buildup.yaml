@@ -1,0 +1,64 @@
+id: hero_buildup
+label: Hero build-up / elevation
+version: "1.0.0"
+applies_to: [hero_buildup]
+description: >
+  Scenes that raise the hero's stature: a show of strength, defiance or a mass line, framed with
+  low angles and the hero theme, ending higher than they began.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: hero_presence
+    label: Hero on screen
+    signal: role_screen_share
+    params: {role: hero}
+    weight: 0.8
+    mode: up
+    target: [0.2, 0.6]
+    why: Elevation needs the hero in frame.
+  - id: theme
+    label: Hero theme
+    signal: theme_cue
+    params: {role: hero}
+    weight: 0.8
+    mode: up
+    target: [0.0, 1.0]
+    why: The theme marks the moment as heroic.
+  - id: low_angle
+    label: Low-angle share
+    signal: low_angle_share
+    weight: 0.5
+    mode: up
+    target: [0.03, 0.2]
+    why: Low angles add stature.
+  - id: punch
+    label: Punch lines
+    signal: line_impact
+    params: {kind: punch, stat: max}
+    weight: 1.0
+    mode: up
+    target: [0.3, 0.8]
+    why: Elevation scenes usually land on a mass line.
+  - id: heroism
+    label: Heroism in the audience mix
+    signal: induced_share
+    params: {families: [heroism]}
+    weight: 1.0
+    mode: up
+    target: [0.1, 0.4]
+    why: The audience should feel goosebumps, not just watch.
+  - id: rise
+    label: Engagement rises to the end
+    signal: engagement
+    params: {stat: end_lift}
+    weight: 0.8
+    mode: up
+    target: [-5, 10]
+    why: A build-up should end higher than its average.
+  - id: whistle
+    label: Whistle probability
+    signal: reaction
+    params: {kind: whistle, stat: max}
+    weight: 1.0
+    mode: up
+    target: [0.15, 0.6]
+    why: Elevation is measured by cheers.

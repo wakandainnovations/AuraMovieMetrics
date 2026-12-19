@@ -57,6 +57,8 @@ pipeline:
     scene_understanding: 25
     roles: 2
     movie_synthesis: 2
+    audience_model: 1
+    scene_scores: 1
 
 stages:
   ingest:
@@ -690,6 +692,44 @@ stages:
   movie_synthesis:
     provider: auto
     lines_per_scene: 2        # notable lines quoted per scene
+  # --- P14: Virtual Audience (taxonomy/audience.yaml: reactions, induced mapping, norms) ------
+  audience_model:
+    step_s: 1.0
+    stimulus:                 # weights of the stimulus power mean (features: services/audience_model.py)
+      arousal: 1.0
+      change: 0.5
+      star: 0.7
+      novelty: 0.5
+      music: 0.7
+      dialogue: 0.8
+      events: 0.8
+      spectacle: 0.7
+      sound: 0.5
+      feeling: 1.3            # the LLM's induced intensity for the scene × the moment's intensity
+    contrast: 0.5             # stimulus = 0.5 · absolute + 0.5 · film-relative
+    attack_s: 3.0             # attention rises fast…
+    release_s: 15.0           # …and decays slowly
+    floor: 0.18               # a seated, unstimulated audience still pays some attention
+    fatigue_weight: 0.45      # engagement × (1 − 0.45 · fatigue)
+    fatigue_low: 0.32         # attention below this builds fatigue (time constant fatigue_tau_s)
+    fatigue_high: 0.55        # stimulus above this burns it off (recover_tau_s)
+    fatigue_tau_s: 150.0
+    recover_tau_s: 25.0
+    overrun_tau_s: 120.0      # extra fatigue while a scene runs past its pacing norm
+    overrun_span: 1.0         # overrun reaches 1 at 2 × the norm's upper end
+    drag_weight: 0.25         # stimulus × (1 − 0.25 · overrun)
+    risk_low: 0.3             # attention below this counts as "low" for the drop risk…
+    risk_window_s: 60.0       # …share of the last minute
+    risk_fatigue_w: 0.55
+    risk_low_w: 0.6
+    drop_risk: 0.55           # phone-check window: risk ≥ this…
+    drop_min_s: 20.0          # …for ≥ 20 s
+    onset_tau_s: 25.0
+    reset_at_interval: true   # the break resets fatigue
+    shot_novelty_window_s: 90.0
+  scene_scores:
+    min_type_confidence: 0.3
+    skip_regions: [end_credits]
 
 profiles:
   fast:

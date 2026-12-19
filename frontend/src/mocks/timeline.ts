@@ -9,6 +9,7 @@ import type { Utterance } from '@/lib/api/transcript';
 
 import { mockEmotionSeries, mockReading } from './emotion';
 import { attachShotVisual, mockVisualSeries } from './visual';
+import { mockReactions, mockSceneAudience } from './audience';
 import { mockImpact, mockSceneStory } from './story';
 
 /** Mock movie with demo media (`npm run demo-media` writes it to e2e/media/). */
@@ -295,6 +296,9 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       10 * Math.sin(i / 97) +
       (r() - 0.5) * 8 +
       (i > n * 0.85 ? 12 : 0);
+  for (let i = 0; i < n; i++) engagement[i] = Math.max(0, Math.min(100, engagement[i] ?? 0));
+  scene.forEach((sc, i) => Object.assign(sc.data, mockSceneAudience(sc, i, engagement)));
+  const reaction = mockReactions(scene, engagement);
 
   // 10 Hz audio series: short-term loudness (LUFS) and music energy (0-1)
   const n10 = Math.floor(duration * 10);
@@ -327,6 +331,7 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
     },
     'emotion.affect': { t: emo.t, columns: emo.affect, dt: 0.5 },
     'engagement.predicted': { t, columns: { value: engagement }, dt: 1 },
+    'audience.engagement': { t, columns: { engagement }, dt: 1 },
     'audio.loudness': { t: t10, columns: { short_term: lufs }, dt: 0.1 },
     'audio.music_energy': { t: t10, columns: { value: energy }, dt: 0.1 },
     ...vis.series,
@@ -340,6 +345,8 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
         stats: { valence: { min: -1, max: 1 }, arousal: { min: 0, max: 1 }, intensity: { min: 0, max: 100 } } } },
     { key: 'engagement.predicted', resolution_hz: 1, columns: ['value'], stage_version: 'mock',
       summary: { n, columns: ['value'], stats: { value: { min: 0, max: 100 } } } },
+    { key: 'audience.engagement', resolution_hz: 1, columns: ['engagement'], stage_version: 'mock',
+      summary: { n, columns: ['engagement'], stats: { engagement: { min: 0, max: 100 } } } },
     { key: 'audio.loudness', resolution_hz: 10, columns: ['short_term'], stage_version: 'mock',
       summary: { n: n10, label: 'Loudness', unit: 'LUFS', integrated_lufs: -23.4 } },
     { key: 'audio.music_energy', resolution_hz: 10, columns: ['value'], stage_version: 'mock',
@@ -378,6 +385,7 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       utterance,
       bgm_cue,
       bgm_drop,
+      reaction,
       region: [
         seg('region', 0, 0, Math.min(90, duration * 0.03), 'Opening credits', 'opening_credits', { kind: 'opening_credits', confidence: 0.8 }),
         seg('region', 1, duration - Math.min(300, duration * 0.05), duration, 'End credits', 'end_credits', { kind: 'end_credits', confidence: 0.9 }),

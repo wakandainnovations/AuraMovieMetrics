@@ -1,0 +1,56 @@
+id: interval_block
+label: Interval block
+version: "1.0.0"
+applies_to: [interval_block, pre_interval_bang]
+description: >
+  The run-up to the intermission: a twist, a confrontation or a bang that makes the audience
+  come back. It should sit near the middle of the film and end on a high.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: position
+    label: Position in the film
+    signal: position
+    weight: 0.6
+    mode: range
+    target: [0.4, 0.62]
+    tolerance: 0.12
+    why: Indian features break around the middle.
+  - id: end_lift
+    label: Ends on a high
+    signal: engagement
+    params: {stat: end_lift}
+    weight: 1.2
+    mode: up
+    target: [0, 15]
+    why: The last minute before the break is what people talk about in the lobby.
+  - id: peak
+    label: Peak engagement
+    signal: engagement
+    params: {stat: max}
+    weight: 1.0
+    mode: up
+    target: [60, 90]
+    why: The interval bang should be one of the film's peaks.
+  - id: hero_or_twist
+    label: Whistle or gasp
+    signal: reaction
+    params: {kind: [whistle, gasp, applause], stat: max}
+    weight: 1.0
+    mode: up
+    target: [0.2, 0.65]
+    why: A mass moment or a twist sells the second half.
+  - id: stakes
+    label: Tension or heroism
+    signal: induced_share
+    params: {families: [tension, heroism, surprise, anger]}
+    weight: 0.8
+    mode: up
+    target: [0.25, 0.6]
+    why: The break should leave the audience wound up.
+  - id: drop_risk
+    label: Low drop risk
+    signal: drop_risk_share
+    weight: 0.6
+    mode: down
+    target: [0.05, 0.3]
+    why: Attention should not wander right before the break.

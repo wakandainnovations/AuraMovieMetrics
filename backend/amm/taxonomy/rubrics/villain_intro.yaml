@@ -1,0 +1,66 @@
+id: villain_intro
+label: Villain intro
+version: "1.0.0"
+applies_to: [villain_intro]
+description: >
+  The antagonist's first appearance: menace established by an act or a threat, the villain theme,
+  tension in the audience. A strong villain raises the hero's payoff later.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: reveal_delay
+    label: Reveal delay
+    signal: reveal_delay_s
+    params: {role: villain}
+    weight: 0.6
+    mode: range
+    target: [5, 90]
+    tolerance: 60
+    why: A short build before the villain is seen adds dread.
+  - id: villain_presence
+    label: Villain on screen
+    signal: role_screen_share
+    params: {role: villain}
+    weight: 0.8
+    mode: up
+    target: [0.15, 0.5]
+    why: The audience must get a good look at the threat.
+  - id: theme
+    label: Villain theme
+    signal: theme_cue
+    params: {role: villain}
+    weight: 0.8
+    mode: up
+    target: [0.0, 1.0]
+    why: A recurring villain theme makes later appearances land instantly.
+  - id: threat
+    label: Threat line
+    signal: line_impact
+    params: {kind: threat, stat: max}
+    weight: 1.0
+    mode: up
+    target: [0.3, 0.8]
+    why: Menace is often established by what the villain says.
+  - id: tension
+    label: Fear / tension / anger in the audience mix
+    signal: induced_share
+    params: {families: [tension, fear, anger, disgust]}
+    weight: 1.0
+    mode: up
+    target: [0.2, 0.55]
+    why: The audience should fear or hate the villain.
+  - id: gasp
+    label: Gasp probability
+    signal: reaction
+    params: {kind: gasp, stat: max}
+    weight: 0.6
+    mode: up
+    target: [0.1, 0.5]
+    why: A shocking act makes the villain memorable.
+  - id: engagement
+    label: Peak engagement
+    signal: engagement
+    params: {stat: p90}
+    weight: 0.8
+    mode: up
+    target: [50, 80]
+    why: The intro should hold attention.

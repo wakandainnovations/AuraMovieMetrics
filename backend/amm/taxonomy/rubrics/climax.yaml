@@ -1,0 +1,63 @@
+id: climax
+label: Climax
+version: "1.0.0"
+applies_to: [climax]
+description: >
+  The final confrontation and payoff: the hero faces the villain, the action peaks, the hero
+  theme returns, and the audience applauds.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: position
+    label: Position in the film
+    signal: position
+    weight: 0.4
+    mode: range
+    target: [0.78, 0.98]
+    tolerance: 0.12
+    why: The climax belongs at the end.
+  - id: face_off
+    label: Hero and villain on screen
+    signal: role_together_share
+    params: {roles: [hero, villain]}
+    weight: 0.6
+    mode: up
+    target: [0.0, 0.2]
+    why: A climax is a face-off.
+  - id: peak
+    label: Peak engagement
+    signal: engagement
+    params: {stat: max}
+    weight: 1.2
+    mode: up
+    target: [65, 92]
+    why: It should be the highest point of the film.
+  - id: theme
+    label: Hero theme returns
+    signal: theme_cue
+    params: {role: hero}
+    weight: 0.6
+    mode: up
+    target: [0.0, 1.0]
+    why: The hero theme signals the payoff.
+  - id: applause
+    label: Applause / whistle probability
+    signal: reaction
+    params: {kind: [applause, whistle], stat: max}
+    weight: 1.2
+    mode: up
+    target: [0.25, 0.7]
+    why: The payoff should earn applause.
+  - id: arousal
+    label: Peak expressed arousal
+    signal: arousal_peak
+    weight: 0.6
+    mode: up
+    target: [0.5, 0.8]
+    why: The performances and action should hit their highest intensity.
+  - id: drop_risk
+    label: Low drop risk
+    signal: drop_risk_share
+    weight: 0.6
+    mode: down
+    target: [0.05, 0.3]
+    why: A climax that loses attention fails the whole film.
