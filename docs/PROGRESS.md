@@ -212,7 +212,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
 
-### P12 follow-up — NOTA, native-frame-rate slow motion, hero needs a person (2026-12-19)
+### P12 follow-up — NOTA, native-frame-rate slow motion, hero needs a person (2026-12-19, `16357de`)
 
 - **Why:** P12 run on NOTA (movie 6, 2 h 24 min, 2,785 shots) to check its hero intro. It
   showed two weaknesses that Maamannan had hidden:
