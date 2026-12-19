@@ -544,7 +544,7 @@ family: [index | null], nuance: [index | null], intensity, valence, arousal, con
 - `calibration`: the p10/p50/p90/p95 of each source's top-family probability, which the
   intensity ramps are set from;
 - line and scene counts and the dominant family per scene;
-- the visual mood hook's status (`no provider` until P12).
+- the visual mood hook's status (P12 registers the `cinematography` provider).
 
 `Reading` (also on transcript lines and in the scene segments' `expressed_emotion`) =
 `{family, nuance, intensity, neutral, confidence, valence, arousal, rationale, families
@@ -558,3 +558,64 @@ Elsewhere:
   `intensity`). `dominant_emotion` falls back to its family when no audience emotion is set.
 - **Face boxes** carry `emotion` per sample (above).
 
+
+## Visual & cinematography (P12)
+
+Three stages:
+
+- **`visual_tags`**: SigLIP 2 zero-shot over the shot keyframe embeddings, using the tag bank in
+  `backend/amm/taxonomy/visual_tags.yaml`. *Single* groups choose one tag per shot (location,
+  time of day, crowd, shot scale, camera angle, mood). Each answer is a share after a film-prior
+  correction, and a catch-all never wins. *Multi* groups switch tags ON (weather, vehicles,
+  weapons, action, activity, style such as slow motion, VFX, aerial or hero pose). A tag is ON
+  only if both its probability and its z-score within the film clear the thresholds.
+- **`cinematography`**: decodes the picture area (letterbox bars cropped) at `decode_fps`. It
+  measures Farneback optical flow on frame pairs within a shot (a similarity model gives pan,
+  tilt, zoom and roll; what is left is subject motion) and the colour of every frame. It then
+  labels each shot:
+  - shot scale (main-face height, else SigLIP), camera angle, and camera motion
+    (static / pan / tilt / zoom in / zoom out / handheld / drone / tracking);
+  - motion energy, lighting key, palette, warmth, saturation and contrast;
+  - composition (rule of thirds, centre, symmetry), sharpness and noise;
+  - the LAION aesthetic score (1–10, ViT-L/14);
+  - slow motion, hero shot, and a visual mood vector (the P11 `@visual_mood` hook).
+- **`pose_energy`**: RTMO poses in song and fight spans. For songs it gives choreography energy
+  and dancer synchronisation; for fights, intensity from strikes, proximity and audio hits.
+
+Thresholds are in `profiles.yaml`. Every label is `{label | score, …inputs, rationale}`.
+
+Series (see the catalog):
+
+| Key | Columns | Rate | Notes |
+|---|---|---|---|
+| `visual.color` | `r g b` (sRGB 0–1), `warmth` (−1 cool … +1 warm) | 2 Hz | The movie barcode |
+| `visual.motion` | `energy` (0–1), `camera`, `subject` | 2 Hz | `camera` and `subject` in frame widths/s |
+| `visual.cut_rate` | `cuts_per_min` | 1 Hz | Gaussian-smoothed, sigma 15 s |
+| `visual.aesthetic` | `aesthetic` (1–10), `hero` (0–1) | 1 Hz | Per shot, stepped |
+| `visual.pose` | `energy`, `sync`, `people` | `fps` | Only inside song and fight spans; NaN elsewhere |
+
+### GET /api/movies/{id}/visual/summary
+
+`{status: ok | partial | missing, tags: {available, reason, model, metrics}, cinematography:
+{letterbox: [top, bottom], aesthetic_model, metrics}, pose: {available, reason, spans: [{kind:
+song | fight, start_s, end_s, samples, energy, sync?, intensity?, strikes?, proximity?,
+audio_events?, people_median, with_people, rationale}]}, hero_shots: [{idx, start_s, end_s, score, slow_motion,
+rationale}], catalog: {version, groups: [{id, label, mode, tags: [{id, label}]}]}}`.
+
+When the shot embeddings are the colour-histogram fallback, `tags.available` is `false`: there is
+no text tower to score against, so no tags are guessed.
+
+### GET /api/movies/{id}/visual/shots/{idx}
+
+The full record of one shot: `{idx, start_s, end_s, tags: {v, single: {group: {tag, share, top:
+[[tag, p]…]}}, on: {tag: p}}, cinematography: {scale, angle, camera, motion, color, lighting,
+composition, quality, aesthetic, slow_motion, hero, mood}}`. Returns `404` for an unknown shot.
+
+Elsewhere:
+- **Segments**: shots carry `data.visual = {tags: {group: tag}, on: [tag…], scale, angle, camera,
+  lighting, energy, aesthetic, slow_motion, hero, hero_on, warmth, palette: [hex…]}` (null before
+  the stages run).
+- **Segments**: scenes carry `data.visual = {tags, on: {tag: time share}, cut_rate, grading,
+  aesthetic, hero_shots, palette, scale_mix, mood}`.
+- **Scenes** also get `location` (a label) and `time_of_day` from the tag votes. P13's LLM refines
+  them.

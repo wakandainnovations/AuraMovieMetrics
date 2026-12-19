@@ -300,7 +300,8 @@ def test_segments_kinds_and_window(client: TestClient, seeded: int) -> None:
         "id": "shot:0", "kind": "shot", "start_s": 0.0, "end_s": 10.0, "label": "Shot 1",
         "group": None, "data": {"idx": 0, "shot_type": "close", "camera_motion": None,
                                 "motion_energy": None, "brightness": None, "saturation": None,
-                                "transition_in": None, "confidence": None, "keyframes": []},
+                                "transition_in": None, "confidence": None, "keyframes": [],
+                                "visual": None},
     }  # fmt: skip
     assert [s["label"] for s in k["scene"]["items"]] == ["hero intro", "Scene 2"]
     u = k["utterance"]["items"][0]

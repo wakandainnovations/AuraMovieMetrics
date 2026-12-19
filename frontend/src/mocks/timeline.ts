@@ -8,6 +8,7 @@ import type { Segment, SegmentKindName, SeriesCatalogItem } from '@/lib/api/time
 import type { Utterance } from '@/lib/api/transcript';
 
 import { mockEmotionSeries, mockReading } from './emotion';
+import { attachShotVisual, mockVisualSeries } from './visual';
 
 /** Mock movie with demo media (`npm run demo-media` writes it to e2e/media/). */
 export const DEMO_MOVIE_ID = 1;
@@ -307,6 +308,9 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
 
   // P11 expressed emotion (0.5 s), led by each scene's dominant emotion
   const emo = mockEmotionSeries(scene, duration);
+  // P12 visual: a brief per shot and the visual series
+  attachShotVisual(shot, scene);
+  const vis = mockVisualSeries(shot, scene, duration);
   const expressed = emo.fams.filter((f) => f !== 'boredom');
   for (const sc of scene) sc.data.expressed_emotion = mockReading(scene, sc.start_s, sc.end_s);
 
@@ -323,6 +327,7 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
     'engagement.predicted': { t, columns: { value: engagement }, dt: 1 },
     'audio.loudness': { t: t10, columns: { short_term: lufs }, dt: 0.1 },
     'audio.music_energy': { t: t10, columns: { value: energy }, dt: 0.1 },
+    ...vis.series,
   };
   const catalog: SeriesCatalogItem[] = [
     { key: 'emotion.audience', resolution_hz: 1, columns: fams, stage_version: 'mock', summary: { n, columns: fams } },
@@ -337,6 +342,7 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       summary: { n: n10, label: 'Loudness', unit: 'LUFS', integrated_lufs: -23.4 } },
     { key: 'audio.music_energy', resolution_hz: 10, columns: ['value'], stage_version: 'mock',
       summary: { n: n10, label: 'Music energy', unit: '0-1' } },
+    ...vis.catalog,
   ]; // prettier-ignore
 
   const songScenes = scene.filter(

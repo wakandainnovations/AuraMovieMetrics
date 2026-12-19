@@ -112,3 +112,37 @@ def load_embedder(backend: str, model: str, pretrained: str, device: str) -> Ima
     if backend == "color_hist":
         return ColorHistEmbedder()
     return OpenClipEmbedder(model, pretrained, device)
+
+
+class TextTower:
+    """The text side of an open_clip model (P12 zero-shot tags), with the model's own logit
+    scale and bias (SigLIP: p = sigmoid(scale · cos + bias)). Text is cheap: runs on CPU."""
+
+    def __init__(self, model: str, pretrained: str, device: str = "cpu") -> None:
+        import open_clip
+        import torch
+
+        self.torch = torch
+        m, _, _ = open_clip.create_model_and_transforms(model, pretrained=pretrained)
+        m.eval()
+        self.model: Any = m.to(device)
+        self.tokenizer: Any = open_clip.get_tokenizer(model)
+        self.device = device
+        self.name = f"{model}/{pretrained}"
+        with torch.no_grad():
+            self.scale = float(m.logit_scale.exp().item())
+            bias = getattr(m, "logit_bias", None)
+            self.bias = float(bias.item()) if bias is not None else 0.0
+
+    def encode(self, texts: Sequence[str]) -> np.ndarray:
+        if not texts:
+            return np.zeros((0, 0), np.float32)
+        with self.torch.inference_mode():
+            e = self.model.encode_text(self.tokenizer(list(texts)).to(self.device))
+        return _l2(e.float().cpu().numpy())
+
+    def close(self) -> None:
+        from amm.ml.device import free_device_memory
+
+        self.model = None
+        free_device_memory()

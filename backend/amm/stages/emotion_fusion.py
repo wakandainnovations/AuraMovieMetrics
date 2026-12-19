@@ -65,9 +65,10 @@ class EmotionFusionConfig(StageConfig):
 @register
 class EmotionFusionStage(Stage):
     name = "emotion_fusion"
-    version = "1"
+    version = "2"  # v2: + the visual mood of `cinematography` (P12)
     depends_on = ("facial_emotion", "speech_emotion", "text_emotion", "active_speaker",
-                  "characters", "bgm_cues", "audio_events", "scenes")  # fmt: skip
+                  "characters", "bgm_cues", "audio_events", "scenes",
+                  "cinematography")  # fmt: skip
     resource = "cpu"
     config_model = EmotionFusionConfig
     label = "Emotion fusion"

@@ -50,6 +50,9 @@ pipeline:
     speech_emotion: 6
     text_emotion: 2
     emotion_fusion: 1
+    visual_tags: 1
+    cinematography: 10
+    pose_energy: 4
 
 stages:
   ingest:
@@ -556,6 +559,89 @@ stages:
     event_conf_hi: 0.5
     min_step_weight: 0.05     # steps with less evidence (after smoothing) are "no reading"
     scene_intensity_floor: 0.25  # scene integration weight × (0.25 + 0.75 · intensity / 100)
+  visual_tags:
+    backend: siglip           # siglip (the shot_embeddings model's text tower) | none
+    device: cpu               # text prompts only (≈ 300, cached per model + bank in _cache/visual_tags)
+  cinematography:
+    decode_fps: 6.0           # flow pairs 1/6 s apart (a pair across a cut is dropped)…
+    decode_width: 256         # …at 256 px (Farnebäck ≈ 2 ms a pair)
+    part_s: 600.0             # resumable parts of film time
+    series_hz: 2.0            # visual.motion / visual.color sample rate
+    letterbox_luma: 0.06      # rows whose median luma over the film is below this are bars
+    flow: {pyr_scale: 0.5, levels: 3, winsize: 15, iterations: 3, poly_n: 5, poly_sigma: 1.2, grid: 8, noise_px: 0.15}
+    aesthetic:
+      backend: laion         # laion (CLIP ViT-L/14 + LAION v2 head) | heuristic (no weights, approximate)
+      clip_model: ViT-L-14-quickgelu  # OpenAI CLIP uses QuickGELU; plain ViT-L-14 + openai weights is subtly wrong
+      clip_pretrained: openai
+      device: auto
+      batch: 16
+      kinds: [mid, sharpest]
+    palette_k: 5
+    cut_rate_sigma_s: 15.0    # cuts/min smoothing
+    motion_energy_scale: 0.15 # energy = 1 − exp(−flow / this) (flow in frame widths / s)
+    shot_scale:
+      face_bins: [0.55, 0.30, 0.18, 0.10, 0.05]  # main face height (of the picture) ≥ → ECU, CU, MCU, MS, FS
+      face_weight: 0.7        # face evidence vs SigLIP when a face is seen
+      min_face_share: 0.3     # …in at least this share of the shot's face samples
+      min_face_score: 0.6
+    camera:
+      static_max: 0.012       # camera speed (frame widths / s) below this is static
+      move_min: 0.03          # a pan / tilt
+      zoom_min: 0.04          # scale change per s for a zoom / push
+      handheld_jitter: 0.03   # std of pair-to-pair camera speed change
+      drone_aerial_min: 0.01  # SigLIP aerial tag p for a smooth move to count as drone
+      min_pairs: 2
+    lighting:
+      shadow_luma: 0.12
+      highlight_luma: 0.85
+      low_luma: [0.18, 0.36]  # low key: mean luma falling through this…
+      low_shadows: [0.3, 0.55] # …with this share of the picture in shadow…
+      high_luma: [0.5, 0.65]  # high key: bright…
+      high_shadows_max: 0.06  # …with almost no shadow
+    slow_motion:
+      # The tag must carry it: on Maamannan the flow cue alone (steady, slowly moving subjects)
+      # fired on 24 % of shots, i.e. every calm dialogue shot; gated it is 2.3 % (by eye: the
+      # B&W flashback, the glass-smash, the hero intro)
+      tag_z: [1.5, 3.0]       # SigLIP slow-motion prompt, film z-score ramp
+      resid_range: [0.004, 0.02]  # subject motion: visible…
+      resid_max: 0.06         # …but slow (faster is real time)
+      smooth_max: 0.35        # pair-to-pair variation of subject motion (relative)
+      min_pairs: 6            # ≥ 1 s of flow
+      tag_weight: 0.6         # so flow alone (max 0.4) never reaches the threshold
+      threshold: 0.5
+    hero:
+      low_share: [0.2, 0.5]   # SigLIP low-angle share
+      hero_pose_z: [1.5, 3.5]
+      threshold: 0.45
+      # a lone low-angle figure scores at most 0.3: it needs slow motion or a hero pose too.
+      # At 0.5 it was 60 shots on Maamannan, half of them ordinary low-angle dialogue.
+      single_weight: 0.3
+    mood:
+      warm: 0.25
+      cool: -0.15
+      saturation: 0.35
+      motion: [0.3, 0.7]
+    grading_scale_l: 12.0     # scene grade consistency = exp(−σ / scale) of shot mean L…
+    grading_scale_ab: 8.0     # …and of (a, b)
+  pose_energy:
+    backend: rtmo             # rtmo (RTMO-s ONNX) | none
+    device: cpu               # cpu | coreml (1.4× faster here, graph split into 10 partitions)
+    fps: 4.0                  # pose samples per second inside song / fight spans
+    min_score: 0.3            # person detection score
+    min_kp_score: 0.3
+    min_person_h: 0.12        # people shorter than this (of the frame) are crowd, not dancers
+    max_people: 8
+    part_s: 300.0
+    songs: true               # song regions from audio_segmentation
+    fights: true              # fight spans: action audio events + fight / weapon tags
+    fight_join_s: 6.0         # fight cues closer than this join into one span
+    fight_pad_s: 2.0
+    fight_min_s: 4.0
+    fight_tags: [fight, blade, club, gun, riot]
+    fight_events: [punch, gunshot, sword, explosion, glass_break]
+    energy_scale: 1.5         # limb speed (body heights / s) → energy 1 − exp(−v / scale)
+    match_iou: 0.3            # person association between samples
+    sync_min_people: 2
 
 profiles:
   fast:
@@ -569,6 +655,8 @@ profiles:
       faces: {fps: 2.0}
       facial_emotion: {track_hz: 1.0}
       speech_emotion: {model: emotion2vec/emotion2vec_plus_base}
+      cinematography: {decode_fps: 4.0, aesthetic: {kinds: [mid]}}
+      pose_energy: {fps: 2.0}
   standard:
     description: Full pipeline at default density
     stages: {}

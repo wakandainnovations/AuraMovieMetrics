@@ -10,3 +10,4 @@ export * from './speakers';
 export * from './types';
 export * from './timeline';
 export * from './transcript';
+export * from './visual';

@@ -33,6 +33,7 @@ import { formatSpan } from '@/lib/format';
 import { useScreening } from '../context';
 import { EmotionPanel } from '@/features/emotion/emotion-panel';
 import { OnScreenPanel } from '@/features/faces/onscreen-panel';
+import { ShotVisualDebug } from '@/features/visual/shot-debug';
 
 import { AudioPanel } from './audio-panel';
 import { TranscriptPanel } from './transcript-panel';
@@ -242,7 +243,7 @@ const LyricsPanel = () => (
 
 // ---------------------------------------------------------------- Debug
 function DebugPanel() {
-  const { engine, seriesCache } = useScreening();
+  const { engine, seriesCache, movieId } = useScreening();
   const player = usePlayer();
   const t = usePlaybackTime(4);
   const fps = usePlayerState((s) => s.fps);
@@ -274,16 +275,19 @@ function DebugPanel() {
     ['Series tiles', `${seriesCache.size} (${seriesCache.stats.requests} req)`],
   ];
   return (
-    <dl data-testid="debug-panel" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-2xs">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-ink-subtle">{k}</dt>
-          <dd className="tabular truncate font-mono text-ink" data-key={k}>
-            {v}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="space-y-3">
+      <dl data-testid="debug-panel" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-2xs">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-ink-subtle">{k}</dt>
+            <dd className="tabular truncate font-mono text-ink" data-key={k}>
+              {v}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <ShotVisualDebug movieId={movieId} />
+    </div>
   );
 }
 

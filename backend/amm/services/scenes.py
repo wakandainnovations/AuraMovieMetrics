@@ -536,7 +536,7 @@ def build_scenes(
 # Columns later stages fill per scene: kept when a scene's span is unchanged by a re-derive.
 _KEEP = (
     "location", "time_of_day", "scene_types", "genre_mix", "summary", "llm_analysis",
-    "expressed_emotion", "audience_emotion", "engagement", "scores", "human_feedback",
+    "expressed_emotion", "audience_emotion", "engagement", "scores", "human_feedback", "visual",
 )  # fmt: skip
 
 
