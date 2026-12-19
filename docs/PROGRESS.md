@@ -22,7 +22,7 @@
 | P11 | Emotion engine | ✅ done | 2026-12-18 | branch `p11-emotion` → main (`47d182f`) |
 | P12 | Visual & cinematography | ✅ done | 2026-12-19 | branch `p12-visual` → main (`f89777e`) |
 | P13 | LLM scene understanding | ✅ done | 2026-12-19 | branch `p13-llm-scenes` → main (`e45aa17`) |
-| P14 | Virtual Audience + scores + rubrics | ⬜ todo | | |
+| P14 | Virtual Audience + scores + rubrics | ✅ done | 2026-12-19 | branch `p14-audience` → main |
 | P15 | Songs module | ⬜ todo | | |
 | P16 | Screening Room v2 | ⬜ todo | | |
 | P17 | Movie Report + explorer pages | ⬜ todo | | |
@@ -208,6 +208,13 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-19 | The dry-run estimate is **offline** (tokens from character counts and image size w×h/750, output = mean of ≥3 earlier calls of that purpose, else the yaml default) and detects cached requests exactly by hashing what would be sent | No API call (count_tokens) just to show a number; it computes in ~3 s. On Maamannan it said $2.70 before the first run (real: $1.73); output defaults were then lowered |
 | 2026-12-19 | Key segments have rubric descriptions in `taxonomy/story.yaml` (1.1.0), rendered into the roles prompt (v2). The interval block must run through its cliffhanger to the last scene before the break; a deciding fight is part of the climax | Roles v1 stopped the interval one scene early (72:41 vs the 78:54 break) and called the climax fight "pre-climax" |
 | 2026-12-19 | Tests replay recorded Claude answers (`tests/fixtures/llm/p13/`, by request hash) through `FixtureProvider`. `AMM_LLM_RECORD=1` records only missing fixtures through `RecordingProvider` | No live calls in tests (CLAUDE.md), and re-recording after a prompt change only pays for what changed |
+| 2026-12-19 | P14 adds **no LLM calls**: the induced emotion fuses P13's per-scene `induced` judgment (weight 0.5) with numeric signals (0.3) and reaction probabilities (0.2); reactions and rubric scores are numeric models, not an LLM judge | Cost $0 per film, deterministic and testable; the PLAN's optional LLM-judge pass can be added later behind the same score shape |
+| 2026-12-19 | Engagement = attention/fatigue dynamics over a stimulus that is a power mean (p=2) of 10 features (arousal, change, star, novelty, music, dialogue, events, spectacle, sound, **feeling**), blended 50/50 with its film-relative rank (`contrast: 0.5`) | The absolute mix was too compressed (p10–p90 ≈ 45–60); emotional scenes scored as dull until a "feeling" feature (P13 induced intensity + valence swing) was added; quiet singing now counts as music |
+| 2026-12-19 | Rubric targets are **heuristic** (`benchmark.source: heuristic, n_films: 0`), one YAML per key type with weighted criteria over named signals (`services/scene_signals.py`, `@signal` registry, `mode: range|up|down`); a missing input makes a criterion `n/a` and lowers `coverage` instead of the score | Learned targets need the benchmark library (P18/P20); explainable now |
+| 2026-12-19 | Novelty = 1 − nearest cosine of the scene's mean shot embedding against the benchmark library (same type first), after **centring** on the pool mean; falls back to the rest of the film when the library has < 3 refs | Raw SigLIP cosines were > 0.97 everywhere, so novelty was ~0 |
+| 2026-12-19 | Drag flag = overrun of the type's pacing norm with a non-rising curve, **or** "sagging" (drop-risk share ≥ 0.3 and mean below the film median) | Long family/villain build-ups fell under the norm but plainly sag |
+| 2026-12-19 | Benchmarks: a `benchmarks` table (one row per movie) + `amm benchmark add/remove/list`. Labels from AuraPredictor (read-only): `hit_flop_avg` hit/avg/flop → hit/average/flop, else `performance_tier` blockbuster→hit | A shared hit/average/flop vocabulary for later rubric learning |
+| 2026-12-19 | Score feedback (👍 confirm / ✏️ correct) is an `annotations` row (`target_type: scene_score`, `field` = score key, `old_value` = model value + scores version) | Reuses the P02 annotations table; later calibration can read model vs human values |
 
 ## Hand-off notes (latest first)
 
@@ -220,6 +227,65 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P14 — Virtual Audience + scores + rubrics (2026-12-19)
+
+- **Built:**
+  - Taxonomy: `taxonomy/audience.yaml` (reaction models, induced-emotion fusion, pacing norms,
+    score weights, drag / skippable / novelty settings) + `taxonomy/audience.py` (Pydantic,
+    validated against the feature and signal vocabularies); 13 rubrics in
+    `taxonomy/rubrics/*.yaml` (hero intro/build-up, villain intro/build-up, interval block,
+    climax, fight, song, comedy, emotional, romance, twist, opening).
+  - Stage `audience_model` (v1): per-second engagement 0–100 with attention attack/release,
+    fatigue build/recover, interval reset, attention-drop risk + drop windows, 7 reaction
+    probabilities with markers, induced-emotion mix. Writes `audience/steps.parquet`, series
+    `audience.engagement|reactions|induced`, `audience/reactions.json`, `scenes.engagement`,
+    `scenes.audience_emotion`.
+  - Stage `scene_scores` (v1): emotion score, 6 craft scores + overall, rubric score(s) with
+    per-criterion value/target/score, memorability, drag flag, skippable probability, novelty;
+    each `{value, inputs, rationale}` in `scenes.scores`.
+  - Benchmark library: migration `0010_benchmarks`, `services/benchmarks.py`, CLI
+    `amm benchmark add|remove|list`. Maamannan (5) = hit, NOTA (6) = flop.
+  - API (`api/scores.py`): `/movies/{id}/audience`, `/scenes/{idx}/scores`,
+    `/scores/feedback` (GET/POST/DELETE), `/benchmarks`; segment kind `reaction`; scene
+    segments carry `engagement` / `audience` / `scores` briefs.
+  - UI: Engagement track (curve + reaction emoji icons + shaded drop windows, hover names each
+    with probability and cause); Current Scene card: animated ScoreRing (emotion), quick stats,
+    drag badge, "Why this score" breakdown (rationale, inputs, rubric criteria table) and
+    👍 Agree / ✏️ Correct / Undo per score.
+- **Key files:** `backend/amm/services/{audience_model,scene_signals,scene_scores,benchmarks}.py`,
+  `backend/amm/stages/{audience_model,scene_scores}.py`, `backend/amm/api/scores.py`,
+  `frontend/src/features/audience/`, `frontend/src/features/timeline/tracks/audience.ts`,
+  `frontend/src/lib/api/audience.ts`, `frontend/src/mocks/audience.ts`.
+- **How to verify:** `make test` (`tests/test_audience_units.py`, `tests/test_audience_pipeline.py`,
+  `src/features/audience/audience.test.tsx`); run `audience_model` then `scene_scores` on a movie
+  with P13 done; open the Screening Room, seek into a scene, expand Current Scene → "Why this score".
+- **Deviations:** see the 2026-12-19 P14 decisions (no LLM calls, heuristic rubric targets,
+  half film-relative stimulus, centred-embedding novelty, label mapping).
+- **Known issues / TODO:**
+  - Emotional scenes reach local peaks above the film median (scene 28 max 76) but their scene
+    *means* stay low (scene 17 mean 31), so some are flagged as drag; quiet emotion is
+    under-rewarded by the arousal-heavy stimulus.
+  - No laugh / applause / cringe / boredom markers on Maamannan (a serious drama); thresholds
+    are untested on a comedy.
+  - Rubric targets are heuristic until P18/P20 learn them from benchmarks; the library has 2 films.
+  - The rubric label in the quick-stats grid truncates for long names (full name on hover).
+  - The Engagement track was checked through tests and mocks; the Current Scene card was
+    checked in the browser on Maamannan.
+- **Metrics (Maamannan, movie 5):**
+  - Runtime: `audience_model` ~0.5 s, `scene_scores` ~0.9 s; LLM cost $0.
+  - Engagement: mean 54.3, first 20 min 51.7, p10–p90 ≈ 37–75; 3 drop windows (15:32–16:46
+    scene 13 family visit, mean 33; 32:09–32:36 end of scene 17; 93:40–94:02 scene 42).
+  - Peaks: fight 22 (39:51, mean 70, max 86), fight 49 (116:03, mean 74, max 86), pre-climax
+    50/51 (max up to 88), hero build-up 52, climax 53. Lows: emotional breakdown 17 (31),
+    family sentiment 13 (33), transition 21 (35), exposition 9 (37). Acceptance (dips on drag,
+    peaks at mass moments) met; emotional moments only partly.
+  - Markers: whistle 6 (86:28 p0.78 hero theme + BGM drop in hero build-up scene 40, …,
+    121:23), tears 7 (28:35, 31:15, 52:57, 64:04–65:33), gasp 1 (55:27).
+  - Scores: 54 scenes, mean emotion 41.6; drag 13, 15, 17, 23, 27, 37, 38, 42; novelty basis
+    library (95 NOTA scenes). Scene 40 (hero build-up): emotion 55.6, rubric 78.9 (coverage
+    1.0), memorability 66.8, skippable 7.1, novelty 67.3, craft 60.4.
+  - NOTA (movie 6, no P13): degrades gracefully, missing features reported, 92 scenes, 10 drag.
 
 ### P13 — LLM scene understanding (2026-12-19, `e45aa17`)
 
