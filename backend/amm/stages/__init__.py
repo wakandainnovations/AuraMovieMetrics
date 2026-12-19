@@ -25,6 +25,10 @@ must be registered before it, so keep this order):
     audio_segmentation + diarization ─ speech_emotion ─┤
     diarization + translate ─ text_emotion ────────────┴─ emotion_fusion
     (emotion_fusion also reads active_speaker, characters, bgm_cues, audio_events, scenes)
+
+    shots + shot_embeddings + scenes ─ visual_tags ─┐                                (P12)
+    proxy + faces ─────────────────── cinematography ─ emotion_fusion (visual mood hook)
+    proxy + shots + visual_tags + audio_segmentation + audio_events ─ pose_energy
 """
 
 # isort: off
@@ -56,9 +60,12 @@ from amm.stages import identity  # noqa: F401
 from amm.stages import active_speaker  # noqa: F401
 from amm.stages import speaker_identity  # noqa: F401
 from amm.stages import characters  # noqa: F401
+from amm.stages import visual_tags  # noqa: F401
+from amm.stages import cinematography  # noqa: F401
 from amm.stages import facial_emotion  # noqa: F401
 from amm.stages import speech_emotion  # noqa: F401
 from amm.stages import text_emotion  # noqa: F401
 from amm.stages import emotion_fusion  # noqa: F401
+from amm.stages import pose_energy  # noqa: F401
 
 # isort: on

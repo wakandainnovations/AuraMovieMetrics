@@ -20,7 +20,7 @@
 | P09 | Faces + identity + leads | ✅ done | 2026-12-16 | branch `p09-faces` → main (`34bc33f`) |
 | P10 | Active speaker / named transcript | ✅ done | 2026-12-18 | branch `p10-active-speaker` → main (`c367656`) |
 | P11 | Emotion engine | ✅ done | 2026-12-18 | branch `p11-emotion` → main (`47d182f`) |
-| P12 | Visual & cinematography | ⬜ todo | | |
+| P12 | Visual & cinematography | ✅ done | 2026-12-19 | branch `p12-visual` → main (`f89777e`) |
 | P13 | LLM scene understanding | ⬜ todo | | |
 | P14 | Virtual Audience + scores + rubrics | ⬜ todo | | |
 | P15 | Songs module | ⬜ todo | | |
@@ -186,6 +186,17 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-18 | Fusion = late fusion by weight × confidence, keeping each source's share and reading (rationale string). Steps 0.5 s (face weighted by size/centrality/speaking, 1 s smoothing), lines (the speaker's own face + voice + words), scenes (time-integrated, weighted by duration × confidence × (0.25 + 0.75 · intensity), so the emotional moments count). **Additions:** sound events (P06) are a 5th source; music weight 0.2 per step / 0.4 per scene | Events (explosion, applause, laughter) are strong cues. At 0.35, music was 48% of ToS's evidence (long score-only stretches) |
 | 2026-12-18 | Visual mood (P12) is a registry hook `@visual_mood(name)`: no provider yet, so scenes report `visual: no provider (P12)`; P12 registers one and its family vector joins the scene fusion (weight 0.5) | Keeps P11 complete without P12's models |
 | 2026-12-18 | Line emotion is stored in `utterances.data.emotion` (JSONB merge), raw model outputs in `speech_emotion` / `text_emotion` / `prosody` columns; scenes in `scenes.expressed_emotion`; steps in `emotion/steps.parquet` + series `emotion.expressed` / `emotion.affect`; faces in `emotion/faces.parquet` | No migration needed; the raw outputs stay reusable when the mapping changes |
+| 2026-12-19 | Visual tags = SigLIP 2 zero-shot over the **existing** P05 keyframe embeddings (`embeddings/shots.npz`, 3 per shot). Only the text tower is loaded, and the prompt vectors are cached per (model, prompts) under `$AMM_DATA_DIR/_cache/visual_tags/`. With colour-histogram embeddings the stage reports `available: false` instead of guessing | No second image pass; the whole film tags in about 15 s |
+| 2026-12-19 | Tag bank `taxonomy/visual_tags.yaml` (versioned; its hash is in the fingerprint of `visual_tags` and `cinematography`). Single groups: softmax, then a film-prior correction p' ∝ p / mean_film(p)^α (α per group), catch-all `fallback` tags that never win, and a `min_share`. Multi groups: sigmoid(scale·cos + bias) ≥ threshold (0.01) **and** a within-film z-score ≥ 2 | Raw SigLIP probabilities are tiny (p99 0.002–0.03) and biased per prompt: on Maamannan "tense" won 1,956 of 2,219 shots and "police station" 760. Ranking inside the film is reliable (the top fire, blood, gun, convoy and riot shots were right by eye) |
+| 2026-12-19 | Camera motion and motion energy use **Farneback only** (no RAFT): pairs 1/`decode_fps` s apart within one shot, on the cropped picture at 256 px. A robust least-squares similarity model gives pan / tilt / zoom / roll; the residual is subject motion; units are frame widths per second. Series aggregate to 2 Hz | RAFT would cost about 30× on MPS for labels this coarse. Synthetic checks: pan, tilt and zoom are recovered about 20% low, with the sign and the axis right |
+| 2026-12-19 | Letterbox crop: median row luma of mid keyframes ≤ `letterbox_luma` → bars, cropped before flow, colour and composition | Maamannan's 2.39:1 inside 16:9 (rows 0.139–0.861). Black bars would turn every palette dark and fake a static camera |
+| 2026-12-19 | The decode (the slow part) is a **keyed cache** `visual/flow/<key>/part_NNNN.npz`. The key covers the proxy size and mtime, the crop/fps filter, flow params, part length and shot starts. Aesthetic scores are cached the same way (`visual/aesthetic.npz`). `discard_partial` keeps both | An interrupted run resumes at the first missing part, and re-tuning a label threshold re-runs in seconds instead of minutes (same idea as P07's ASR raw cache) |
+| 2026-12-19 | Aesthetics = LAION improved aesthetic predictor v2 (MIT; `sac+logos+ava1-l14-linearMSE.pth`, sha256-pinned) on **OpenAI CLIP ViT-L/14 with QuickGELU** (`ViT-L-14-quickgelu`), mean of the mid and sharpest keyframes. A heuristic fallback (sharpness, contrast, colourfulness, thirds; correlation 0.17 with LAION) is used when the weights are missing | The head was trained on OpenAI CLIP features; open_clip's plain `ViT-L-14` with `openai` weights uses GELU and shifts the embedding |
+| 2026-12-19 | Shot scale from the **main face's height** (P09 detections, fraction of the picture height) when a face is seen in ≥ 30% of samples, otherwise the SigLIP shot-scale group. Camera angle comes from SigLIP. Bank 1.1.0 adds ground-level and "looking up from below" low-angle prompts | Face size is the film-school definition. The two-prompt low-angle bank missed the stylised camera-on-the-floor hero framings |
+| 2026-12-19 | Slow motion = 0.6 × SigLIP tag (z ramp 1.5–3) + 0.4 × a flow cue (subjects keep moving, slowly and evenly), or the geometric mean when both agree; ON ≥ 0.5, so **flow alone can never fire it**. Hero shot = low-angle share × max(slow-mo, hero-pose tag, 0.5 · a single subject) | Ungated, the flow cue fired on 24% of Maamannan's shots (every calm dialogue shot); gated it is 2.3% |
+| 2026-12-19 | Pose = **RTMO-s** (one-stage, Apache-2.0, ONNX via onnxruntime, CPU or CoreML, sha256-pinned) instead of RTMPose (needs a detector) or MediaPipe (single person). It runs only in song regions (P06) and fight spans (fight audio events plus shots with the fight/weapon tags ON). Synchronisation = mirror-invariant limb-angle similarity between dancers; fight intensity = 0.4 energy + 0.25 strikes + 0.15 proximity + 0.2 audio hits | One model finds and poses every dancer; 49 ms per frame on CoreML |
+| 2026-12-19 | Visual mood provider `@visual_mood("cinematography")`: per shot, the mood tag through `mood_families` plus cues (low key → fear/tension, warm saturated → joy, hero shot → heroism, high motion → excitement…) and tag cues (fire → tension), duration-weighted per scene. `emotion_fusion` → v2, depending on `cinematography` | Closes the P11 hook. SigLIP's mood is weak, so it stays a modest nudge (scene weight 0.5) |
+| 2026-12-19 | Migration 0008: `shots.cinematography` and `scenes.visual` JSONB. Existing columns are filled too (`shot_type`, `camera_motion`, `motion_energy`, `color_palette`, `aesthetic_score`, `clip_tags`, `scenes.location`, `scenes.time_of_day`) | The full records with rationale need a home; the flat columns keep simple queries simple |
 
 ## Hand-off notes (latest first)
 
@@ -198,6 +209,112 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P12 — Visual & cinematography (2026-12-19)
+
+- **Built:**
+  - Stages:
+    - `visual_tags` (CPU, about 15 s per film): SigLIP 2 zero-shot over the P05 keyframe
+      embeddings, using the versioned tag bank `taxonomy/visual_tags.yaml` (1.1.0, 12 groups).
+      Per shot it records the single-group answers with shares and the ON multi tags. It also
+      writes duration-weighted scene votes and fills `Scene.location` / `time_of_day`.
+    - `cinematography` (gpu-heavy, resumable): letterbox crop, then a decode at 6 fps (256 px)
+      with Farneback flow and per-frame colour (a keyed cache). Per-shot labels:
+      - scale (face size, else SigLIP), angle, and camera motion
+        (static / pan / tilt / zoom / handheld / drone / tracking);
+      - motion energy, lighting key, palette, warmth, saturation and contrast;
+      - thirds / centre / symmetry composition, sharpness and noise;
+      - the LAION aesthetic score, slow motion and hero shot;
+      - the visual mood vector.
+
+      Per scene it adds cut rate, grading consistency, scale and camera mix, and mood.
+    - `pose_energy`: RTMO-s on song regions and fight spans. Songs get choreography energy and
+      dancer sync; fights get intensity (energy, strikes, proximity of the two main figures,
+      action sounds).
+  - Visual mood → `emotion_fusion` v2 (the P11 `@visual_mood` hook now has the
+    `cinematography` provider).
+  - Migration 0008 (`shots.cinematography`, `scenes.visual`).
+  - API (docs/API.md "Visual & cinematography"): `GET /visual/summary` and
+    `GET /visual/shots/{idx}`. Shot and scene segments carry `data.visual`.
+  - Series: `visual.color` (barcode), `visual.motion`, `visual.cut_rate`, `visual.aesthetic`,
+    `visual.pose`.
+  - UI:
+    - tracks: **Barcode** (new `barcode` track type, one column per bucket in its mean colour;
+      hover gives hex + warm/cool), **Cut rate**, **Motion**, **Aesthetic**, **Pose**;
+    - a **Debug panel** section for the current shot: scale / angle / camera / lighting /
+      motion / aesthetic / slow-mo / hero ★ / colour / location / time / people / mood, the ON
+      tags, palette swatches with their hex, and each decision's rationale.
+- **Key files:**
+  - `backend/amm/taxonomy/visual_tags.{yaml,py}`;
+  - `amm/ml/{visual,aesthetic,pose}.py` and `ml/clip.py` (`TextTower`);
+  - `amm/services/{visual_tags,cinematography,pose_energy}.py`;
+  - `amm/stages/{visual_tags,cinematography,pose_energy}.py`;
+  - `amm/api/visual.py`, `db/migrations/versions/0008_visual.py`;
+  - `frontend/src/features/timeline/tracks/visual.ts`, `src/features/visual/shot-debug.tsx`;
+  - `src/lib/api/visual.ts`, `src/mocks/visual.ts`.
+- **How to verify:**
+  - Tests: `make test` (`tests/test_visual_units.py`: tag bank, scoring, flow on a synthetic
+    pan / tilt / zoom, colour, composition, every label rule, pose maths, the mood hook;
+    `tests/test_visual_pipeline.py`: the three stages end to end on `cuts.mp4` plus the API,
+    series, segments and the cached re-run; `src/features/visual/visual.test.tsx`: tracks,
+    barcode drawing and hover, mocks, Debug section).
+  - On a film: `amm rerun --movie <id> --stage visual_tags --downstream`, then in the
+    Screening Room look at the Barcode track and add the Debug panel ("Add panel").
+  - Screenshots: `docs/screenshots/p12/`.
+- **Recorded (Maamannan, 2 h 8 min, 2,219 shots, letterboxed 2.39:1 → rows 0.139–0.861):**
+  - Speed: tags 15 s; decode + flow 148 s (46,004 frames); LAION 254 s (4,438 keyframes, MPS);
+    a re-run after a threshold change takes seconds (flow parts and scores cached); RTMO 200 s
+    for 593 s of song/fight (11.9 samples/s).
+  - Most frequent ON tags: Fight 61, Dance 54, Gun 23, On the phone 22, Blood 17, Political
+    rally 13, Driving 13, Hero pose 13.
+  - Mixes:
+    - Scale: CU 556 · MCU 524 · MS 416 · WS 261 · FS 214 · ECU 174 · EWS 74.
+    - Camera: static 1,358 · tracking 359 · handheld 165 · tilt 120 · pan 100 · zoom in/out
+      65/47.
+    - Lighting: mid 1,933 · low key 189 · high key 97.
+    - Aesthetic: p10/50/90 4.04 / 4.51 / 4.90.
+  - Cut rate: mean 17.4/min, peak 50.6/min at 119:18 (the climax fight).
+  - **Barcode:** checked in the UI against the filmstrip. It shows the dark opening, the warm
+    interiors, the grey black-and-white flashback around 20–35 min, and the daylight
+    assembly/rally stretches.
+  - **Hero / slow-mo / low angle (acceptance):**
+    - 12 hero shots and 50 slow-motion shots (2.3%), checked by contact sheet.
+    - The tagged hero moment is the interval block, **78:30–78:54**: the hero rises with a
+      sword through smoke. Shot 1235 (hero 0.50, hero pose) and shot 1240 (78:41: low angle
+      1.00, slow-mo 0.53 and ON, hero 0.53 ★, mood Heroic, camera tilt). 8 fps frames confirm
+      over-cranked footage (one step takes ~1 s): `maamannan-1240-frames-8fps.jpg`.
+    - Also tagged: the climax at 118:21–118:23 (2000/2001, both slow-mo + hero), the B&W
+      flashback (452 at 33:34, hero 0.95, slow-mo; 366, 417), and the raised fist at 21:29
+      (334).
+    - The hero's **introduction** (Athiveeran entering the training hall, 6:10–8:40): the
+      ground-level / low-angle framings are found (90, 97, 123–125 low angle). Shot 90 is a
+      hero shot (low 0.81 × hero pose 0.62). The intro is **not** slow motion; its 8 fps
+      frames show real-time steps, so no slow-mo tag there is correct.
+  - Pose: 1 song (8:47–9:41; energy 0.24, sync 0.92 with 2 dancers) and 49 fight spans
+    (intensity p10/50/90 0.17 / 0.27 / 0.39). The top fights are 106:20–106:54 and the climax
+    118:16–118:50.
+  - emotion_fusion v2: scenes now take the `cinematography` visual mood. Film mix after
+    P12: fear 21%, anger 17%, sadness 14%, joy 11%, tension 10% (not compared with the pre-P12
+    run).
+- **Deviations:** Farneback only (no RAFT); RTMO instead of RTMPose/MediaPipe; tags reuse the
+  P05 embeddings rather than a new image pass; the decode and aesthetic results are keyed
+  caches. All are in the decisions log.
+- **Known issues / TODO:**
+  - SigLIP location and mood are weak (location answers only when its share ≥ 0.3). P13's LLM
+    should refine location.
+  - Single-tag answers are film-relative (prior correction), so they rank well within a film
+    but are less comparable across films.
+  - Pose sync is high for anyone standing (≈ 0.9 baseline); fight `sync` is recorded but
+    meaningless.
+  - Pose reads songs only where P06 found `song_regions`. Maamannan has just one (74 s of
+    singing detected), so its other songs get no choreography reading until P06/P15 song
+    detection improves.
+  - Flow speeds read about 20% low on synthetic pans (Farneback at 256 px). Thresholds are set
+    from the measured values.
+  - Calibrated on one film (Maamannan). NOTA / ToS / Sintel have not been re-run with P12.
+  - In this session the Screening Room's video element showed only its loading spinner
+    against the dev server. The timeline, tracks and panels worked. Not investigated, since
+    P12 does not touch the player.
 
 ### P11 — Emotion engine (2026-12-18)
 

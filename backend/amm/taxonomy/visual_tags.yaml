@@ -1,0 +1,266 @@
+# Visual tag bank (P12). Bump `version` whenever ids, prompts or rules change: the file's hash is
+# part of the visual stages' fingerprint, so an edit re-scores every film.
+#
+# Every tag is scored per keyframe by SigLIP2 zero-shot (the same model as shot_embeddings, so
+# the image vectors are reused): each prompt is embedded by the text tower, a tag's text vector
+# is the normalised mean of its prompts. A shot's score is the mean over its keyframes.
+#
+# Group modes:
+#   single: one answer per shot (time of day, shot scale…). Scores are a softmax over the group's
+#           logits at `temperature` (SigLIP logits are cos × 112.9; 1.0 = the raw logit scale),
+#           then a film-prior correction p'(c) ∝ p(c) / mean_film(c)^prior_alpha (a prompt that
+#           wins everywhere, e.g. "police station" for any room of men in white shirts, is
+#           discounted; same idea as the P11 face baseline). A shot gets the top tag when its
+#           share ≥ `min_share` and the tag is not a `fallback` (catch-all) one, else none.
+#   multi:  independent tags (rain AND fire). Score = SigLIP's own sigmoid(scale·cos + bias).
+#           SigLIP's probabilities run low for descriptive prompts (Maamannan p99 0.002–0.03,
+#           the top shots correct by eye), so a tag is ON when p ≥ `threshold` (group default, a
+#           tag may override) AND its film-relative z-score of the logit ≥ `min_z` (keeps a
+#           bias-prone prompt from firing on every shot of one film).
+#
+# `ui: false` hides a tag from the Debug panel (still stored).
+version: "1.1.0"
+
+groups:
+  location:
+    label: Location
+    mode: single
+    temperature: 1.0
+    min_share: 0.3
+    prior_alpha: 0.5
+    tags:
+      village: {label: Village, prompts: ["a photo of a rural Indian village with huts and dirt roads", "a village street with small houses and cattle"]}
+      city_street: {label: City street, prompts: ["a busy city street with traffic and shops", "an urban street in an Indian city"]}
+      temple: {label: Temple, prompts: ["a photo of a Hindu temple", "inside an ancient temple with stone pillars and idols"]}
+      church_mosque: {label: Church / mosque, prompts: ["inside a church", "a mosque with domes and minarets"]}
+      palace: {label: Palace, prompts: ["a grand palace interior with chandeliers", "a royal palace"]}
+      forest: {label: Forest, prompts: ["a dense forest with trees", "a jungle"]}
+      beach: {label: Beach / sea, prompts: ["a beach with waves and the sea", "the seashore"]}
+      river_lake: {label: River / lake, prompts: ["a river", "a lake with water"]}
+      mountains: {label: Mountains, prompts: ["mountains and hills landscape", "a mountain road"]}
+      farm_field: {label: Fields, prompts: ["green paddy fields and farmland", "an agricultural field"]}
+      desert: {label: Desert / barren, prompts: ["a dry barren desert landscape", "a dusty arid plain"]}
+      office: {label: Office, prompts: ["a modern office with desks and computers", "a government office with files on desks"]}
+      house_interior: {label: House interior, prompts: ["inside a home living room", "a bedroom inside a house", "a kitchen inside a house"]}
+      house_exterior: {label: House exterior, prompts: ["the front of a house", "a house courtyard"]}
+      college: {label: College / school, prompts: ["a college campus with students", "a school classroom"]}
+      police_station: {label: Police station, prompts: ["policemen in khaki uniforms inside a police station"]}
+      courtroom: {label: Courtroom, prompts: ["a judge in black robes in a courtroom"]}
+      assembly: {label: Assembly / council, prompts: ["a legislative assembly hall with politicians at desks", "a council meeting hall"]}
+      hospital: {label: Hospital, prompts: ["a hospital ward with beds", "a hospital corridor"]}
+      prison: {label: Prison, prompts: ["a prison cell with bars", "a jail"]}
+      market: {label: Market, prompts: ["a crowded street market with stalls", "a bazaar"]}
+      factory: {label: Factory / warehouse, prompts: ["inside a factory with machines", "an abandoned warehouse"]}
+      stage_hall: {label: Stage / hall, prompts: ["a stage with an audience in a hall", "a public meeting on a stage with a podium"]}
+      stadium: {label: Stadium / ground, prompts: ["a sports stadium", "an open ground with people"]}
+      restaurant_bar: {label: Restaurant / bar, prompts: ["inside a restaurant", "a bar or pub at night"]}
+      road_highway: {label: Road / highway, prompts: ["a highway road through the countryside", "an empty road"]}
+      vehicle_interior: {label: Inside a vehicle, prompts: ["inside a car, people in the seats", "inside a bus or train compartment"]}
+      station: {label: Station / airport, prompts: ["a railway station platform", "an airport terminal"]}
+      slum: {label: Slum, prompts: ["a crowded slum with narrow lanes", "shanty houses in a slum"]}
+      foreign_locale: {label: Foreign locale, prompts: ["a European city street with old buildings", "a foreign country with snow-capped mountains", "a western city skyline"]}
+      space_scifi: {label: Sci-fi / space, prompts: ["a futuristic science fiction set", "outer space with stars"]}
+      abstract: {label: Graphics / title card, prompts: ["text on a black background", "a title card with letters", "an abstract graphic"]}
+      other_interior: {label: Interior, prompts: ["an indoor room", "inside a building"], fallback: true}
+      other_exterior: {label: Exterior, prompts: ["outdoors", "an outdoor place"], fallback: true}
+
+  time_of_day:
+    label: Time of day
+    mode: single
+    temperature: 1.0
+    min_share: 0.45
+    prior_alpha: 0.25
+    tags:
+      day: {label: Day, prompts: ["a photo taken in bright daylight", "daytime"]}
+      night: {label: Night, prompts: ["a photo taken at night in the dark", "night time with artificial lights"]}
+      golden_hour: {label: Dawn / dusk, prompts: ["at sunset with an orange sky", "at sunrise, golden hour light"]}
+
+  weather:
+    label: Weather
+    mode: multi
+    threshold: 0.01
+    min_z: 2.0
+    tags:
+      rain: {label: Rain, prompts: ["heavy rain falling", "people in the rain, wet streets"]}
+      fog: {label: Fog / mist, prompts: ["fog and mist", "a misty hazy scene"]}
+      snow: {label: Snow, prompts: ["snow falling", "a snowy landscape"]}
+      storm: {label: Storm / lightning, prompts: ["a thunderstorm with lightning", "strong wind and a storm"]}
+      overcast: {label: Overcast, prompts: ["a grey cloudy overcast sky"], ui: false}
+
+  crowd:
+    label: People
+    mode: single
+    temperature: 1.0
+    min_share: 0.35
+    prior_alpha: 0.25
+    tags:
+      none: {label: No people, prompts: ["a scene with no people", "an empty landscape without any person"]}
+      one: {label: One person, prompts: ["a photo of one person alone"]}
+      two: {label: Two people, prompts: ["a photo of two people"]}
+      group: {label: Small group, prompts: ["a small group of four or five people"]}
+      crowd: {label: Crowd, prompts: ["a crowd of people", "many people gathered together"]}
+      huge_crowd: {label: Huge crowd, prompts: ["a huge crowd of thousands of people", "a massive gathering filling the frame"]}
+
+  vehicles:
+    label: Vehicles
+    mode: multi
+    threshold: 0.01
+    min_z: 2.0
+    tags:
+      car: {label: Car, prompts: ["a car", "cars on a road"]}
+      suv_jeep: {label: SUV / jeep, prompts: ["a convoy of white SUVs", "a jeep"]}
+      motorcycle: {label: Motorcycle, prompts: ["a man riding a motorcycle", "a motorbike"]}
+      bus_truck: {label: Bus / truck, prompts: ["a bus", "a lorry truck"]}
+      auto_rickshaw: {label: Auto-rickshaw, prompts: ["an auto rickshaw"]}
+      train: {label: Train, prompts: ["a train on railway tracks"]}
+      boat: {label: Boat, prompts: ["a boat on water"]}
+      aircraft: {label: Aircraft, prompts: ["a helicopter or an airplane"]}
+      bicycle: {label: Bicycle, prompts: ["a bicycle", "a person riding a bicycle"]}
+
+  weapons:
+    label: Weapons
+    mode: multi
+    threshold: 0.01
+    min_z: 2.0
+    tags:
+      gun: {label: Gun, prompts: ["a man holding a gun", "a pistol or a rifle"]}
+      blade: {label: Blade / sickle, prompts: ["a man holding a machete or sickle", "a sword or a knife"]}
+      club: {label: Stick / club, prompts: ["men holding wooden sticks to fight", "a club or iron rod as a weapon"]}
+
+  action:
+    label: Action
+    mode: multi
+    threshold: 0.01
+    min_z: 2.0
+    tags:
+      fire: {label: Fire, prompts: ["fire and flames", "something burning"]}
+      explosion: {label: Explosion, prompts: ["an explosion with a fireball", "a bomb blast"]}
+      smoke: {label: Smoke / dust, prompts: ["thick smoke", "dust flying in the air"]}
+      fight: {label: Fight, prompts: ["men fighting, a punch or a kick", "a fight scene in an action movie"]}
+      chase: {label: Chase / running, prompts: ["people running, a chase", "a car chase"]}
+      blood: {label: Blood / injury, prompts: ["blood on a wounded person", "an injured bleeding man"]}
+      riot: {label: Riot / mob, prompts: ["an angry mob rioting", "a violent riot on the street"]}
+
+  activity:
+    label: Activity
+    mode: multi
+    threshold: 0.01
+    min_z: 2.0
+    tags:
+      dance: {label: Dance, prompts: ["people dancing", "a dance performance in a movie song"]}
+      celebration: {label: Celebration, prompts: ["a festive celebration with colours and confetti", "people celebrating and cheering"]}
+      religious_ritual: {label: Religious ritual, prompts: ["a religious ritual with a priest and lamps", "people praying at a puja"]}
+      wedding: {label: Wedding, prompts: ["an Indian wedding ceremony", "a bride and groom"]}
+      political_rally: {label: Political rally, prompts: ["a political rally with flags and a leader", "a politician giving a speech to supporters"]}
+      protest: {label: Protest, prompts: ["a protest with placards", "people protesting and shouting slogans"]}
+      meal: {label: Eating, prompts: ["people eating a meal", "a family eating food"]}
+      phone: {label: On the phone, prompts: ["a person talking on a mobile phone"]}
+      driving: {label: Driving, prompts: ["a person driving a car"]}
+      crying: {label: Crying, prompts: ["a person crying with tears"]}
+      romance: {label: Romance, prompts: ["a romantic couple close together", "a man and woman in love"]}
+      funeral: {label: Funeral, prompts: ["a funeral with mourners", "a dead body covered with a cloth"]}
+      press: {label: Press / media, prompts: ["reporters with microphones and cameras", "a television news broadcast"]}
+      sports: {label: Sports, prompts: ["people playing a sport", "a game of cricket or football"]}
+
+  style:
+    label: Visual style
+    mode: multi
+    threshold: 0.01
+    min_z: 2.0
+    tags:
+      slow_motion: {label: Slow-motion feel, prompts: ["a dramatic slow motion shot", "slow motion, frozen action, hair and dust floating in the air"]}
+      vfx_cgi: {label: VFX / CGI, prompts: ["a computer generated CGI visual effects shot", "a digital 3D rendered scene"]}
+      aerial: {label: Aerial / drone, prompts: ["an aerial drone shot from high above", "a bird's eye view of a landscape from the sky"]}
+      silhouette: {label: Silhouette, prompts: ["a dark silhouette against a bright background"]}
+      lens_flare: {label: Lens flare / backlight, prompts: ["strong backlight with lens flare", "sun rays behind a person"]}
+      monochrome: {label: Black & white, prompts: ["a black and white photo"]}
+      animation: {label: Animation, prompts: ["an animated cartoon", "a 3D animated film still"]}
+      hero_pose: {label: Hero pose, prompts: ["a heroic man walking towards the camera in slow motion", "a powerful hero standing tall, a mass entry"]}
+
+  shot_scale:
+    label: Shot scale
+    mode: single
+    temperature: 1.0
+    min_share: 0.3
+    prior_alpha: 0.5
+    tags:
+      ecu: {label: Extreme close-up, prompts: ["an extreme close-up of eyes", "an extreme close-up of part of a face"]}
+      cu: {label: Close-up, prompts: ["a close-up shot of a face", "a close-up portrait"]}
+      mcu: {label: Medium close-up, prompts: ["a medium close-up shot, head and shoulders"]}
+      ms: {label: Medium shot, prompts: ["a medium shot of a person from the waist up"]}
+      fs: {label: Full shot, prompts: ["a full body shot of a person standing"]}
+      ws: {label: Wide shot, prompts: ["a wide shot of people in a location"]}
+      ews: {label: Extreme wide, prompts: ["an extreme wide establishing shot of a landscape", "a vast landscape with tiny people"]}
+
+  camera_angle:
+    label: Camera angle
+    mode: single
+    temperature: 1.0
+    min_share: 0.35
+    prior_alpha: 0.5
+    tags:
+      # 1.1.0: ground-level / "from below" prompts; the two-prompt version missed the stylised
+      # hero-intro framings (camera on the floor at the hero's feet) in Maamannan 493 s and 2015 s
+      low: {label: Low angle, prompts: ["a low angle shot looking up at a person", "a worm's eye view of a towering man against the sky", "a camera on the ground looking up at a man", "a ground level shot of feet walking on the floor", "looking up at a powerful hero from below"]}
+      eye: {label: Eye level, prompts: ["an eye level shot of a person", "a straight-on shot at eye level"]}
+      high: {label: High angle, prompts: ["a high angle shot looking down at a person", "a camera looking down on people from above"]}
+      overhead: {label: Overhead, prompts: ["a top-down overhead shot looking straight down"]}
+      dutch: {label: Dutch angle, prompts: ["a tilted dutch angle shot with a slanted horizon"]}
+
+  mood:
+    label: Visual mood
+    mode: single
+    temperature: 1.0
+    min_share: 0.25
+    prior_alpha: 0.75
+    tags:
+      joyful: {label: Joyful, prompts: ["a happy joyful cheerful scene", "a bright colourful festive moment"]}
+      romantic: {label: Romantic, prompts: ["a romantic dreamy scene"]}
+      sad: {label: Sad, prompts: ["a sad gloomy melancholic scene", "a grieving mournful moment"]}
+      scary: {label: Scary, prompts: ["a scary creepy horror scene", "a frightening dark moment"]}
+      tense: {label: Tense, prompts: ["a tense suspenseful thriller scene", "a dangerous threatening moment"]}
+      angry: {label: Violent, prompts: ["a violent aggressive brutal scene", "an angry confrontation"]}
+      heroic: {label: Heroic, prompts: ["an epic heroic powerful scene", "a triumphant hero moment"]}
+      calm: {label: Calm, prompts: ["a calm peaceful serene scene", "a quiet tranquil landscape"]}
+      devotional: {label: Devotional, prompts: ["a sacred devotional spiritual moment", "a divine godly image"]}
+      ordinary: {label: Ordinary, prompts: ["an ordinary everyday scene", "a normal conversation"]}
+
+# Visual mood → emotion families (feeds emotion fusion's `visual` source, P11 hook). A shot's
+# family vector = Σ mood share × spread below, plus the cinematography cues (weights in
+# `cues`), renormalised. `ordinary` maps to neutral. Ids are checked against emotions.yaml.
+mood_families:
+  joyful: {joy: 1.0}
+  romantic: {love: 1.0}
+  sad: {sadness: 1.0}
+  scary: {fear: 0.8, tension: 0.2}
+  tense: {tension: 1.0}
+  angry: {anger: 0.7, tension: 0.3}
+  heroic: {heroism: 1.0}
+  calm: {calm: 1.0}
+  devotional: {devotion: 1.0}
+  ordinary: {neutral: 1.0}
+
+# Cinematography cues added to the mood vector (each adds `weight` × its 0–1 strength to the
+# listed families). Strengths come from the `cinematography` stage.
+cues:
+  low_key: {weight: 0.25, families: {tension: 0.6, fear: 0.4}}
+  high_key: {weight: 0.15, families: {joy: 0.6, calm: 0.4}}
+  warm_saturated: {weight: 0.15, families: {joy: 0.7, love: 0.3}}
+  cool_desaturated: {weight: 0.15, families: {sadness: 0.6, tension: 0.4}}
+  hero_shot: {weight: 0.4, families: {heroism: 1.0}}
+  high_motion: {weight: 0.2, families: {tension: 0.6, anger: 0.4}}
+  tags:                       # visual tags (multi groups) that colour the mood when ON
+    fire: {tension: 0.5, fear: 0.5}
+    explosion: {fear: 0.5, tension: 0.5}
+    fight: {anger: 0.6, tension: 0.4}
+    blood: {fear: 0.6, sadness: 0.4}
+    riot: {anger: 0.6, fear: 0.4}
+    dance: {joy: 1.0}
+    celebration: {joy: 1.0}
+    religious_ritual: {devotion: 1.0}
+    wedding: {joy: 0.6, love: 0.4}
+    funeral: {sadness: 1.0}
+    crying: {sadness: 1.0}
+    romance: {love: 1.0}
+    hero_pose: {heroism: 1.0}
+  tag_weight: 0.3

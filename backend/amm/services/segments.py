@@ -32,6 +32,7 @@ from amm.db.models import (
     Song,
     Utterance,
 )
+from amm.services.cinematography import scene_brief, shot_brief
 
 
 @dataclass
@@ -70,6 +71,7 @@ def _shot(r: Shot) -> Segment:
                 for k in (r.keyframe_files or [])
                 if isinstance(k, dict)
             ],
+            "visual": shot_brief(r.clip_tags or {}, r.cinematography or {}),
         },
     )
 
@@ -108,6 +110,7 @@ def _scene(r: Scene) -> Segment:
             "rationale": b.get("rationale"),
             "boundary_source": b.get("source"),
             "signals": b.get("signals") or {},
+            "visual": scene_brief(r.visual or {}),
         },
     )
 

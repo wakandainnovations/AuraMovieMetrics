@@ -168,6 +168,9 @@ class Shot(Base):
     sharpness: Mapped[float | None] = mapped_column(Float)
     keyframe_files: Mapped[list[Any]] = mapped_column(server_default="[]")
     stats: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P12: scale, angle, camera motion, colour, lighting, composition, aesthetics, slow-mo and
+    # hero-shot scores, each with its inputs and rationale (stage `cinematography`)
+    cinematography: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
     __table_args__ = (UniqueConstraint("movie_id", "idx"),)
 
@@ -198,6 +201,8 @@ class Scene(Base):
     boundary: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     source: Mapped[str] = mapped_column(String(16), server_default="auto")
     region: Mapped[str | None] = mapped_column(String(32))
+    # P12: tags, palette, grading consistency, cut rate, shot-scale mix, visual mood
+    visual: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
     __table_args__ = (UniqueConstraint("movie_id", "idx"),)
 
