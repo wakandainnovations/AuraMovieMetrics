@@ -270,8 +270,9 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
     are untested on a comedy.
   - Rubric targets are heuristic until P18/P20 learn them from benchmarks; the library has 2 films.
   - The rubric label in the quick-stats grid truncates for long names (full name on hover).
-  - The Engagement track was checked through tests and mocks; the Current Scene card was
-    checked in the browser on Maamannan.
+  - Browser check on Maamannan (follow-up): the Engagement track shows the curve, 14 reaction
+    icons and 3 drop windows. Fixed then: hover used a ±3 s radius (under 1 px at full-film zoom),
+    so icons could not be hovered; it is now pixel-based, and the drop shading was made stronger.
 - **Metrics (Maamannan, movie 5):**
   - Runtime: `audience_model` ~0.5 s, `scene_scores` ~0.9 s; LLM cost $0.
   - Engagement: mean 54.3, first 20 min 51.7, p10–p90 ≈ 37–75; 3 drop windows (15:32–16:46

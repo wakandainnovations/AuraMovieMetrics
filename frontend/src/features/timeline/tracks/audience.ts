@@ -24,16 +24,19 @@ export interface EngagementData {
 }
 
 const ICON_PX = 13;
+/** Seconds per pixel at the last draw, so hover can find an icon within a few pixels. */
+const secPerPx = new WeakMap<EngagementData, number>();
 
 registerTrackType<EngagementData, unknown>({
   type: 'engagement',
   draw: (rc, d) => {
     const { ctx, view, width, height, colors } = rc;
+    secPerPx.set(d, (view.end - view.start) / Math.max(1, width));
     const pts = d.reactions.items;
     const [i0, i1] = visibleRange(d.reactions.index, view.start, view.end);
     // attention-drop windows behind the curve
     ctx.fillStyle = colors.muted;
-    ctx.globalAlpha = 0.16;
+    ctx.globalAlpha = 0.3;
     for (let i = i0; i < i1; i++) {
       const s = pts[i]!;
       if (s.group !== 'drop') continue;
@@ -69,10 +72,11 @@ registerTrackType<EngagementData, unknown>({
     ctx.textAlign = 'start';
   },
   hit: (d, _o, t, _y, _h) => {
+    const tol = Math.max(3, (ICON_PX / 2 + 2) * (secPerPx.get(d) ?? 0));
     const near = d.reactions.items.filter(
       (s) =>
         (s.group === 'drop' && s.start_s <= t && s.end_s > t) ||
-        (s.group !== 'drop' && Math.abs(s.start_s - t) < 3),
+        (s.group !== 'drop' && Math.abs(s.start_s - t) < tol),
     );
     const v = d.series ? seriesHit(d.series, { column: 'engagement' }, t) : null;
     const parts = v ? [`Engagement ${Math.round(Number(v))}`] : [];
