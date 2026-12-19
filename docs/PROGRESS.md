@@ -22,7 +22,7 @@
 | P11 | Emotion engine | ✅ done | 2026-12-18 | branch `p11-emotion` → main (`47d182f`) |
 | P12 | Visual & cinematography | ✅ done | 2026-12-19 | branch `p12-visual` → main (`f89777e`) |
 | P13 | LLM scene understanding | ✅ done | 2026-12-19 | branch `p13-llm-scenes` → main (`e45aa17`) |
-| P14 | Virtual Audience + scores + rubrics | ✅ done | 2026-12-19 | branch `p14-audience` → main |
+| P14 | Virtual Audience + scores + rubrics | ✅ done | 2026-12-19 | branch `p14-audience` → main (`1571ab5`) |
 | P15 | Songs module | ⬜ todo | | |
 | P16 | Screening Room v2 | ⬜ todo | | |
 | P17 | Movie Report + explorer pages | ⬜ todo | | |
@@ -228,7 +228,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
 
-### P14 — Virtual Audience + scores + rubrics (2026-12-19)
+### P14 — Virtual Audience + scores + rubrics (2026-12-19, `1571ab5`)
 
 - **Built:**
   - Taxonomy: `taxonomy/audience.yaml` (reaction models, induced-emotion fusion, pacing norms,
