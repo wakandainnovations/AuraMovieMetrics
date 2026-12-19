@@ -268,7 +268,7 @@ function domainOf(h: SeriesHandle): [number, number] {
   return [0, 1];
 }
 
-function drawSeriesLine(rc: RenderCtx, h: SeriesHandle, o: LineOptions, area: boolean) {
+export function drawSeriesLine(rc: RenderCtx, h: SeriesHandle, o: LineOptions, area: boolean) {
   const { ctx, view, width, height, colors } = rc;
   const level = levelForView(view, width, h.nativeDt);
   const win = h.cache.window(h, level, view.start, view.end);
@@ -323,7 +323,7 @@ function drawSeriesLine(rc: RenderCtx, h: SeriesHandle, o: LineOptions, area: bo
   }
 }
 
-function seriesHit(h: SeriesHandle, o: LineOptions | undefined, t: number): string | null {
+export function seriesHit(h: SeriesHandle, o: LineOptions | undefined, t: number): string | null {
   const col = o?.column ?? h.columns[0]!;
   const win = h.cache.window(h, 0, t, t + h.nativeDt);
   const v = win.values[col]?.mean[0];

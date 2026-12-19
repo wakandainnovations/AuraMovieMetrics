@@ -13,6 +13,7 @@ PIPELINE_TABLES = {
     "job_events",  # P03: append-only job log streamed over SSE
     "regions",  # P05: opening/end credits and title card spans (used by P08)
     "audio_segments",  # P06: per-frame audio class runs (speech / singing / music / ...)
+    "benchmarks",  # P14: analysed movies marked as references (hit / average / flop)
 }
 
 

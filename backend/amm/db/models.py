@@ -515,6 +515,26 @@ class Annotation(Base, TimestampMixin):
     author: Mapped[str | None] = mapped_column(String(64))
 
 
+class Benchmark(Base, TimestampMixin):
+    """An analysed movie marked as a reference for rubric targets and novelty (P14). `label` is
+    hit | average | flop | unknown, from AuraPredictor's box-office data (`source`
+    aurapredictor) or set by hand (`manual`); `outcome` keeps what it was derived from."""
+
+    __tablename__ = "benchmarks"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="CASCADE"), nullable=False
+    )
+    label: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str] = mapped_column(String(16))
+    outcome: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    note: Mapped[str | None] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+
+    __table_args__ = (UniqueConstraint("movie_id"),)
+
+
 class LlmCall(Base, TimestampMixin):
     __tablename__ = "llm_calls"
 

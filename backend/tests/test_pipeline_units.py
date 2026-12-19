@@ -65,6 +65,7 @@ def test_builtin_dag_and_profiles_validate() -> None:
         "refine_scenes", "characters", "visual_tags", "cinematography", "facial_emotion",
         "speech_emotion", "text_emotion", "emotion_fusion", "pose_energy",
         "scene_understanding", "roles", "movie_synthesis",  # P13
+        "audience_model", "scene_scores",  # P14
     ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
@@ -90,6 +91,7 @@ def test_fingerprints_cascade_downstream() -> None:
         "facial_emotion", "text_emotion", "emotion_fusion",  # faces; text reads translate
         "visual_tags", "cinematography", "pose_energy",  # scenes / the proxy
         "refine_scenes", "scene_understanding", "roles", "movie_synthesis",  # P13: scenes
+        "audience_model", "scene_scores",  # P14: read everything above
     }  # fmt: skip
 
     reg2 = Registry()
@@ -108,7 +110,8 @@ def test_fingerprints_cascade_downstream() -> None:
                     "visual_tags", "cinematography",  # scene spans
                     "pose_energy",  # song regions
                     "refine_scenes", "scene_understanding", "roles",
-                    "movie_synthesis"}  # P13  # fmt: skip
+                    "movie_synthesis",  # P13
+                    "audience_model", "scene_scores"}  # P14  # fmt: skip
     assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"} | audio_family
 
 
@@ -249,4 +252,5 @@ def test_taxonomy_inputs_refingerprint_only_the_audio_family(
         "speech_emotion", "text_emotion", "emotion_fusion",  # lines and music
         "visual_tags", "cinematography", "pose_energy",  # scenes, song regions
         "refine_scenes", "scene_understanding", "roles", "movie_synthesis",  # P13
+        "audience_model", "scene_scores",  # P14
     }  # fmt: skip

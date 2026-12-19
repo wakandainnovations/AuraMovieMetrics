@@ -2,7 +2,8 @@
 
 DB-backed kinds (filled by later stages): shot, scene, region, song, utterance, audio_class,
 audio_event, bgm_cue, bgm_drop (points expanded from `bgm_cues.data.drops`), face_track.
-File-backed kinds (from ingest outputs): chapter, subtitle (WebVTT cues).
+File-backed kinds: chapter, subtitle (WebVTT cues) from the ingest outputs; reaction (virtual
+audience reaction markers and attention-drop windows, `audience/reactions.json`, P14).
 
 Paths in `data` (keyframes) are relative to the movie's data dir; the client serves them through
 `/api/movies/{id}/media/<path>`.
@@ -128,8 +129,46 @@ def _scene(r: Scene) -> Segment:
             "visual": scene_brief(r.visual or {}),
             # P13 (LLM scene understanding)
             **_llm_brief(r),
+            # P14 (virtual audience + scores)
+            "audience": _audience_brief(r.audience_emotion or {}),
+            "engagement": _engagement_brief(r.engagement or {}),
+            "scores": scores_brief(r.scores or {}),
         },
     )
+
+
+def _audience_brief(a: dict[str, Any]) -> dict[str, Any] | None:
+    if not a.get("family"):
+        return None
+    return {k: a.get(k) for k in ("family", "nuance", "intensity", "families", "rationale")}
+
+
+def _engagement_brief(e: dict[str, Any]) -> dict[str, Any] | None:
+    if e.get("mean") is None:
+        return None
+    return {k: e.get(k) for k in ("mean", "min", "max", "p90", "slope_per_min", "drop_risk_share",
+                                  "peak", "dip")}  # fmt: skip
+
+
+def scores_brief(sc: dict[str, Any]) -> dict[str, Any] | None:
+    """The headline numbers of `scenes.scores` (P14); the full breakdown is
+    `GET /movies/{id}/scenes/{idx}/scores`."""
+    if not sc.get("emotion"):
+        return None
+
+    def v(x: Any) -> Any:
+        return (x or {}).get("value")
+
+    rb = sc.get("rubric") or None
+    return {
+        "emotion": v(sc.get("emotion")),
+        "craft": v(sc.get("craft_overall")),
+        "rubric": {"id": rb["id"], "label": rb["label"], "value": rb["value"]} if rb else None,
+        "memorability": v(sc.get("memorability")),
+        "skippable": v(sc.get("skippable")),
+        "novelty": v(sc.get("novelty")),
+        "drag": bool((sc.get("drag") or {}).get("flag")),
+    }
 
 
 def _llm_brief(r: Scene) -> dict[str, Any]:
@@ -374,7 +413,7 @@ DB_KINDS: dict[str, _DbKind] = {
     "bgm_drop": _DbKind(BgmCue, _bgm_cue, BgmCue.start_s, _bgm_drops),
     "face_track": _DbKind(FaceTrack, _face_track, FaceTrack.start_s),
 }
-FILE_KINDS = ("chapter", "subtitle")
+FILE_KINDS = ("chapter", "subtitle", "reaction")
 KINDS: tuple[str, ...] = (*DB_KINDS, *FILE_KINDS)
 
 
@@ -407,6 +446,37 @@ def db_segments(
 # --------------------------------------------------------------------------------------------
 # File kinds
 # --------------------------------------------------------------------------------------------
+REACTIONS_JSON = "audience/reactions.json"
+REACTION_LABELS = {"laugh": "Laugh", "whistle": "Whistle / cheer", "applause": "Applause",
+                   "gasp": "Gasp", "tears": "Tears", "cringe": "Cringe", "boredom": "Boredom",
+                   "drop": "Attention drop"}  # fmt: skip
+
+
+def reaction_segments(base: Path) -> list[Segment]:
+    """Reaction markers (points, group = kind) and attention-drop windows (group `drop`)."""
+    import json
+
+    try:
+        doc = json.loads(safe_child(base, REACTIONS_JSON).read_text())
+    except (OSError, ValueError, UnsafePathError):
+        return []
+    out = [
+        Segment(f"reaction:{i}", "reaction", float(m["t"]), float(m["t"]),
+                REACTION_LABELS.get(m["kind"], m["kind"]), m["kind"],
+                {"p": m.get("p"), "scene": m.get("scene"), "why": m.get("why"),
+                 "inputs": m.get("inputs") or {}})
+        for i, m in enumerate(doc.get("markers") or [])
+    ]  # fmt: skip
+    out += [
+        Segment(f"drop:{i}", "reaction", float(d["start_s"]), float(d["end_s"]),
+                REACTION_LABELS["drop"], "drop", {"p": d.get("risk"), "peak_s": d.get("peak_s"),
+                "why": f"attention-drop risk ≥ threshold for {d['end_s'] - d['start_s']:.0f} s"})
+        for i, d in enumerate(doc.get("drops") or [])
+    ]  # fmt: skip
+    out.sort(key=lambda x: x.start_s)
+    return out
+
+
 def chapter_segments(chapters: Sequence[dict[str, Any]]) -> list[Segment]:
     out = []
     for i, c in enumerate(chapters):

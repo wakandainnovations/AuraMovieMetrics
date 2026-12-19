@@ -314,7 +314,7 @@ def segments(
         )
     ingest = (
         latest_outputs(session, movie_id).get("ingest", {})
-        if any(k in segsvc.FILE_KINDS for k in wanted)
+        if any(k in ("chapter", "subtitle") for k in wanted)
         else {}
     )
     base = movie_dir(settings.amm_data_dir, movie_id)
@@ -325,6 +325,8 @@ def segments(
         truncated = False
         if kind in segsvc.DB_KINDS:
             items, truncated = segsvc.db_segments(session, movie_id, kind, t_from, t_to, limit)
+        elif kind == "reaction":
+            items = segsvc.in_window(segsvc.reaction_segments(base), t_from, t_to, points=True)
         elif kind == "chapter":
             items = segsvc.in_window(segsvc.chapter_segments(ingest.get("chapters", [])), t_from,
                                      t_to)  # fmt: skip

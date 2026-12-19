@@ -1,0 +1,141 @@
+# Virtual Audience model (P14, PLAN.md §6, heuristic v1): reaction models, the induced-emotion
+# mapping, pacing norms per scene type and the weights of the scene scores.
+# Per-second dynamics (stimulus weights, fatigue, attention) are stage config in profiles.yaml
+# (`audience_model`). Feature names are defined in amm/services/audience_model.py (FEATURES);
+# the loader rejects unknown names. Bump `version` on any change (its hash is in the
+# fingerprints of `audience_model` and `scene_scores`).
+version: "1.0.0"
+
+# Reaction probability per second = sigmoid(bias + Σ weight · feature), all features in 0..1.
+# A marker is placed at a local peak ≥ `marker_p`, at most one per `min_gap_s` per kind.
+reactions:
+  laugh:
+    label: Laugh
+    bias: -3.8
+    weights: {humor_line: 3.2, laughter_event: 2.6, llm_amusement: 2.2, comedy_scene: 1.4, lightness: 0.8}
+    marker_p: 0.45
+    min_gap_s: 8
+  whistle:
+    label: Whistle / cheer
+    bias: -4.7
+    weights: {hero_on: 1.0, hero_shot: 1.6, hero_theme: 1.4, bgm_drop: 1.4, punch_line: 2.2, cheering_event: 1.8, llm_heroism: 1.8, hero_scene: 0.8}
+    marker_p: 0.45
+    min_gap_s: 12
+  applause:
+    label: Applause
+    bias: -4.6
+    weights: {applause_event: 2.6, llm_triumph: 2.6, payoff_end: 2.4, hero_theme: 0.6, punch_line: 1.0}
+    marker_p: 0.3
+    min_gap_s: 20
+  gasp:
+    label: Gasp
+    bias: -4.2
+    weights: {loudness_jump: 2.0, llm_surprise: 2.4, twist_scene: 1.4, scream_event: 1.6, impact_event: 1.0, valence_drop: 1.2}
+    marker_p: 0.32
+    min_gap_s: 10
+  tears:
+    label: Tears
+    bias: -4.7
+    weights: {llm_sadness: 2.8, crying_event: 1.8, expressed_sadness: 1.4, sad_music: 1.2, emotional_scene: 1.2, weight_line: 1.0}
+    marker_p: 0.42
+    min_gap_s: 20
+  cringe:
+    label: Cringe
+    bias: -5.2
+    weights: {llm_disgust: 2.6, failed_comedy: 2.2, exposition_line: 1.0, low_attention: 1.2}
+    marker_p: 0.45
+    min_gap_s: 20
+  boredom:
+    label: Boredom
+    bias: -4.0
+    weights: {fatigue: 3.0, low_attention: 2.4, overrun: 1.6}
+    marker_p: 0.6
+    min_gap_s: 45
+
+# Induced (audience) emotion per second = weighted mix of three readings (weights × each
+# reading's confidence), each a vector over the emotion families of emotions.yaml:
+induced:
+  weights: {llm: 0.5, signals: 0.3, reactions: 0.2}
+  # what the audience tends to feel when a character on screen expresses a family
+  expressed_to_induced:
+    joy: {joy: 0.8, calm: 0.2}
+    love: {love: 0.8, joy: 0.2}
+    sadness: {sadness: 0.8, love: 0.2}
+    fear: {fear: 0.5, tension: 0.5}
+    anger: {tension: 0.5, anger: 0.4, fear: 0.1}
+    surprise: {surprise: 0.7, tension: 0.3}
+    disgust: {disgust: 0.7, anger: 0.3}
+    heroism: {heroism: 0.9, joy: 0.1}
+    tension: {tension: 0.8, fear: 0.2}
+    calm: {calm: 1.0}
+    devotion: {devotion: 0.9, calm: 0.1}
+  # a villain expressing anger or contempt makes the audience angry at the villain, not tense
+  villain_on_screen: {anger: {anger: 0.7, tension: 0.3}, disgust: {anger: 0.5, disgust: 0.5}}
+  reactions_to_induced:
+    laugh: {joy: 1.0}
+    whistle: {heroism: 1.0}
+    applause: {heroism: 0.6, joy: 0.4}
+    gasp: {surprise: 1.0}
+    tears: {sadness: 0.8, love: 0.2}
+    cringe: {disgust: 1.0}
+    boredom: {boredom: 1.0}
+
+# Typical length (s) and cut rate (cuts/min) per scene type, for pacing and the drag flag. A scene
+# uses the norm of its most confident type; `default` otherwise.
+pacing_norms:
+  default: {duration_s: [45, 240], cut_rate: [8, 30]}
+  hero_intro: {duration_s: [90, 330], cut_rate: [12, 40]}
+  hero_buildup: {duration_s: [60, 240], cut_rate: [10, 35]}
+  villain_intro: {duration_s: [60, 270], cut_rate: [8, 30]}
+  villain_buildup: {duration_s: [45, 200], cut_rate: [8, 30]}
+  heroine_intro: {duration_s: [60, 240], cut_rate: [8, 28]}
+  opening: {duration_s: [60, 300], cut_rate: [6, 30]}
+  pre_interval_bang: {duration_s: [60, 300], cut_rate: [12, 40]}
+  interval_block: {duration_s: [120, 720], cut_rate: [10, 40]}
+  pre_climax: {duration_s: [90, 600], cut_rate: [10, 40]}
+  climax: {duration_s: [180, 900], cut_rate: [14, 45]}
+  end_credits_tag: {duration_s: [10, 120], cut_rate: [4, 30]}
+  transition_filler: {duration_s: [5, 60], cut_rate: [4, 30]}
+  fight: {duration_s: [60, 300], cut_rate: [18, 50]}
+  chase: {duration_s: [45, 240], cut_rate: [18, 50]}
+  song: {duration_s: [150, 330], cut_rate: [10, 40]}
+  item_number: {duration_s: [150, 300], cut_rate: [14, 45]}
+  comedy_track: {duration_s: [45, 210], cut_rate: [6, 24]}
+  romance: {duration_s: [45, 240], cut_rate: [5, 22]}
+  family_sentiment: {duration_s: [45, 240], cut_rate: [4, 20]}
+  emotional_breakdown: {duration_s: [45, 210], cut_rate: [3, 18]}
+  flashback: {duration_s: [60, 420], cut_rate: [6, 30]}
+  twist_reveal: {duration_s: [30, 210], cut_rate: [6, 30]}
+  exposition: {duration_s: [30, 150], cut_rate: [4, 20]}
+  montage: {duration_s: [30, 180], cut_rate: [15, 50]}
+
+scores:
+  # headline emotion score: how strongly the scene moves the audience
+  emotion: {induced_intensity: 0.4, engagement_p90: 0.35, reaction_peak: 0.25}
+  memorability: {engagement_peak: 0.3, reaction_peak: 0.25, quotable: 0.2, novelty: 0.15, hero_shots: 0.1}
+  # skippable probability = sigmoid(bias + Σ w · x); `importance` lowers it
+  skippable:
+    bias: -2.4
+    weights: {low_engagement: 2.6, drop_risk: 1.6, filler: 1.4, no_lead: 0.8, overrun: 1.2, importance: -2.0}
+  # narrative functions (story.yaml) that make a scene hard to skip
+  important_functions: [inciting_incident, payoff, reveal, confrontation, resolution, escalation]
+  filler_types: [transition_filler, exposition, montage]
+  drag:
+    overrun: 0.25          # longer than the norm's upper end by this share…
+    max_slope: 0.0         # …and engagement falling (points per minute ≤ this)…
+    below_median: true     # …or its mean below the film's median engagement;
+    risk_share: 0.3        # also drag: drop risk ≥ 0.5 in this share of it, mean below the median
+  novelty:
+    sim_lo: 0.25           # cosine (embeddings centred on the pool's mean) to the nearest
+    sim_hi: 0.85           # reference scene: ≤ lo → 100 (novel), ≥ hi → 0 (cliché)
+    min_refs: 3            # fewer references of the same type: compare with every type
+  craft:
+    pacing: {duration: 0.6, cut_rate: 0.4}
+    cinematography: {aesthetic: 0.5, grading: 0.2, variety: 0.15, hero_framing: 0.15}
+    aesthetic_ramp: [3.5, 6.0]
+    sound: {intelligibility: 0.45, dynamics: 0.3, impact: 0.25}
+    snr_ramp_db: [3, 15]
+    dynamics_ramp_db: [6, 18]
+    performance_ramp: [15, 60]   # mean face + voice intensity of the scene
+    dialogue: {impact: 0.5, clarity: 0.3, exposition: 0.2}
+    action_types: [fight, chase, climax, pre_climax, hero_intro, hero_buildup, interval_block, pre_interval_bang]

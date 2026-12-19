@@ -1,0 +1,48 @@
+id: villain_buildup
+label: Villain build-up
+version: "1.0.0"
+applies_to: [villain_buildup]
+description: >
+  Scenes that grow the villain's power or cruelty, keeping the stakes rising for the hero.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: villain_presence
+    label: Villain on screen
+    signal: role_screen_share
+    params: {role: villain}
+    weight: 0.8
+    mode: up
+    target: [0.15, 0.5]
+    why: The build-up is about the villain.
+  - id: threat
+    label: Threat lines
+    signal: line_impact
+    params: {kind: threat, stat: max}
+    weight: 0.8
+    mode: up
+    target: [0.3, 0.8]
+    why: Explicit menace keeps the stakes visible.
+  - id: tension
+    label: Tension in the audience mix
+    signal: induced_share
+    params: {families: [tension, fear, anger, disgust]}
+    weight: 1.0
+    mode: up
+    target: [0.2, 0.55]
+    why: The audience should feel the threat grow.
+  - id: theme
+    label: Villain theme
+    signal: theme_cue
+    params: {role: villain}
+    weight: 0.5
+    mode: up
+    target: [0.0, 1.0]
+    why: The theme ties the scene to the antagonist.
+  - id: engagement
+    label: Mean engagement
+    signal: engagement
+    params: {stat: mean}
+    weight: 0.8
+    mode: up
+    target: [40, 70]
+    why: Villain scenes often sag when they only repeat menace.

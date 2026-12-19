@@ -1,0 +1,46 @@
+id: opening
+label: Opening
+version: "1.0.0"
+applies_to: [opening]
+description: >
+  The first minutes: hook the audience fast, set the world and tone, avoid a slow exposition dump.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: position
+    label: At the start
+    signal: position
+    weight: 0.3
+    mode: down
+    target: [0.05, 0.15]
+    why: The opening is what the audience sees first.
+  - id: hook
+    label: Engagement in the first minutes
+    signal: engagement
+    params: {stat: start}
+    weight: 1.0
+    mode: up
+    target: [40, 70]
+    why: A strong first minute buys patience for the rest.
+  - id: peak
+    label: Peak engagement
+    signal: engagement
+    params: {stat: p90}
+    weight: 0.8
+    mode: up
+    target: [50, 80]
+    why: An opening needs at least one hook moment.
+  - id: exposition
+    label: Little exposition
+    signal: line_impact
+    params: {kind: exposition, stat: per_min}
+    weight: 0.6
+    mode: down
+    target: [0.5, 3]
+    why: Openings that explain instead of show lose the audience.
+  - id: drop_risk
+    label: Low drop risk
+    signal: drop_risk_share
+    weight: 0.8
+    mode: down
+    target: [0.05, 0.3]
+    why: Nobody should check their phone in the first scene.

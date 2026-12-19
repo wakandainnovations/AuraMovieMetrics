@@ -51,6 +51,7 @@ export const SEGMENT_KINDS = [
   'chapter',
   'subtitle',
   'region',
+  'reaction',
 ] as const;
 export type SegmentKindName = (typeof SEGMENT_KINDS)[number];
 

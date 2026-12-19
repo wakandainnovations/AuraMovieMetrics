@@ -1,0 +1,54 @@
+id: emotional
+label: Emotional / sentiment
+version: "1.0.0"
+applies_to: [emotional_breakdown, family_sentiment]
+description: >
+  A scene meant to move the audience: sadness, love or devotion felt (not just shown), a held
+  performance, music that supports it, maybe tears.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: feeling
+    label: Sadness / love / devotion in the audience mix
+    signal: induced_share
+    params: {families: [sadness, love, devotion]}
+    weight: 1.2
+    mode: up
+    target: [0.2, 0.55]
+    why: The audience should feel it.
+  - id: intensity
+    label: Induced intensity
+    signal: induced_intensity
+    weight: 0.8
+    mode: up
+    target: [30, 70]
+    why: A mild sentiment scene is forgettable.
+  - id: tears
+    label: Tears probability
+    signal: reaction
+    params: {kind: tears, stat: max}
+    weight: 1.0
+    mode: up
+    target: [0.15, 0.6]
+    why: Tears are the strongest sign the scene works.
+  - id: weight_lines
+    label: Emotionally weighted lines
+    signal: line_impact
+    params: {kind: emotional_weight, stat: max}
+    weight: 0.6
+    mode: up
+    target: [0.3, 0.8]
+    why: Words that carry the moment.
+  - id: arousal
+    label: Performance intensity
+    signal: arousal_peak
+    weight: 0.4
+    mode: up
+    target: [0.4, 0.7]
+    why: A breakdown needs a performance that peaks.
+  - id: boredom
+    label: Low drop risk
+    signal: drop_risk_share
+    weight: 0.6
+    mode: down
+    target: [0.1, 0.4]
+    why: Overlong sentiment loses the audience.

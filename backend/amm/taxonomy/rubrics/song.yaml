@@ -1,0 +1,53 @@
+id: song
+label: Song
+version: "1.0.0"
+applies_to: [song, item_number]
+description: >
+  A song sequence inside the film (P15 adds the full song module). Here: is it sung, energetic or
+  emotionally placed, choreographed in sync, with the leads present, and does it hold attention
+  or become a speed-breaker?
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: singing
+    label: Singing share
+    signal: singing_share
+    weight: 0.6
+    mode: up
+    target: [0.2, 0.6]
+    why: A song scene should actually be sung (an instrumental montage is scored separately).
+  - id: lead
+    label: Leads on screen
+    signal: lead_presence
+    weight: 0.8
+    mode: up
+    target: [0.2, 0.6]
+    why: Fans come for their star in the song.
+  - id: sync
+    label: Dance synchronisation
+    signal: pose_sync
+    weight: 0.4
+    mode: up
+    target: [0.3, 0.7]
+    why: Group choreography in sync reads as scale and polish.
+  - id: aesthetic
+    label: Visual polish
+    signal: aesthetic
+    weight: 0.6
+    mode: up
+    target: [4.0, 6.0]
+    why: Songs are where the film spends on look.
+  - id: engagement
+    label: Mean engagement
+    signal: engagement
+    params: {stat: mean}
+    weight: 1.0
+    mode: up
+    target: [40, 70]
+    why: A song that drops attention is a speed-breaker.
+  - id: drop_risk
+    label: Low drop risk
+    signal: drop_risk_share
+    weight: 0.8
+    mode: down
+    target: [0.1, 0.45]
+    why: Audiences check phones during weak songs.

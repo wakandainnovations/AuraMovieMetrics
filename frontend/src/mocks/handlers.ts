@@ -24,6 +24,7 @@ import { mockCredits } from './credits';
 import { mockEmotionWindow } from './emotion';
 import { mockShotDetail, mockVisualSummary } from './visual';
 import { mockCosts, mockEstimate, mockStory } from './story';
+import { addFeedback, feedbackFor, mockSceneScores, removeFeedback, SCORE_KEY } from './audience';
 import { faceHandlers, faceStateFor, namedTranscript, speakingPeople } from './faces';
 import { seedMovies } from './data';
 import {
@@ -541,6 +542,54 @@ function timelineHandlers(db: MockDb) {
       db.jobs.push(nj);
       return HttpResponse.json({ job: publicJob(nj), estimate: est }, { status: 201 });
     }),
+    // ---- P14 virtual audience + scores
+    http.get('/api/movies/:id/audience', ({ params }) => {
+      const id = Number(params.id);
+      const tl = timelineFor(db, id);
+      if (!tl) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      const rx = tl.segments.reaction;
+      return HttpResponse.json({
+        movie_id: id, available: true,
+        summary: { markers: rx.filter((x) => x.group !== 'drop').length, drops: rx.filter((x) => x.group === 'drop').length },
+      }); // prettier-ignore
+    }),
+    http.get('/api/movies/:id/scenes/:idx/scores', ({ params }) => {
+      const id = Number(params.id);
+      const tl = timelineFor(db, id);
+      const sc = tl?.segments.scene.find((s) => s.data.idx === Number(params.idx));
+      if (!tl || !sc) return HttpResponse.json({ detail: 'scene not found' }, { status: 404 });
+      const available = !!sc.data.scores;
+      return HttpResponse.json({
+        movie_id: id,
+        scene: { idx: sc.data.idx, start_s: sc.start_s, end_s: sc.end_s, summary: null },
+        available,
+        scores: available ? mockSceneScores(sc) : {},
+        engagement: sc.data.engagement ?? {},
+        audience_emotion: sc.data.audience ?? {},
+        feedback: feedbackFor(id).filter((f) => f.scene_idx === sc.data.idx),
+      });
+    }),
+    http.get('/api/movies/:id/scores/feedback', ({ params }) =>
+      HttpResponse.json({ movie_id: Number(params.id), items: feedbackFor(Number(params.id)) }),
+    ),
+    http.post('/api/movies/:id/scores/feedback', async ({ params, request }) => {
+      const id = Number(params.id);
+      const b = (await request.json()) as { scene_idx: number; score: string; verdict: 'confirm' | 'correct'; value?: number; note?: string }; // prettier-ignore
+      if (!SCORE_KEY.test(b.score))
+        return HttpResponse.json({ detail: `unknown score: ${b.score}` }, { status: 422 });
+      if (b.verdict === 'correct' && b.value == null)
+        return HttpResponse.json({ detail: 'a correction needs a value' }, { status: 422 });
+      const row = addFeedback(id, {
+        scene_idx: b.scene_idx, score: b.score, verdict: b.verdict, model_value: null,
+        value: b.value ?? null, note: b.note ?? null,
+      }); // prettier-ignore
+      return HttpResponse.json(row, { status: 201 });
+    }),
+    http.delete('/api/movies/:id/scores/feedback/:fid', ({ params }) =>
+      removeFeedback(Number(params.id), Number(params.fid))
+        ? HttpResponse.json({ ok: true })
+        : HttpResponse.json({ detail: 'feedback not found' }, { status: 404 }),
+    ),
     http.get('/api/movies/:id/story', ({ params }) => {
       const id = Number(params.id);
       const tl = timelineFor(db, id);

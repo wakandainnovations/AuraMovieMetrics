@@ -1,0 +1,61 @@
+id: fight
+label: Fight / action
+version: "1.0.0"
+applies_to: [fight, chase]
+description: >
+  An action set piece: hits and impacts, fast cutting, movement, a lead in the fight, and peaks of
+  excitement rather than a flat stretch of noise.
+benchmark: {source: heuristic, n_films: 0}
+criteria:
+  - id: impacts
+    label: Impacts per minute
+    signal: action_events_per_min
+    weight: 1.0
+    mode: up
+    target: [2, 12]
+    why: Audible hits, shots and blasts carry the action.
+  - id: cut_rate
+    label: Cut rate
+    signal: cut_rate
+    weight: 0.6
+    mode: range
+    target: [18, 45]
+    tolerance: 15
+    why: Fast but legible cutting; beyond ~45 cuts/min the geography gets lost.
+  - id: motion
+    label: Motion energy
+    signal: motion_energy
+    weight: 0.8
+    mode: up
+    target: [0.2, 0.6]
+    why: Bodies and camera should move.
+  - id: lead
+    label: Lead in the fight
+    signal: lead_presence
+    weight: 0.6
+    mode: up
+    target: [0.2, 0.6]
+    why: The audience invests in a fight their star is in.
+  - id: slow_motion
+    label: Slow-motion beats
+    signal: slow_motion_share
+    weight: 0.4
+    mode: up
+    target: [0.0, 0.08]
+    why: Slow-motion beats give the big hits room.
+  - id: peak
+    label: Peak engagement
+    signal: engagement
+    params: {stat: p90}
+    weight: 1.0
+    mode: up
+    target: [55, 85]
+    why: A fight should produce clear peaks.
+  - id: whistle
+    label: Whistle probability
+    signal: reaction
+    params: {kind: whistle, stat: max}
+    weight: 0.8
+    mode: up
+    target: [0.15, 0.6]
+    why: Mass fights are judged by cheers.
