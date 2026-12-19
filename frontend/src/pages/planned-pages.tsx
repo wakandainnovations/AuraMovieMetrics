@@ -128,15 +128,6 @@ export const ScenesPage = () => (
     layout="table"
   />
 );
-export const SongsPage = () => (
-  <PlannedPage
-    eyebrow="Songs"
-    title="Songs"
-    description="Audio, lyrics, video and placement sub-scores, lyrics view and a music features radar."
-    prompt="P15 / P17"
-    layout="cards"
-  />
-);
 export function NotFoundPage() {
   return (
     <div className="mx-auto max-w-lg px-6 py-24 text-center">

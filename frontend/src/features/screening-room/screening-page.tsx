@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type PointerEvent }
 
 import { Button, EmptyState, IconButton, Skeleton } from '@/components/ui';
 import { useFaceOverlay } from '@/features/faces/face-overlay';
-import { PlayerProvider, usePlayer } from '@/features/player/context';
+import { PlayerProvider, usePlayer, usePlayerState } from '@/features/player/context';
 import { Player } from '@/features/player/player';
 import { StemMixer } from '@/features/player/stem-mixer';
 import type { SubtitleChoice } from '@/features/player/controls';
@@ -93,8 +93,24 @@ function ScreeningPageBody() {
   );
 }
 
+/** `?t=` (seconds): open the room at that time (the Songs page's play buttons). */
+export function validateScreeningSearch(search: Record<string, unknown>): { t?: number } {
+  const t = Number(search.t);
+  return search.t != null && Number.isFinite(t) && t >= 0 ? { t } : {};
+}
+
+/** Seek to `?t=` once the media is ready (and again whenever the link's time changes). */
+function useStartAt(player: ReturnType<typeof usePlayer>) {
+  const { t } = route.useSearch();
+  const ready = usePlayerState((s) => s.ready);
+  useEffect(() => {
+    if (ready && t != null) player.seek(t);
+  }, [player, ready, t]);
+}
+
 function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) {
   const player = usePlayer();
+  useStartAt(player);
   const engine = useTimelineEngine(player);
   const prefs = useScreeningPrefs();
   const [seriesCache] = useState(() => new SeriesCache(new ApiSeriesSource(movie.id)));

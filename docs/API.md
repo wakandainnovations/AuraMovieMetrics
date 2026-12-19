@@ -735,3 +735,26 @@ The benchmark library: `{items: [{movie_id, title, year, label: hit | average | 
 outcome, note, active, scored, created_at}]}` (`scored` = the movie has scene scores). Managed with `amm benchmark add --movie ID [--label] [--note]`,
 `remove`, `list`; without `--label` the outcome is read (read-only) from AuraPredictor
 (`india_movies_data_collection.hit_flop_avg`, else `movie_prediction_features.performance_tier`).
+
+## Songs (P15)
+
+Songs are also the `song` segment kind (`data`: idx, singers, song_type, composer, kind, overall,
+hook occurrence times, structure sections).
+
+### GET /api/movies/{id}/songs
+Every song in film order: span, title / singers / lyricist / composer with `sources` (credits,
+llm, manual), `song_type`, `presentation` (performance | background | mixed), `kind` (song | bit),
+`scores` {overall, audio, lyrics, video, placement, virality} (0-100 or null), `why_it_works` /
+`what_to_fix`, `radar` (7 axes, 0-1 or null), `music` (tempo, key, mode, moods, genres,
+instruments, loudness, vocal clarity), `structure` (sections in film time), `hook` (source audio |
+lyrics, strength, repetitions, time_to_hook_s, occurrences_s), `theme`, `placement` (engagement
+before / during / after, speed_breaker_risk, rationale), `video` briefs. No lyric lines.
+
+### GET /api/movies/{id}/songs/{idx}
+One song in full: the brief plus `lines` (n, start_s, end_s, text, roman, en, words
+[[start, end, word]]), `audio_features`, `video_features`, `lyrics` (analysis, rhyme, repetition),
+`score_detail` (each sub-score's criteria with value, target, mode, score, weight, why) and
+`detection` (evidence, interruptions, rationale). 404 for an unknown idx.
+
+### GET /api/movies/{id}/songs/lyrics
+`{songs: [{idx, title, start_s, end_s, language, lines}]}` for the karaoke panel.

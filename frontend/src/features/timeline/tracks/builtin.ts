@@ -26,6 +26,7 @@ import './speech';
 import './visual';
 import './story';
 import './audience';
+import './songs';
 import { PRESENCE_LANES, usePresenceData } from './presence';
 import {
   segmentsData,

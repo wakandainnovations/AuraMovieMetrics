@@ -13,3 +13,4 @@ export * from './transcript';
 export * from './visual';
 export * from './story';
 export * from './audience';
+export * from './songs';

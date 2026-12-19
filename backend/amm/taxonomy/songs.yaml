@@ -1,0 +1,142 @@
+# Songs taxonomy (P15, PLAN.md §5.4): song types, sub-score criteria, virality model, and the
+# texts used for "why it works / what to fix". Validated by amm/taxonomy/songs.py: every
+# criterion's `signal` must be a song signal defined in amm/services/song_scores.py (SIGNALS).
+#
+# Criterion semantics are the P14 rubric ones (rubrics/README.md): `up` ramps 0→1 over
+# target [lo, hi], `down` ramps 1→0, `range` is 1 inside [lo, hi] and falls off over `tolerance`
+# (default: the range's width) outside it. A missing signal makes the criterion n/a and lowers
+# the sub-score's coverage instead of its value.
+#
+# Targets are HEURISTIC (benchmark.source: heuristic): set from music-industry rules of thumb
+# and the two analysed films, to be learned from the benchmark song library later (P18/P20).
+version: "1.0.0"
+benchmark: {source: heuristic, n_songs: 0}
+
+# Song types. `scene_types` map P13 scene types / key segments to a provisional type in
+# songs_detect; the LLM (song_lyrics) decides the final one from this list.
+song_types:
+  - {id: intro, label: Hero intro song, scene_types: [hero_intro, hero_buildup], description: "Introduces or celebrates the hero; mass appeal"}
+  - {id: duet, label: Romantic duet, scene_types: [romance], description: "Love song, usually the lead pair"}
+  - {id: item, label: Item / dance number, scene_types: [item_number], description: "A standalone dance number, often with a guest star"}
+  - {id: sad, label: Sad / pathos song, scene_types: [emotional_breakdown, family_sentiment], description: "Grief, longing or separation"}
+  - {id: montage, label: Montage song, scene_types: [montage, transition_filler], description: "Plays over a montage that moves the story along"}
+  - {id: celebration, label: Celebration / festival, scene_types: [], description: "Wedding, festival, party or victory"}
+  - {id: motivational, label: Motivational / anthem, scene_types: [], description: "Rousing, struggle or rise"}
+  - {id: devotional, label: Devotional, scene_types: [], description: "Prayer or ritual song"}
+  - {id: title, label: Title / theme song, scene_types: [opening], description: "Over the titles or the film's theme"}
+  - {id: background, label: Background song, scene_types: [], description: "A song under a scene that carries on around it"}
+  - {id: other, label: Other, scene_types: [], description: "None of the above"}
+
+# Weights of the four sub-scores in the overall song score (renormalised over the available ones).
+overall_weights: {audio: 0.35, lyrics: 0.2, video: 0.25, placement: 0.2}
+
+subscores:
+  audio:
+    label: Audio
+    criteria:
+      - {id: hook, label: Hook strength, signal: hook_strength, weight: 1.4, mode: up, target: [0.3, 0.75], why: "A hook that recurs and stands out is what people remember and hum."}
+      - {id: time_to_hook, label: Time to the hook, signal: time_to_hook_s, weight: 1.0, mode: down, target: [20, 75], why: "Streaming listeners skip if the hook takes too long; under ~30 s is ideal."}
+      - {id: hook_reps, label: Hook repetitions, signal: hook_repetitions, weight: 0.8, mode: up, target: [2, 5], why: "A chorus heard 3–5 times sticks; once is forgettable."}
+      - {id: memorability, label: Melodic memorability, signal: melodic_memorability, weight: 1.0, mode: up, target: [0.3, 0.7], why: "Stepwise, repeating melodies in a singable range are easy to recall."}
+      - {id: energy, label: Energy, signal: energy, weight: 0.6, mode: up, target: [0.25, 0.7], why: "Energy carries a song in a theatre; slow songs score lower here but may win on lyrics."}
+      - {id: danceability, label: Danceability, signal: danceability, weight: 0.7, mode: up, target: [0.3, 0.8], why: "A steady, strong beat makes a song usable for dance reels and events."}
+      - {id: clarity, label: Vocal clarity, signal: vocal_clarity_db, weight: 0.6, mode: range, target: [-4, 6], tolerance: 6, why: "The voice should sit clearly over the music without overpowering it."}
+      - {id: loudness, label: Mix loudness, signal: loudness_lufs, weight: 0.3, mode: range, target: [-24, -12], tolerance: 6, why: "Film mixes sit lower than masters; far outside this range the song is buried or crushed."}
+      - {id: originality, label: Originality, signal: originality, weight: 0.5, mode: up, target: [0.05, 0.35], why: "Too close to an existing song reads as derivative."}
+  lyrics:
+    label: Lyrics
+    criteria:
+      - {id: singability, label: Singability, signal: singability, weight: 1.2, mode: up, target: [0.3, 0.8], why: "Short, rhythmic lines in simple words get sung along."}
+      - {id: chantability, label: Chant-ability, signal: chantability, weight: 1.0, mode: up, target: [0.2, 0.8], why: "A phrase a crowd can shout (a hook word, a name) spreads at events and in theatres."}
+      - {id: quotable, label: Quotable lines, signal: quotable_lines, weight: 0.8, mode: up, target: [1, 4], why: "Lines people caption reels with."}
+      - {id: rhyme, label: Rhyme density, signal: rhyme_density, weight: 0.5, mode: up, target: [0.15, 0.6], why: "Rhyme and end-sound echo aid recall."}
+      - {id: repetition, label: Lyric repetition, signal: lyric_repetition, weight: 0.6, mode: range, target: [0.2, 0.6], tolerance: 0.25, why: "Some repeated lines make a chorus; too many make a chant with nothing to say."}
+      - {id: imagery, label: Imagery, signal: imagery, weight: 0.5, mode: up, target: [0.3, 0.8], why: "Concrete images make lyrics vivid."}
+      - {id: resonance, label: Cultural resonance, signal: cultural_resonance, weight: 0.8, mode: up, target: [0.3, 0.8], why: "References the audience owns (festival, place, slang, idiom) make a song theirs."}
+      - {id: coverage, label: Lyrics heard, signal: lyric_coverage, weight: 0.3, mode: up, target: [0.2, 0.6], why: "A song whose words are drowned out cannot land its lyrics."}
+  video:
+    label: Video
+    criteria:
+      - {id: aesthetic, label: Visual polish, signal: aesthetic, weight: 1.0, mode: up, target: [4.0, 6.0], why: "Songs are where the film spends on look."}
+      - {id: locations, label: Location diversity, signal: location_diversity, weight: 0.6, mode: up, target: [0.2, 0.7], why: "Several distinct places make a song feel big (unless it is a one-set performance)."}
+      - {id: colour, label: Colourfulness, signal: colourfulness, weight: 0.5, mode: up, target: [0.3, 0.6], why: "Bright, saturated palettes read as celebration on screen and in thumbnails."}
+      - {id: choreo, label: Choreography energy, signal: choreo_energy, weight: 0.9, mode: up, target: [0.15, 0.45], why: "Visible, energetic movement; also what reels copy."}
+      - {id: sync, label: Dancer sync, signal: dancer_sync, weight: 0.6, mode: up, target: [0.4, 0.85], why: "Group choreography in sync reads as scale and polish."}
+      - {id: beat_cut, label: Cuts on the beat, signal: beat_cut_alignment, weight: 0.7, mode: up, target: [0.05, 0.4], why: "Editing on the beat makes a song feel tight."}
+      - {id: lead, label: Lead presence, signal: lead_presence, weight: 1.0, mode: up, target: [0.2, 0.6], why: "Fans come for their star in the song."}
+      - {id: scale, label: Scale, signal: scale, weight: 0.5, mode: up, target: [0.2, 0.7], why: "Crowds, sets and spectacle signal a big-budget number."}
+  placement:
+    label: Placement
+    criteria:
+      - {id: fit, label: Narrative fit, signal: narrative_fit, weight: 1.5, mode: up, target: [0.3, 0.85], why: "A situational song moves the story or deepens a feeling; a forced one stops the film."}
+      - {id: speed_breaker, label: Speed-breaker risk, signal: speed_breaker_risk, weight: 1.3, mode: down, target: [0.15, 0.6], why: "A song that loses the audience after a tense stretch is a speed-breaker."}
+      - {id: engagement, label: Engagement during, signal: engagement_during, weight: 1.0, mode: up, target: [40, 70], why: "Attention held through the song."}
+      - {id: drop_risk, label: Phone-check risk, signal: drop_risk_share, weight: 0.7, mode: down, target: [0.05, 0.4], why: "Audiences check phones during weak songs."}
+      - {id: spacing, label: Spacing from other songs, signal: spacing_min, weight: 0.4, mode: up, target: [3, 15], why: "Songs bunched together tire the audience."}
+
+# Placement: engagement windows and the speed-breaker model.
+placement:
+  before_s: 180              # engagement before the song: this long window ending at its start
+  after_s: 120               # and after it ends
+  risk_weights: {drop: 0.45, fall: 0.35, length: 0.2}   # risk = weighted mix (services/song_scores.py)
+  fall_scale: 20             # an engagement fall (before − during) of this many points → fall 1
+  long_song_s: 300           # longer songs add length risk, ramping to 1 at 1.6×
+
+# Predicted virality (0–100): weighted mix of normalised signals, per channel. HEURISTIC.
+virality:
+  streaming:
+    hook_strength: 1.5
+    time_to_hook_fast: 1.0      # 1 − ramp(time_to_hook, 15, 75)
+    melodic_memorability: 1.0
+    singability: 0.8
+    hit_similarity: 1.0         # nearest benchmark hit song (CLAP cosine, ramped)
+    energy: 0.4
+    lead_star: 0.5              # lead presence × star power proxy
+  reels:
+    danceability: 1.3
+    choreo_energy: 1.0
+    dancer_sync: 0.5
+    chantability: 1.2
+    quotable: 0.8
+    hook_strength: 1.0
+    colourfulness: 0.4
+    lead_star: 0.6
+  blend: {streaming: 0.5, reels: 0.5}
+
+# "Why it works / what to fix": criteria scoring ≥ works_at become strengths, ≤ fix_at
+# weaknesses (most weighted first, at most `max_points` each). `fix` texts are the advice.
+explain:
+  works_at: 0.7
+  fix_at: 0.4
+  max_points: 4
+  fix:
+    hook: "Strengthen the hook: one short melodic phrase, repeated, ideally on the title words."
+    time_to_hook: "Bring the hook in earlier (under ~30 s), e.g. tease the chorus in the intro."
+    hook_reps: "Repeat the chorus more often; it is heard too few times to stick."
+    memorability: "Simplify the melody (more stepwise motion, a narrower range, a repeated motif)."
+    energy: "The track sits low in energy for its slot; a lift in the arrangement or tempo would help."
+    danceability: "A steadier, more prominent beat would make the song usable for dance reels."
+    clarity: "Rebalance the mix so the vocal sits clearly over the music."
+    loudness: "The song's level is off for the film mix (buried or crushed)."
+    originality: "The song is very close to an existing one; give it a more distinctive sound."
+    singability: "Shorter, more rhythmic lines in simpler words would be easier to sing along."
+    chantability: "Give the crowd a phrase to shout: a hook word, a name, a call-and-response."
+    quotable: "No line stands out as a caption; write one memorable line."
+    rhyme: "More end rhymes and sound echoes would help recall."
+    repetition: "Balance repetition: a clearer repeated chorus, or less filler repetition."
+    imagery: "Use more concrete images in the words."
+    resonance: "Anchor the lyrics in the audience's world (place, festival, idiom)."
+    coverage: "The words are hard to hear over the music."
+    aesthetic: "The song's visuals are plain for a song sequence; invest in look (light, colour, sets)."
+    locations: "Use more distinct locations, or commit to one striking set."
+    colour: "A brighter, more saturated palette would pop on screen and in thumbnails."
+    choreo: "More energetic choreography would lift the song and give reels a step to copy."
+    sync: "Tighten group choreography so the dancers move together."
+    beat_cut: "Cut on the beat more often."
+    lead: "Keep the lead on screen more; fans come for the star."
+    scale: "The song looks small; crowd, set or spectacle would add scale."
+    fit: "The song feels forced here; tie it to the situation or move it."
+    speed_breaker: "The song arrives at a moment it slows down; shorten it, move it, or raise its energy."
+    engagement: "Attention sags through the song; trim it or add visual variety."
+    drop_risk: "Predicted phone-check stretch during the song; trim the weakest part."
+    spacing: "Too close to another song; spread the songs out."

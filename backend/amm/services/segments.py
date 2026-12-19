@@ -235,9 +235,21 @@ def _song(r: Song) -> Segment:
         "song",
         r.start_s,
         r.end_s,
-        r.title or "Song",
-        None,
-        {"singers": list(r.singers or []), "song_type": r.song_type, "composer": r.composer},
+        r.title or f"Song {(r.idx or 0) + 1}",
+        r.presentation,
+        {
+            "idx": r.idx,
+            "singers": list(r.singers or []),
+            "song_type": r.song_type,
+            "composer": r.composer,
+            "kind": (r.data or {}).get("kind"),
+            "overall": ((r.scores or {}).get("overall") or {}).get("value"),
+            "hook": ((r.scores or {}).get("hook") or {}).get("occurrences_s"),
+            "structure": [
+                {"label": x.get("label"), "start_s": x.get("start_s"), "end_s": x.get("end_s")}
+                for x in (r.audio_features or {}).get("structure") or []
+            ],
+        },
     )
 
 

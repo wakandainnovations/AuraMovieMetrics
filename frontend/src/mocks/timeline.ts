@@ -4,6 +4,7 @@
  * an engagement curve). Fictional, like the rest of the mock library.
  */
 import { EMOTION_STACK_ORDER, type EmotionFamilyId } from '@/design/emotions';
+import { mockSongs, songSegments } from './songs';
 import type { Segment, SegmentKindName, SeriesCatalogItem } from '@/lib/api/timeline';
 import type { Utterance } from '@/lib/api/transcript';
 
@@ -381,7 +382,7 @@ export function syntheticTimeline(duration: number, seed = 7): SyntheticTimeline
       audio_class,
       audio_event,
       face_track,
-      song: [],
+      song: songSegments(mockSongs(songScenes, transcript)),
       utterance,
       bgm_cue,
       bgm_drop,

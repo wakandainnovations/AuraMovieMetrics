@@ -37,6 +37,12 @@ must be registered before it, so keep this order):
 
     emotion_fusion + cinematography + audio_events + audio_features + bgm_cues +     (P14)
         characters + shot_embeddings + roles ─ audience_model ─ scene_scores
+
+    audio_segmentation + translate + tmdb_enrich + pose_energy + roles ─ songs_detect ─┬─ (P15)
+        song_audio (+ audio_separation, audio_features, bgm_cues) ─────────────────────┤
+        song_lyrics (+ diarization, translate; the LLM) ────────────────────────────────┤
+        song_video (+ song_audio's beats, cinematography, visual_tags, characters) ─────┤
+        audience_model ─────────────────────────────────────────────────── song_scores ┘
 """
 
 # isort: off
@@ -79,5 +85,10 @@ from amm.stages import pose_energy  # noqa: F401
 from amm.stages import story  # noqa: F401
 from amm.stages import audience_model  # noqa: F401
 from amm.stages import scene_scores  # noqa: F401
+from amm.stages import songs_detect  # noqa: F401
+from amm.stages import song_audio  # noqa: F401
+from amm.stages import song_lyrics  # noqa: F401
+from amm.stages import song_video  # noqa: F401
+from amm.stages import song_scores  # noqa: F401
 
 # isort: on

@@ -24,6 +24,7 @@ import { mockCredits } from './credits';
 import { mockEmotionWindow } from './emotion';
 import { mockShotDetail, mockVisualSummary } from './visual';
 import { mockCosts, mockEstimate, mockStory } from './story';
+import { mockSongs } from './songs';
 import { addFeedback, feedbackFor, mockSceneScores, removeFeedback, SCORE_KEY } from './audience';
 import { faceHandlers, faceStateFor, namedTranscript, speakingPeople } from './faces';
 import { seedMovies } from './data';
@@ -394,6 +395,15 @@ function timelineFor(db: MockDb, id: number) {
   return m && m.id === DEMO_MOVIE_ID && m.duration_s ? syntheticTimeline(m.duration_s) : null;
 }
 
+function songsFor(db: MockDb, id: number) {
+  const tl = timelineFor(db, id);
+  if (!tl) return db.movies.some((x) => x.id === id) ? [] : null;
+  const scenes = tl.segments.scene.filter(
+    (sc) => (sc.data.scene_types as { type: string }[] | undefined)?.[0]?.type === 'song',
+  );
+  return mockSongs(scenes, tl.transcript);
+}
+
 function timelineHandlers(db: MockDb) {
   return [
     http.get('/api/movies/:id/series/catalog', ({ params }) => {
@@ -541,6 +551,44 @@ function timelineHandlers(db: MockDb) {
       const nj = newJob(db, m, 'llm');
       db.jobs.push(nj);
       return HttpResponse.json({ job: publicJob(nj), estimate: est }, { status: 201 });
+    }),
+    // ---- P15 songs
+    http.get('/api/movies/:id/songs', ({ params }) => {
+      const id = Number(params.id);
+      const songs = songsFor(db, id);
+      if (!songs) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      const items = songs.map(
+        ({
+          lines: _l,
+          audio_features: _a,
+          video_features: _v,
+          lyrics: _y,
+          score_detail: _s,
+          detection: _d,
+          ...b
+        }) => b,
+      );
+      return HttpResponse.json({ movie_id: id, count: items.length, items });
+    }),
+    http.get('/api/movies/:id/songs/lyrics', ({ params }) => {
+      const id = Number(params.id);
+      const songs = songsFor(db, id) ?? [];
+      return HttpResponse.json({
+        movie_id: id,
+        songs: songs.map((s) => ({
+          idx: s.idx,
+          title: s.title,
+          start_s: s.start_s,
+          end_s: s.end_s,
+          language: s.lyrics_language,
+          lines: s.lines,
+        })),
+      });
+    }),
+    http.get('/api/movies/:id/songs/:idx', ({ params }) => {
+      const song = songsFor(db, Number(params.id))?.find((s) => s.idx === Number(params.idx));
+      if (!song) return HttpResponse.json({ detail: 'song not found' }, { status: 404 });
+      return HttpResponse.json(song);
     }),
     // ---- P14 virtual audience + scores
     http.get('/api/movies/:id/audience', ({ params }) => {

@@ -1,0 +1,87 @@
+{
+ "data": {
+  "title": "Heartbeat",
+  "title_confidence": 0.85,
+  "title_basis": "Credited title 'Heartbeat' matches the sung hook 'heartbeat heartbeat dance tonight'; only one credited title but the hook word is repeated in the lyrics.",
+  "singers": [
+   "Singer S"
+  ],
+  "lyricist": "Writer W",
+  "song_type": "background",
+  "presentation": "background",
+  "theme": "A joyful, romantic night-time stroll through a glowing town, with a heart that beats for a loved one and an invitation to dance.",
+  "imagery": {
+   "score": 0.45,
+   "why": "Simple but clear town-at-night images in the verses, while the chorus is abstract.",
+   "images": [
+    "river road walk",
+    "lights shining on the town",
+    "windows glowing gold",
+    "dancing tonight"
+   ]
+  },
+  "emotional_arc": [
+   {
+    "lines": "1-2",
+    "family": "calm",
+    "valence": 0.4,
+    "note": "Quiet walk along the river road at night"
+   },
+   {
+    "lines": "3-9",
+    "family": "love",
+    "valence": 0.8,
+    "note": "Heart beats for you, dance hook builds"
+   },
+   {
+    "lines": "10-18",
+    "family": "joy",
+    "valence": 0.9,
+    "note": "Defiant, celebratory repeats of the hook"
+   }
+  ],
+  "singability": {
+   "score": 0.85,
+   "why": "Short, simple, heavily repeated lines and a 117 BPM danceable groove make it easy to sing after one listen."
+  },
+  "chantability": {
+   "score": 0.7,
+   "why": "The repeated 'heartbeat heartbeat dance tonight' works as a crowd call.",
+   "phrase": "Heartbeat heartbeat dance tonight"
+  },
+  "quotable_lines": [
+   {
+    "line": 3,
+    "why": "Simple romantic declaration, good for captions"
+   },
+   {
+    "line": 4,
+    "why": "The hook and title line"
+   },
+   {
+    "line": 10,
+    "why": "Uplifting defiant line"
+   }
+  ],
+  "cultural_resonance": {
+   "score": 0.25,
+   "why": "Generic pop imagery with no specific cultural references."
+  },
+  "explicit": {
+   "flag": false,
+   "why": "Clean romantic lyrics."
+  },
+  "narrative_fit": {
+   "score": 0.4,
+   "why": "No scene context is available; it plays as background mood music with a generic fit, early in the film.",
+   "situational": false
+  },
+  "translations": []
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 830,
+  "output_tokens": 719,
+  "cost_usd": 0.009179
+ }
+}

@@ -1,0 +1,76 @@
+{
+ "data": {
+  "title": null,
+  "title_confidence": 0.05,
+  "title_basis": "The only credited title is \"Heartbeat\", but none of its words appear in the lyrics, and this is song #2 of 2, so there is no evidence it is this one.",
+  "singers": [],
+  "lyricist": null,
+  "song_type": "background",
+  "presentation": "background",
+  "theme": "A quiet, mundane portrait of office routine: forms, ledgers, rain and waiting for a decision. It has a flat, idle mood.",
+  "imagery": {
+   "score": 0.5,
+   "why": "Concrete office details such as the ledger, pencil and fans, but the tone is dry and not especially vivid.",
+   "images": [
+    "clerk filing morning forms",
+    "ledger beside the door",
+    "grey rain on Tuesday",
+    "office fans humming",
+    "pencil rolling across the desk"
+   ]
+  },
+  "emotional_arc": [
+   {
+    "lines": "1-4",
+    "family": "boredom",
+    "valence": -0.2,
+    "note": "Routine paperwork and deadlines under grey rain."
+   },
+   {
+    "lines": "5-8",
+    "family": "boredom",
+    "valence": -0.3,
+    "note": "Idle waiting, with the meeting pushed back and no one deciding."
+   }
+  ],
+  "singability": {
+   "score": 0.4,
+   "why": "The lines are simple and short, but the tempo is very slow (40 BPM) and there is no repeated hook."
+  },
+  "chantability": {
+   "score": 0.05,
+   "why": "There is no hook, name or call and response for a crowd to shout.",
+   "phrase": null
+  },
+  "quotable_lines": [
+   {
+    "line": 8,
+    "why": "We wait for someone to decide: a relatable line about office limbo."
+   },
+   {
+    "line": 3,
+    "why": "The rain is grey on Tuesday: a mood-setting caption."
+   }
+  ],
+  "cultural_resonance": {
+   "score": 0.2,
+   "why": "It speaks to the universal office-worker experience but has no specific cultural references."
+  },
+  "explicit": {
+   "flag": false,
+   "why": "Nothing sexual, drug-related or abusive."
+  },
+  "narrative_fit": {
+   "score": 0.4,
+   "why": "No story context is available. The mundane lyrics suit an underscored office scene, but this cannot be confirmed.",
+   "situational": true
+  },
+  "translations": []
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 557,
+  "output_tokens": 692,
+  "cost_usd": 0.008363
+ }
+}
