@@ -609,6 +609,16 @@ stages:
       min_pairs: 6            # ≥ 1 s of flow
       tag_weight: 0.6         # so flow alone (max 0.4) never reaches the threshold
       threshold: 0.5
+      # Native-frame-rate check of the shots that pass the above: consecutive frames at the
+      # film's own rate, 1.5 s mid-shot. Fast (p90 subject speed) or jerky motion between them
+      # = real time, score x0.2. Set on frame-checked shots: slow-mo NOTA 3:54 (p90 0.16,
+      # jitter 0.09) and Maamannan 78:41 (0.14, 0.05) vs real time NOTA 0:51 (0.60), 3:50
+      # dancing (0.16 but jitter 0.58), 119:20 (0.75), Maamannan 118:21 (0.35, 0.35), 8:12 (0.54)
+      native_speed: [0.25, 0.45]
+      native_jitter: [0.3, 0.5]
+      native_floor: 0.2
+      verify_s: 1.5
+      verify_width: 256
     hero:
       low_share: [0.2, 0.5]   # SigLIP low-angle share
       hero_pose_z: [1.5, 3.5]

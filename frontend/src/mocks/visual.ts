@@ -139,7 +139,8 @@ export function mockVisualSummary(shots: Segment[]): VisualSummary {
     cinematography: { letterbox: [0, 1], aesthetic_model: 'laion-aesthetic-v2', metrics: null },
     pose: { available: true, reason: null, spans: [] },
     hero_shots: hero.map((s) => ({ idx: s.data.idx as number, start_s: s.start_s, end_s: s.end_s,
-      score: 0.68, slow_motion: 0.72, rationale: 'low angle 1.00 x max(slow-mo 0.72, …)' })),
+      score: 0.68, slow_motion: 0.72, rationale: 'low angle 1.00 x max(slow-mo 0.72, …)',
+      on_screen: ['Arjun'], lead_on_screen: true })),
     catalog: {
       version: '1.0.0',
       groups: [

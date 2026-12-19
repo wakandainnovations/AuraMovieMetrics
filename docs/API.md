@@ -600,7 +600,12 @@ Series (see the catalog):
 {letterbox: [top, bottom], aesthetic_model, metrics}, pose: {available, reason, spans: [{kind:
 song | fight, start_s, end_s, samples, energy, sync?, intensity?, strikes?, proximity?,
 audio_events?, people_median, with_people, rationale}]}, hero_shots: [{idx, start_s, end_s, score, slow_motion,
-rationale}], catalog: {version, groups: [{id, label, mode, tags: [{id, label}]}]}}`.
+rationale, on_screen: [character name…], lead_on_screen}], catalog: {version, groups: [{id, label, mode, tags: [{id, label}]}]}}`.
+
+`on_screen` lists the named characters whose P09 face tracks overlap the shot, most overlap
+first. `lead_on_screen` is true when the P09 lead (rank 1) is among them. Both are read at
+request time. A hero shot is a camera treatment (a low angle, played slow or posed, with someone
+on screen); it says nothing about who that person is.
 
 When the shot embeddings are the colour-histogram fallback, `tags.available` is `false`: there is
 no text tower to score against, so no tags are guessed.
@@ -610,6 +615,9 @@ no text tower to score against, so no tags are guessed.
 The full record of one shot: `{idx, start_s, end_s, tags: {v, single: {group: {tag, share, top:
 [[tag, p]…]}}, on: {tag: p}}, cinematography: {scale, angle, camera, motion, color, lighting,
 composition, quality, aesthetic, slow_motion, hero, mood}}`. Returns `404` for an unknown shot.
+`slow_motion.native = {p90, jitter, frames, fps, slow}` is present on shots that went through
+the native-frame-rate check (see `profiles.yaml` `slow_motion.native_*`). `hero.person` is
+false when nobody is on screen.
 
 Elsewhere:
 - **Segments**: shots carry `data.visual = {tags: {group: tag}, on: [tag…], scale, angle, camera,

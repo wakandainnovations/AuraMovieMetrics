@@ -244,11 +244,34 @@ class SlowMoParams:
     min_pairs: int
     tag_weight: float
     threshold: float
+    # native-frame-rate check (see `NativeMotion`): the fast parts must move slowly and evenly
+    native_speed: tuple[float, float] = (0.25, 0.45)  # p90 subject speed ramp, widths / s
+    native_jitter: tuple[float, float] = (0.3, 0.5)  # relative frame-to-frame change ramp
+    native_floor: float = 0.2  # score multiplier when the frames say "real time"
 
 
-def slow_motion(tag_z: float | None, pairs: np.ndarray, p: SlowMoParams) -> dict[str, Any]:
+@dataclass(frozen=True)
+class NativeMotion:
+    """Subject motion between consecutive frames at the film's own frame rate (a short window in
+    the middle of the shot). At 1/6 s spacing Farneback underestimates fast limbs, so real-time
+    dancing can pass for slow motion; consecutive frames do not alias."""
+
+    p90: float  # median over frame pairs of the 90th-percentile subject speed, widths / s
+    jitter: float  # median |change of p90| between pairs, relative to the median p90
+    frames: int
+    fps: float
+
+
+def slow_motion(
+    tag_z: float | None,
+    pairs: np.ndarray,
+    p: SlowMoParams,
+    native: NativeMotion | None = None,
+) -> dict[str, Any]:
     """Slow-motion feel: the SigLIP tag plus a flow cue (subjects keep moving, slowly and evenly:
-    over-cranked footage has no jerky frame-to-frame changes)."""
+    over-cranked footage has no jerky frame-to-frame changes). When the native-frame-rate
+    reading is there, it scales the score: fast or jerky motion between consecutive frames means
+    real time, whatever the picture looks like (splashing water fools the tag)."""
     tag = ramp(tag_z, *p.tag_z) if tag_z is not None and math.isfinite(tag_z) else 0.0
     flow = 0.0
     feats: dict[str, Any] = {"tag_z": _r(tag_z, 2)}
@@ -263,13 +286,33 @@ def slow_motion(tag_z: float | None, pairs: np.ndarray, p: SlowMoParams) -> dict
     score = p.tag_weight * tag + (1 - p.tag_weight) * flow
     if tag > 0 and flow > 0:  # both agree: more than the sum of weak parts
         score = max(score, math.sqrt(tag * flow))
+    why = f"slow-mo tag {tag:.2f}, steady slow subject motion {flow:.2f}"
+    if native is not None:
+        slow_parts = 1 - ramp(native.p90, *p.native_speed)
+        even = 1 - ramp(native.jitter, *p.native_jitter)
+        frames_ok = slow_parts * even
+        mult = p.native_floor + (1 - p.native_floor) * frames_ok
+        score *= mult
+        feats |= {
+            "native": {
+                "p90": _r(native.p90),
+                "jitter": _r(native.jitter, 3),
+                "frames": native.frames,
+                "fps": native.fps,
+                "slow": _r(frames_ok, 3),
+            }
+        }
+        why += (
+            f"; at {native.fps:g} fps the fast parts move {native.p90:.2f} widths/s "
+            f"(jitter {native.jitter:.2f}) -> x{mult:.2f}"
+        )
     return {
         "score": _r(score, 3),
         "on": score >= p.threshold,
         "tag": _r(tag, 3),
         "flow": _r(flow, 3),
         **feats,
-        "rationale": f"slow-mo tag {tag:.2f}, steady slow subject motion {flow:.2f}",
+        "rationale": why,
     }
 
 
@@ -282,10 +325,26 @@ class HeroParams:
 
 
 def hero_shot(
-    low_share: float, slowmo: float, hero_pose_z: float | None, single_subject: float, p: HeroParams
+    low_share: float,
+    slowmo: float,
+    hero_pose_z: float | None,
+    single_subject: float,
+    p: HeroParams,
+    person: bool = True,
 ) -> dict[str, Any]:
     """A "mass" hero shot: a low angle on a figure, played slow or posed. Score =
-    low-angle x max(slow-mo, hero pose, single_weight x single subject)."""
+    low-angle x max(slow-mo, hero pose, single_weight x single subject), and 0 with nobody on
+    screen (no face and SigLIP counts no people): a low-angle slow shot of a gate is not one."""
+    if not person:
+        return {
+            "score": 0.0,
+            "on": False,
+            "low_angle": _r(ramp(low_share, *p.low_share), 3),
+            "slow_motion": _r(slowmo, 3),
+            "hero_pose": 0.0,
+            "person": False,
+            "rationale": "no person on screen (no face detected, SigLIP: no people)",
+        }
     low = ramp(low_share, *p.low_share)
     pose = ramp(hero_pose_z, *p.hero_pose_z) if hero_pose_z is not None else 0.0
     single = p.single_weight * single_subject
@@ -297,6 +356,7 @@ def hero_shot(
         "low_angle": _r(low, 3),
         "slow_motion": _r(slowmo, 3),
         "hero_pose": _r(pose, 3),
+        "person": True,
         "rationale": f"low angle {low:.2f} x max(slow-mo {slowmo:.2f}, hero pose {pose:.2f}, "
         f"single subject {single:.2f})",
     }

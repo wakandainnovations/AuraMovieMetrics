@@ -194,6 +194,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-19 | Aesthetics = LAION improved aesthetic predictor v2 (MIT; `sac+logos+ava1-l14-linearMSE.pth`, sha256-pinned) on **OpenAI CLIP ViT-L/14 with QuickGELU** (`ViT-L-14-quickgelu`), mean of the mid and sharpest keyframes. A heuristic fallback (sharpness, contrast, colourfulness, thirds; correlation 0.17 with LAION) is used when the weights are missing | The head was trained on OpenAI CLIP features; open_clip's plain `ViT-L-14` with `openai` weights uses GELU and shifts the embedding |
 | 2026-12-19 | Shot scale from the **main face's height** (P09 detections, fraction of the picture height) when a face is seen in ≥ 30% of samples, otherwise the SigLIP shot-scale group. Camera angle comes from SigLIP. Bank 1.1.0 adds ground-level and "looking up from below" low-angle prompts | Face size is the film-school definition. The two-prompt low-angle bank missed the stylised camera-on-the-floor hero framings |
 | 2026-12-19 | Slow motion = 0.6 × SigLIP tag (z ramp 1.5–3) + 0.4 × a flow cue (subjects keep moving, slowly and evenly), or the geometric mean when both agree; ON ≥ 0.5, so **flow alone can never fire it**. Hero shot = low-angle share × max(slow-mo, hero-pose tag, 0.5 · a single subject) | Ungated, the flow cue fired on 24% of Maamannan's shots (every calm dialogue shot); gated it is 2.3% |
+| 2026-12-19 | Slow motion gets a **native-frame-rate check** on its candidates: 1.5 s mid-shot of consecutive frames at the proxy's own rate. Slow-mo score × (0.2 + 0.8 · slow), where slow = (1 − ramp(p90 speed, 0.25, 0.45)) × (1 − ramp(jitter, 0.3, 0.5)) | On NOTA the 6 fps cue passed real-time dancing (Farneback at 1/6 s underestimates fast limbs) and SigLIP fired on splashing water. Re-reading only candidates costs 8–13 s per film |
+| 2026-12-19 | Hero shot = 0 with nobody on screen (no P09 face and SigLIP crowd "none"). Who is on screen and whether the lead is are added **at request time** in the API, not in the stage | NOTA's 74:11 hero shot was a gate. Identity comes from P09, which users edit, and depending on `characters` would pull the speaker chain into cinematography |
 | 2026-12-19 | Pose = **RTMO-s** (one-stage, Apache-2.0, ONNX via onnxruntime, CPU or CoreML, sha256-pinned) instead of RTMPose (needs a detector) or MediaPipe (single person). It runs only in song regions (P06) and fight spans (fight audio events plus shots with the fight/weapon tags ON). Synchronisation = mirror-invariant limb-angle similarity between dancers; fight intensity = 0.4 energy + 0.25 strikes + 0.15 proximity + 0.2 audio hits | One model finds and poses every dancer; 49 ms per frame on CoreML |
 | 2026-12-19 | Visual mood provider `@visual_mood("cinematography")`: per shot, the mood tag through `mood_families` plus cues (low key → fear/tension, warm saturated → joy, hero shot → heroism, high motion → excitement…) and tag cues (fire → tension), duration-weighted per scene. `emotion_fusion` → v2, depending on `cinematography` | Closes the P11 hook. SigLIP's mood is weak, so it stays a modest nudge (scene weight 0.5) |
 | 2026-12-19 | Migration 0008: `shots.cinematography` and `scenes.visual` JSONB. Existing columns are filled too (`shot_type`, `camera_motion`, `motion_energy`, `color_palette`, `aesthetic_score`, `clip_tags`, `scenes.location`, `scenes.time_of_day`) | The full records with rationale need a home; the flat columns keep simple queries simple |
@@ -209,6 +211,90 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Known issues / TODO carried forward: …
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
+
+### P12 follow-up — NOTA, native-frame-rate slow motion, hero needs a person (2026-12-19)
+
+- **Why:** P12 run on NOTA (movie 6, 2 h 24 min, 2,785 shots) to check its hero intro. It
+  showed two weaknesses that Maamannan had hidden:
+  - SigLIP's slow-motion prompt fires on splashing water, and real-time dancing passed the
+    6 fps flow cue. At 1/6 s spacing Farneback underestimates fast limbs.
+  - "Hero shot" needed no person: a low-angle slow shot of a gate counted.
+- **Built:**
+  - **Native-frame-rate check** (`cinematography`): each shot that would be slow-mo ON is
+    re-read for 1.5 s mid-shot at the proxy's own rate (24/25 fps, 256 px, consecutive
+    frames). `ml/visual.native_motion` gives the median 90th-percentile subject speed (the
+    fast parts) and its jitter.
+    - The slow-mo score is multiplied by 0.2…1: speed ramp 0.25→0.45 widths/s, jitter ramp
+      0.3→0.5 (`profiles.yaml` `slow_motion.native_*`).
+    - The reading and the multiplier are stored in `slow_motion.native` and the rationale.
+    - Cost: 8 s (Maamannan, 50 candidates), 13 s (NOTA, 83).
+  - **Hero shots need someone on screen:** a detected face or SigLIP counting people (`hero.person`).
+  - **Who is in a hero shot:** `GET /visual/summary` hero shots carry `on_screen` (named
+    characters from P09 face tracks, by overlap) and `lead_on_screen` (P09 lead rank 1). They
+    are read at request time, so face edits apply at once. "Hero shot" remains camera
+    treatment, not identity.
+  - `flow_stats` gains `resid_p90`. Tests: native check and person gate units,
+    `tests/test_visual_api.py`.
+- **Calibration set** (8 fps strips, `docs/screenshots/p12/`): slow motion = NOTA 3:54 (shot
+  24, Varun drinking, droplets drifting) and Maamannan 78:41 (1240); real time = NOTA 0:51
+  (6, water-slide body cam), 2:01 (9), 3:50 (21, dancing), 119:20 (2362, a punch) and
+  Maamannan 118:21/23 (2000/2001), 8:12/8:16 (123/125).
+
+  | shot | p90 widths/s | jitter | verdict |
+  |---|---|---|---|
+  | NOTA 24 | 0.16 | 0.09 | slow ✅ kept |
+  | Maam. 1240 | 0.14 | 0.05 | slow ✅ kept |
+  | NOTA 6 | 0.60 | 0.26 | real ✅ vetoed |
+  | NOTA 21 | 0.16 | 0.58 | real ✅ vetoed |
+  | NOTA 2362 | 0.81 | 0.13 | real ✅ vetoed |
+  | Maam. 2000 | 0.35 | 0.35 | real ✅ vetoed |
+  | NOTA 9 | 0.11 | 0.07 | real ❌ still ON (wide shot, small figures: no frame measure separates it) |
+
+- **Results after the fixes:**
+
+  | | slow-mo before → after | hero before → after |
+  |---|---|---|
+  | Maamannan | 50 → 36 | 12 → 9 |
+  | NOTA | 83 → 47 | 5 → 1 |
+
+  - A random sample of 10 remaining slow-mo shots (5 per film), checked at 8 fps: Maamannan
+    4/5 genuinely over-cranked (B&W flashback dust and water; a kicked man flying is real
+    time). NOTA ~2–3/5: the underwater laugh and the slow hair-toss are; the dark strobe-lit
+    club dances (song 49:01–52:41) are unclear or real time. **Overall about 6–7 of 10.**
+- **NOTA hero intro (0:50–7:30):** Varun (P09 lead #1, identified at 2:18) is introduced at a
+  night pool-party song (0:50–4:05), followed by a police chase (4:10–5:10) and "from tomorrow
+  you are Tamil Nadu's CM" (6:54). It is a party-boy introduction, not a low-angle "mass"
+  entrance, and no intro shot is a hero shot now. Before the fix, shot 6 (0:51, a water-slide
+  body cam) was a false hero shot.
+  - The intro's one genuine slow-motion shot is caught: **3:54, Varun drinking with droplets
+    drifting** (slow-mo 0.56 ON, native 0.16 widths/s).
+  - Of the 10 intro shots P12 originally marked slow-mo, 2:01 (9) remains a false positive.
+  - NOTA's only hero shot is the climax 119:20 (2362, low angle × hero pose 0.77). It is the
+    villain's henchman (`lead_on_screen: false`, no named face).
+  - The gate (74:11) and the red-lit frame (45:33) are gone (`person: false`).
+- **Other NOTA metrics:**
+  - Letterbox rows 0.122–0.878.
+  - Run times: tags ~15 s; decode + flow 168 s (51,734 frames); LAION 316 s; pose 207 s for
+    690 s of spans (13.3/s).
+  - Top ON tags: On the phone 192, Dance 145, Riot / mob 20, Political rally 18.
+  - Pose: songs 1:01–4:08 (energy 0.29, sync 0.85, 8 people) and 49:01–52:41; most intense
+    fights 62:44 (the bomb blast, 0.50) and 35:12–36:49 (the riot).
+  - emotion_fusion with visual mood: joy 18%, anger 16%, fear 12%, sadness 12%, disgust 11%.
+- **Maamannan after the fixes:**
+  - Hero shots: 90, 183, 334, 366, 370, 452, 459, 1235, 1240.
+  - 452 is now a hero shot by hero pose, not slow-mo.
+  - The interval block 78:30–78:54 (1235, 1240 slow-mo ON) remains the frame-verified hero
+    slow-mo low-angle moment.
+  - P09 ranks Maamannan (title character) as lead #1 and Athiveeran #3. So Athiveeran's hero
+    shots report `on_screen: ["Athiveeran 'Veera'", …]` with `lead_on_screen: false`.
+- **Known issues:**
+  - Wide shots with small figures (NOTA 2:01) and dark, strobe-lit dancing still pass the slow
+    motion check.
+  - The native check needs ≥ 4 frames inside the shot (1.5 s window), so shots under ~0.25 s
+    keep their unchecked score.
+  - `lead_on_screen` follows P09's screen-time rank, which picks the title character in
+    Maamannan.
+  - "On the phone" (192) is NOTA's top tag; not checked.
 
 ### P12 — Visual & cinematography (2026-12-19)
 
@@ -278,14 +364,17 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
     interiors, the grey black-and-white flashback around 20–35 min, and the daylight
     assembly/rally stretches.
   - **Hero / slow-mo / low angle (acceptance):**
-    - 12 hero shots and 50 slow-motion shots (2.3%), checked by contact sheet.
+    - 12 hero shots and 50 slow-motion shots (2.3%), checked by contact sheet. **Superseded
+      by the P12 follow-up below** (9 hero, 36 slow-mo after the native-frame-rate check).
     - The tagged hero moment is the interval block, **78:30–78:54**: the hero rises with a
       sword through smoke. Shot 1235 (hero 0.50, hero pose) and shot 1240 (78:41: low angle
       1.00, slow-mo 0.53 and ON, hero 0.53 ★, mood Heroic, camera tilt). 8 fps frames confirm
       over-cranked footage (one step takes ~1 s): `maamannan-1240-frames-8fps.jpg`.
     - Also tagged: the climax at 118:21–118:23 (2000/2001, both slow-mo + hero), the B&W
       flashback (452 at 33:34, hero 0.95, slow-mo; 366, 417), and the raised fist at 21:29
-      (334).
+      (334). **Correction (follow-up):** checked frame by frame, 2000/2001 are real time (a
+      full stick swing within 1/8 s), so they are not slow motion; 452 is a normal running
+      stride. The contact sheet alone was not enough to judge speed.
     - The hero's **introduction** (Athiveeran entering the training hall, 6:10–8:40): the
       ground-level / low-angle framings are found (90, 97, 123–125 low angle). Shot 90 is a
       hero shot (low 0.81 × hero pose 0.62). The intro is **not** slow motion; its 8 fps

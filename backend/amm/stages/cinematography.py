@@ -103,6 +103,11 @@ class SlowMoConfig(StageConfig):
     min_pairs: int
     tag_weight: float
     threshold: float
+    native_speed: tuple[float, float]
+    native_jitter: tuple[float, float]
+    native_floor: float
+    verify_s: float  # native-frame-rate window around the middle of each candidate shot
+    verify_width: int
 
 
 class HeroConfig(StageConfig):
@@ -210,9 +215,17 @@ class CinematographyStage(Stage):
         aest, aest_model = self._aesthetics(ctx, cfg, shots, (top, bot))
         aest_s = time.monotonic() - t1
 
-        ctx.progress(0.9, "labelling shots")
         tag_z = self._tag_z(tags_arr)
-        records = self._label(cfg, bank, shots, tags_doc, tag_z, frames, pairs, faces, key, aest)
+        cands = self._slow_candidates(cfg, shots, tag_z, pairs)
+        ctx.progress(0.88, f"slow-motion check at the film's frame rate ({len(cands)} shots)")
+        t2 = time.monotonic()
+        native = self._native(ctx, cfg, src, pw, ph, (top, bot), shots, cands)
+        native_s = time.monotonic() - t2
+
+        ctx.progress(0.9, "labelling shots")
+        records = self._label(
+            cfg, bank, shots, tags_doc, tag_z, frames, pairs, faces, key, aest, native
+        )
         mood = [r.pop("_mood") for r in records]
 
         ctx.progress(0.94, "writing")
@@ -227,7 +240,8 @@ class CinematographyStage(Stage):
         slows = [i for i, r in enumerate(records) if r["slow_motion"]["on"]]
         ctx.log(
             f"{len(shots)} shots: decode+flow {decode_s:.0f} s ({len(frames['t'])} frames), "
-            f"aesthetics {aest_s:.0f} s ({aest_model}); {len(heroes)} hero shots, "
+            f"aesthetics {aest_s:.0f} s ({aest_model}), native-rate check {native_s:.0f} s "
+            f"({len(native)} of {len(cands)} candidates); {len(heroes)} hero shots, "
             f"{len(slows)} slow-motion"
         )
 
@@ -251,6 +265,8 @@ class CinematographyStage(Stage):
                 "pairs": len(pairs["t"]),
                 "decode_s": round(decode_s, 1),
                 "aesthetic_s": round(aest_s, 1),
+                "native_check_s": round(native_s, 1),
+                "slow_candidates": len(cands),
                 "aesthetic_model": aest_model,
                 "scale": mix(labels),
                 "camera": mix(motions),
@@ -580,6 +596,90 @@ class CinematographyStage(Stage):
             z[ok] = (cos[ok] - cos[ok].mean(axis=0)) / np.maximum(cos[ok].std(axis=0), 1e-9)
         return {str(t): z[:, j] for j, t in enumerate(arr["tags"])}
 
+    @staticmethod
+    def _slow_params(cfg: CinematographyConfig) -> cg.SlowMoParams:
+        return cg.SlowMoParams(**cfg.slow_motion.model_dump(exclude={"verify_s", "verify_width"}))
+
+    def _slow_candidates(
+        self,
+        cfg: CinematographyConfig,
+        shots: list[dict[str, Any]],
+        tag_z: dict[str, np.ndarray],
+        pairs: dict[str, np.ndarray],
+    ) -> list[int]:
+        """Shots that are slow motion before the native-frame-rate check (only those can end up
+        ON, so only those are re-read)."""
+        smp = self._slow_params(cfg)
+        arr = tag_z.get("slow_motion")
+        by_shot = np.asarray(pairs["shot"])
+        out = []
+        for i in range(len(shots)):
+            z = float(arr[i]) if arr is not None and np.isfinite(arr[i]) else None
+            pv = pairs["v"][by_shot == i]
+            pv6 = pv[:, :6] if len(pv) else np.zeros((0, 6))
+            if cg.slow_motion(z, pv6, smp)["on"]:
+                out.append(i)
+        return out
+
+    def _native(
+        self,
+        ctx: StageContext,
+        cfg: CinematographyConfig,
+        src: Path,
+        pw: int,
+        ph: int,
+        box: tuple[float, float],
+        shots: list[dict[str, Any]],
+        cands: list[int],
+    ) -> dict[int, cg.NativeMotion]:
+        """Consecutive frames at the proxy's own rate, `verify_s` around each candidate's middle."""
+        from amm.services.media import MediaCancelled, RawFrames
+
+        fps = float(ctx.upstream["proxy"].get("fps") or 24.0)
+        top, bot = box
+        crop_h = max(2, round(ph * (bot - top) / 2) * 2)
+        crop_y = round(ph * top / 2) * 2
+        w = cfg.slow_motion.verify_width
+        h = max(2, round(w * crop_h / pw / 2) * 2)
+        vf = f"crop={pw}:{crop_h}:0:{crop_y},scale={w}:{h}:flags=area"
+        fp = vis.FlowParams(**cfg.flow.model_dump())
+        out: dict[int, cg.NativeMotion] = {}
+        for n, i in enumerate(cands):
+            ctx.check_cancelled()
+            a, b = float(shots[i]["start_s"]), float(shots[i]["end_s"])
+            m = (a + b) / 2
+            # stay clear of the cut on both sides: a dissolve frame is no motion
+            s0 = max(a + 0.05, m - cfg.slow_motion.verify_s / 2)
+            s1 = min(b - 0.05, m + cfg.slow_motion.verify_s / 2)
+            if s1 - s0 < 3.5 / fps:
+                continue
+            try:
+                frames = [
+                    f
+                    for batch in RawFrames(
+                        src,
+                        vf,
+                        w,
+                        h,
+                        batch=64,
+                        input_args=["-ss", f"{s0:.3f}", "-t", f"{s1 - s0:.3f}"],
+                        gray=True,
+                        should_stop=lambda: ctx.cancelled,
+                        on_pid=ctx.track_child,
+                    )
+                    for f in batch
+                ]
+            except MediaCancelled:
+                ctx.check_cancelled()
+                raise
+            finally:
+                ctx.track_child(None)
+            got = vis.native_motion(np.asarray(frames), fps, fp) if frames else None
+            if got is not None:
+                out[i] = cg.NativeMotion(got[0], got[1], len(frames), fps)
+            ctx.progress(0.88 + 0.02 * (n + 1) / max(len(cands), 1))
+        return out
+
     def _label(
         self,
         cfg: CinematographyConfig,
@@ -592,6 +692,7 @@ class CinematographyStage(Stage):
         faces: dict[int, dict[str, float]],
         key: list[dict[str, Any]],
         aest: np.ndarray,
+        native: dict[int, cg.NativeMotion] | None = None,
     ) -> list[dict[str, Any]]:
         sp = cg.ScaleParams(
             cfg.shot_scale.face_bins, cfg.shot_scale.face_weight, cfg.shot_scale.min_face_share
@@ -603,7 +704,8 @@ class CinematographyStage(Stage):
             cfg.lighting.high_luma,
             cfg.lighting.high_shadows_max,
         )
-        smp = cg.SlowMoParams(**cfg.slow_motion.model_dump())
+        smp = self._slow_params(cfg)
+        native = native or {}
         hp = cg.HeroParams(**cfg.hero.model_dump())
         recs = tags_doc.get("shots") or []
         cues = {k: (c.weight, c.families) for k, c in bank.cues.items().items()}
@@ -640,15 +742,18 @@ class CinematographyStage(Stage):
             mag = float(np.median(pv[:, 0])) if len(pv) else None
             subj = float(np.median(pv[:, 5])) if len(pv) else None
             energy = 1 - math.exp(-mag / cfg.motion_energy_scale) if mag is not None else None
-            slow = cg.slow_motion(z("slow_motion"), pv6, smp)
+            slow = cg.slow_motion(z("slow_motion"), pv6, smp, native.get(i))
             crowd = (single.get("crowd") or {}).get("tag")
             single_subject = 1.0 if crowd == "one" else 0.0
+            # someone on screen: a face (P09) or SigLIP counting people
+            person = face_share > 0 or crowd not in (None, "none")
             hero = cg.hero_shot(
                 float(angle_shares.get("low", 0.0)),
                 float(slow["score"] or 0.0),
                 z("hero_pose"),
                 single_subject,
                 hp,
+                person=person,
             )
             k = key[i]
             light = (

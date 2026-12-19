@@ -429,6 +429,52 @@ def test_slow_motion_and_hero_shot() -> None:
     assert lone["score"] == pytest.approx(0.3) and not lone["on"]
 
 
+def test_native_frame_rate_check_vetoes_real_time_motion() -> None:
+    smp = cg.SlowMoParams((1.5, 3.0), (0.004, 0.02), 0.06, 0.35, 6, 0.6, 0.5)
+    steady = _pairs(0.0, resid=0.015)
+    base = cg.slow_motion(3.0, steady, smp)
+    assert base["on"]
+    over_cranked = cg.slow_motion(3.0, steady, smp, cg.NativeMotion(0.15, 0.08, 36, 24.0))
+    assert over_cranked["on"] and over_cranked["score"] == base["score"]
+    assert over_cranked["native"]["slow"] == 1.0 and "24 fps" in over_cranked["rationale"]
+    # fast limbs between consecutive frames (the splash slide, a punch) → real time
+    fast = cg.slow_motion(3.0, steady, smp, cg.NativeMotion(0.6, 0.1, 36, 24.0))
+    assert not fast["on"] and fast["score"] == pytest.approx(0.2 * base["score"], abs=1e-3)
+    # slow on average but jerky (dancing seen from 1/6 s apart) → real time too
+    assert not cg.slow_motion(3.0, steady, smp, cg.NativeMotion(0.16, 0.58, 36, 24.0))["on"]
+
+
+def test_native_motion_reads_speed_and_jitter() -> None:
+    p = vis.FlowParams()
+    base = _texture(256, 144, seed=3)
+
+    def clip(step: float, n: int = 10) -> np.ndarray:
+        """A textured patch moving `step` px per frame over a still background."""
+        out = []
+        for k in range(n):
+            f = base.copy()
+            M = np.array([[1, 0, step * k], [0, 1, 0]], np.float32)
+            patch = cv2.warpAffine(base, M, (256, 144), borderMode=cv2.BORDER_REFLECT)
+            f[40:110, 60:200] = patch[40:110, 60:200]
+            out.append(f)
+        return np.asarray(out)
+
+    slow = vis.native_motion(clip(0.5), 24.0, p)
+    fast = vis.native_motion(clip(4.0), 24.0, p)
+    assert slow is not None and fast is not None
+    assert fast[0] > 4 * slow[0]  # speed scales with the per-frame step
+    assert slow[1] < 0.3  # even motion: low jitter
+    assert vis.native_motion(clip(1.0, n=3), 24.0, p) is None  # too few frames
+
+
+def test_hero_needs_someone_on_screen() -> None:
+    hp = cg.HeroParams((0.2, 0.5), (1.5, 3.5), 0.45, 0.3)
+    assert cg.hero_shot(0.7, 0.9, 3.0, 1.0, hp)["on"]
+    empty = cg.hero_shot(0.7, 0.9, 3.0, 1.0, hp, person=False)  # a low-angle slow-mo gate
+    assert not empty["on"] and empty["score"] == 0.0 and empty["person"] is False
+    assert "no person" in empty["rationale"]
+
+
 def test_cut_rate_series() -> None:
     starts = [0.0, *np.arange(60, 90, 2.0)]  # 15 cuts in 30 s around the middle
     t, rate = cg.cut_rate(starts, 150.0, 1.0, 5.0)
