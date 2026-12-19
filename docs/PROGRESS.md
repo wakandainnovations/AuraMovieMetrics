@@ -21,7 +21,7 @@
 | P10 | Active speaker / named transcript | ✅ done | 2026-12-18 | branch `p10-active-speaker` → main (`c367656`) |
 | P11 | Emotion engine | ✅ done | 2026-12-18 | branch `p11-emotion` → main (`47d182f`) |
 | P12 | Visual & cinematography | ✅ done | 2026-12-19 | branch `p12-visual` → main (`f89777e`) |
-| P13 | LLM scene understanding | ✅ done | 2026-12-19 | branch `p13-llm-scenes` → main |
+| P13 | LLM scene understanding | ✅ done | 2026-12-19 | branch `p13-llm-scenes` → main (`e45aa17`) |
 | P14 | Virtual Audience + scores + rubrics | ⬜ todo | | |
 | P15 | Songs module | ⬜ todo | | |
 | P16 | Screening Room v2 | ⬜ todo | | |
@@ -221,7 +221,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - Metrics recorded (runtime, accuracy spot-checks, cost): …
 -->
 
-### P13 — LLM scene understanding (2026-12-19)
+### P13 — LLM scene understanding (2026-12-19, `e45aa17`)
 
 - **Built:**
   - `backend/amm/llm`: provider layer on the Anthropic SDK (Claude) with an Ollama fallback
