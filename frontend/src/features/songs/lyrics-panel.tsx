@@ -79,8 +79,13 @@ function SongKaraoke({ song }: { song: SongLyrics }) {
   const k = usePlaybackDerived((t) => lineAt(song.lines, t), 10, [song]);
   const listRef = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]');
-    el?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+    // scroll only the list (scrollIntoView would also scroll the rail and the page)
+    const list = listRef.current;
+    const el = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!list || !el) return;
+    const delta =
+      el.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2 + el.offsetHeight / 2; // prettier-ignore
+    list.scrollBy({ top: delta, behavior: reduced ? 'auto' : 'smooth' });
   }, [k, reduced]);
   return (
     <section aria-label={`Lyrics: ${songTitle(song)}`} className="flex h-full min-h-0 flex-col">
@@ -93,7 +98,11 @@ function SongKaraoke({ song }: { song: SongLyrics }) {
           {song.language && ` · ${languageName(song.language)}`}
         </p>
       </header>
-      <ol ref={listRef} className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2" aria-live="off">
+      <ol
+        ref={listRef}
+        className="max-h-80 min-h-0 flex-1 space-y-1 overflow-y-auto p-2"
+        aria-live="off"
+      >
         {song.lines.map((ln, i) => (
           <KaraokeLine
             key={ln.n}

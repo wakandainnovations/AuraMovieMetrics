@@ -24,7 +24,7 @@
 | P13 | LLM scene understanding | ✅ done | 2026-12-19 | branch `p13-llm-scenes` → main (`e45aa17`) |
 | P14 | Virtual Audience + scores + rubrics | ✅ done | 2026-12-19 | branch `p14-audience` → main (`1571ab5`) |
 | P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main (`5a76174`) |
-| P16 | Screening Room v2 | ⬜ todo | | |
+| P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main |
 | P17 | Movie Report + explorer pages | ⬜ todo | | |
 | P18 | Social validation | ⬜ todo | | |
 | P19 | AuraPredictor export + Compare | ⬜ todo | | |
@@ -222,8 +222,96 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-19 | Drag flag = overrun of the type's pacing norm with a non-rising curve, **or** "sagging" (drop-risk share ≥ 0.3 and mean below the film median) | Long family/villain build-ups fell under the norm but plainly sag |
 | 2026-12-19 | Benchmarks: a `benchmarks` table (one row per movie) + `amm benchmark add/remove/list`. Labels from AuraPredictor (read-only): `hit_flop_avg` hit/avg/flop → hit/average/flop, else `performance_tier` blockbuster→hit | A shared hit/average/flop vocabulary for later rubric learning |
 | 2026-12-19 | Score feedback (👍 confirm / ✏️ correct) is an `annotations` row (`target_type: scene_score`, `field` = score key, `old_value` = model value + scores version) | Reuses the P02 annotations table; later calibration can read model vs human values |
+| 2026-12-20 | P16 **layout presets** (Watch / Analyze / Audio / Songs / Faces) each remember their own view in `screening.prefs.presetPrefs` and their own panel layout (`usePanelLayout` v2: `saved[preset]`, migrated from the v1 layout into Analyze) and timeline layout (namespace `screening-<preset>`; Analyze keeps `screening`) | Switching presets must not lose a hand-tuned layout, and existing users keep theirs as Analyze |
+| 2026-12-20 | P16 **moments are computed in the backend** (`GET /moments`, `services/moments.py`, thresholds in `taxonomy/screening.yaml`), not in the browser | One definition shared by the UI, exports and later reports; thresholds stay in YAML |
+| 2026-12-20 | P16 BGM drops in the feed: floor `min_rise: 0.3` plus the strongest `max_per_hour: 8` per film hour | P06 already keeps rises ≥ 0.3, so a feature had 51–94 drops (one every 1–3 min) and they swamped the feed; capped: Maamannan 94 → 18, NOTA 51 → 20 |
+| 2026-12-20 | P16 **your ratings are annotations** (`target_type: scene_emotion`, `field: rating`), one per scene (a re-rate replaces it), `old_value` = a snapshot of the model's reading at rating time (score, 1–5 band, expressed + audience family / nuance) | Ground truth sits with the other human feedback, and "model vs you" stays fair when scores are recomputed later |
+| 2026-12-20 | P16 deep links number scenes and songs **from 1** (`?scene=7` is the 7th scene, as the UI shows), `?t=` in seconds; scene / song links land on the first frame at or after the start (`player.seekStart`) | Shared links must match what people see; a plain frame-snapped seek could land in the previous scene |
+| 2026-12-20 | P16 accessible names come from visible text (moment rows, `SpeakerChip`: no `aria-label`, sr-only joiners; the speaker name is `text-ink`, the voice colour stays on the avatar ring) | axe `label-content-name-mismatch` (WCAG 2.5.3) and a light-theme contrast failure on the coloured name |
+| 2026-12-20 | The canvas overlay repaints on its data's arrival (`OverlayDef.subscribe`, used by face boxes) as well as on clock ticks | Paused, the clock is quiet, so face boxes that loaded after a seek or after pressing F never appeared until play |
 
 ## Hand-off notes (latest first)
+
+### P16 — Screening Room v2 (2026-12-20)
+
+**Built.**
+- **Presets** (toolbar radio group, keys 1–5): Watch (video, emotion ribbon, subtitles, HUD),
+  Analyze (every panel and track), Audio (audio, emotion, moments and transcript panels plus the
+  audio tracks and mixer), Songs (song and lyrics panels, song tracks), Faces (face boxes, HUD,
+  on-screen and transcript panels, presence). Each preset remembers its own layout, and "Reset
+  this layout" is in the ⋯ menu. The rail width and timeline height animate between presets.
+- **Live HUD** (H): emotion ring, family and number, nuance, and the speaking person. It hides
+  after 3.5 s of no change, and pointer movement over the video wakes it.
+- **Moments feed** panel: reaction peaks, attention drops, punch, funny, quotable and threat
+  lines, BGM drops, scene-type entries and song starts. It has filter chips, a virtualised list
+  that follows playback, jump with a 2 s pre-roll, and the ; and ' keys.
+- **Feedback mode** (R): a rating card at the top of the rail (intensity 1–5, a family from the
+  12, nuance, note), then a "Model vs you" table with an agreement summary, and an annotations
+  sheet with a type filter, CSV/JSON export, jump and delete.
+- **Song panel** (current song: sub-score rings, structure bar with playhead, next song).
+- **Deep links**: `?t=`, `?scene=`, `?song=` and `?preset=`, a Share menu (this moment, scene,
+  song, or moment in this layout) and ⇧L to copy. The `?` overlay lists the Screening shortcuts
+  first.
+- **Backend**: `GET /moments`, `GET·POST·DELETE /ratings` and `GET /annotations?format=json|csv`
+  (docs/API.md "Screening Room").
+
+**Key files.**
+- Backend: `amm/taxonomy/screening.yaml` + `screening.py`, `amm/services/moments.py`,
+  `amm/api/screening.py`, `tests/test_screening_api.py`.
+- Frontend (`features/screening-room/`): `presets.ts`, `room-toolbar.tsx`, `hud.tsx`,
+  `emotion-ribbon.tsx`, `moments-panel.tsx`, `feedback.tsx`, `deep-links.ts`, `screening-page.tsx`
+  (restructured), `rail.tsx` (preset-aware `dockOf`, store v2), `shortcuts.ts` (groups).
+- Elsewhere in the frontend: `features/songs/song-panel.tsx`, `lib/api/screening.ts`,
+  `mocks/screening.ts`, `components/shell/shortcuts-dialog.tsx`.
+- Tests: `p16.test.ts` (unit) and `e2e/screening-v2.spec.ts` (functional, visual, axe, fps).
+
+**Verify.**
+- `make test`: backend 370, frontend 214.
+- `make lint`.
+- `cd frontend && npx playwright test`: 29 passed, plus 8 opt-in design-capture skips. The
+  screening-v2 spec covers presets and remembered layouts, the HUD, moments, feedback, deep links
+  and share, the help overlay, visual snapshots for every preset (1440×900, plus Analyze at 1280),
+  axe on every preset in dark and light, and the fps check.
+- Update snapshots with `npx playwright test e2e/screening-v2.spec.ts --grep visual
+  --update-snapshots`. Baselines are darwin-only.
+- Live: `/movies/5/screening?t=2400&preset=watch`, then press 2, R and 5.
+
+**Deviations.**
+- Moments are computed in the backend, not the browser. BGM drops are capped per hour (see the
+  decisions log).
+- Two pre-existing bugs fixed along the way:
+  - The lyrics panel and the moments list used `scrollIntoView`, which scrolled the whole rail.
+    They now scroll only their own list.
+  - Face boxes didn't draw while paused (now `OverlayDef.subscribe`).
+- `SpeakerChip` lost its `aria-label` (WCAG 2.5.3).
+- The subtitle-sync e2e now waits on its MutationObserver flag instead of a locator poll. Each
+  locator retry runs Playwright's accessibility code over the ~28k-node room and blocks the page
+  for 300–650 ms, which delayed the very cue it was timing (it measured 360 ms; the app's real
+  figure is 15–64 ms).
+
+**Known issues.**
+- The demo film is 2.6 h, not 3 h. The 3 h case is covered by the existing timeline-lab perf test.
+- The transcript panel renders every line: about 25k DOM nodes on the demo film. It predates P16
+  and is a candidate for virtualisation in P21.
+- In headless Chrome, the first play after a seek stalls for about 350 ms on main and about
+  650 ms here while the demo video starts up.
+- Visual baselines are per platform (darwin).
+
+**Metrics.**
+- fps, measured on Analyze with all 27 track rows, every panel and the HUD, at 1920×1080 during
+  playback (best of three windows):
+  - Alone: 60.0 fps, p95 16.7 ms, 0 frames over 20 ms, 0 of 119 video frames dropped.
+  - During the full parallel suite: 59.5 fps, p95 16.7 ms.
+- Moments on real films (after the BGM cap):
+
+  | Film | Reactions | Lines | BGM drops | Scenes | Songs | Total |
+  |---|---|---|---|---|---|---|
+  | Maamannan | 9 | 24 | 18 | 32 | 1 | 84 |
+  | NOTA | 7 | 0 (no P13 line impact) | 20 | 0 (no P13 scene types) | 2 | 29 |
+
+- On Maamannan, Watch, Analyze, Faces and feedback mode rendered with no page errors. The HUD
+  read "Anger 56 · Frustration · S11" in the 40:00 fight. Face boxes now draw while paused.
+- DOM: moments feed 3,791 → 301 nodes after virtualisation.
 
 ### P15 Songs module (2026-12-19)
 

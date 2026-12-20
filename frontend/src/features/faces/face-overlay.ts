@@ -151,7 +151,13 @@ export function drawFaces(ctx: CanvasRenderingContext2D, { t, content }: Overlay
   }
 }
 
-registerOverlay({ id: 'faces', label: 'Face boxes', shortcut: 'F', draw: drawFaces });
+registerOverlay({
+  id: 'faces',
+  label: 'Face boxes',
+  shortcut: 'F',
+  draw: drawFaces,
+  subscribe: (fn) => faceBoxes.subscribe(fn),
+});
 
 export const shortLabel = shortLabelOf;
 

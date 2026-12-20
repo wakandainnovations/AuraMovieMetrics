@@ -13,6 +13,7 @@ from amm.api import (
     movies,
     scenes,
     scores,
+    screening,
     songs,
     speakers,
     timeline,
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
     app.include_router(llm.router, prefix="/api")
     app.include_router(scores.router, prefix="/api")
     app.include_router(songs.router, prefix="/api")
+    app.include_router(screening.router, prefix="/api")
     return app
 
 

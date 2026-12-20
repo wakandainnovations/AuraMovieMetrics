@@ -80,6 +80,10 @@ export interface TimelineProps {
   follow: FollowMode;
   onFollowChange: (f: FollowMode) => void;
   className?: string;
+  /** Tracks hidden until the user shows them (P16 presets); default: the track's own flag. */
+  defaultHidden?: ((d: TrackDef) => boolean) | undefined;
+  /** Order used until the user reorders (P16 presets). */
+  defaultOrder?: string[] | undefined;
 }
 
 function formatSpan(s: number): string {
@@ -99,6 +103,8 @@ export function Timeline({
   follow,
   onFollowChange,
   className,
+  defaultHidden,
+  defaultOrder,
 }: TimelineProps) {
   const theme = useTheme();
   const useLayout = timelineLayoutStore(layoutNs);
@@ -168,9 +174,13 @@ export function Timeline({
 
   // ------------------------------------------------------------------ ordering
   const ids = useMemo(() => tracks.map((t) => t.id), [tracks]);
-  const order = useMemo(() => applyOrder(ids, layout.order), [ids, layout.order]);
+  const order = useMemo(
+    () => applyOrder(ids, layout.order.length ? layout.order : (defaultOrder ?? [])),
+    [ids, layout.order, defaultOrder],
+  );
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
-  const isHidden = (d: TrackDef) => layout.hidden[d.id] ?? d.defaultHidden ?? false;
+  const isHidden = (d: TrackDef) =>
+    layout.hidden[d.id] ?? (defaultHidden ? defaultHidden(d) : (d.defaultHidden ?? false));
   const visible = order.map((id) => byId.get(id)!).filter((d) => d && !isHidden(d));
 
   const moveBy = (id: string, delta: number) => {

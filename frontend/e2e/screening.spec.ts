@@ -305,8 +305,12 @@ test('speech (P07): transcript panel, subtitle overlay sync + modes, speaker lan
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   }, pick.text_en!);
   await video.evaluate((v: HTMLVideoElement) => v.play());
-  await expect(cue).toHaveText(pick.text_en!, { timeout: 5_000 });
+  // wait on the observer's flag, not a locator poll: each locator retry runs Playwright's
+  // accessibility code over the whole room (~25k nodes), which blocks the page for hundreds of
+  // ms and would itself delay the cue it is timing
+  await page.waitForFunction(() => (window as unknown as { __cueAt?: number }).__cueAt != null, null, { timeout: 5_000 }); // prettier-ignore
   await video.evaluate((v: HTMLVideoElement) => v.pause());
+  await expect(cue).toHaveText(pick.text_en!);
   const shownAt = await page.evaluate(() => (window as unknown as { __cueAt: number }).__cueAt);
   const lag = shownAt - pick.start_s;
   console.log(`subtitle appeared ${Math.round(lag * 1000)} ms after the line start`);

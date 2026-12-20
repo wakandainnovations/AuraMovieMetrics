@@ -758,3 +758,36 @@ One song in full: the brief plus `lines` (n, start_s, end_s, text, roman, en, wo
 
 ### GET /api/movies/{id}/songs/lyrics
 `{songs: [{idx, title, start_s, end_s, language, lines}]}` for the karaoke panel.
+
+## Screening Room (P16)
+
+Thresholds live in `taxonomy/screening.yaml` (version in every response).
+
+### GET /api/movies/{id}/moments
+The moments feed, time-sorted: `{movie_id, version, preroll_s, counts: {reaction, line, bgm_drop,
+scene, song}, items: [{t, end_s, category, kind, label, strength (0–1), why, scene_idx, ref,
+data}]}`. Sources: P14 reaction markers (p ≥ `reactions.min_p`) and attention-drop windows, P13
+dialogue impact (a line's top kind in `lines.kinds` at or above its `min`; `data.text`,
+`data.speaker`), P06 BGM drops (rise ≥ `bgm_drops.min_rise`, then the strongest
+`max_per_hour` × film hours), P13 scene-type entries (top type in `scene_types.types` with
+confidence ≥ `min_confidence`) and P15 song starts. Moments of the same category and kind within
+`merge_within_s` keep the stronger. The UI jumps to `t − preroll_s` (scene and song starts jump
+exactly).
+
+### GET · POST /api/movies/{id}/ratings · DELETE /{rid}
+Your own rating of a scene's emotion (feedback mode), stored as an annotation
+(`target_type: "scene_emotion"`, `field: "rating"`). One per scene: a second POST for the same
+scene replaces it. Body `{scene_idx, intensity (1–5), family, nuance?, note?}`; an unknown family
+or a nuance outside the family is 422, an unknown scene 404. POST → 201 the rating: `{id,
+scene_idx, at_s (scene midpoint), start_s, end_s, intensity, family, nuance, note, model, agree,
+created_at}`. `model` is a snapshot of the model's reading when you rated (`score`, `band` 1–5 by
+`ratings.bands`, `expressed` and `audience` family / nuance / intensity, `scores_version`);
+`agree = {intensity (|delta| ≤ intensity_tolerance), delta (yours − model band), family (yours is
+the expressed or audience family)}`. GET → `{movie_id, version, bands, labels, summary: {n,
+intensity_mae, intensity_bias, intensity_agreement, family_agreement}, items}`.
+
+### GET /api/movies/{id}/annotations?format=json|csv&target_type=
+Every annotation of the film (scene edits, score feedback, ratings, …). JSON → `{movie_id, title,
+counts (per target_type), items: [{id, target_type, target_id, scene_idx, at_s, field, verdict,
+old_value, new_value, note, author, created_at}]}`. CSV is an attachment
+(`movie-<id>-annotations.csv`) with the same columns; dict cells are JSON-encoded.

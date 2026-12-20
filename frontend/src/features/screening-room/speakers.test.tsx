@@ -116,7 +116,7 @@ describe('P10 click-to-reassign', () => {
     const t = await fetchFullTranscript(DEMO_MOVIE_ID);
     const u = t.items.find((x) => x.kind === 'dialogue' && x.speaker === 'S3')!;
     renderUi(<SpeakerChip movieId={DEMO_MOVIE_ID} u={u} c={undefined} color="#888" clusterLines={5} />);
-    await userEvent.click(screen.getByRole('button', { name: /Speaker: S3, unknown voice/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^S3,\s*unknown voice: change who is speaking$/ }));
     const pop = await screen.findByRole('dialog', { name: 'Change who is speaking' });
     expect(within(pop).getByRole('radio', { name: 'All 5 lines of S3' })).toBeChecked();
     // the cast list loads, best-ranked first
