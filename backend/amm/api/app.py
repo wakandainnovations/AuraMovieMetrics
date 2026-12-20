@@ -11,6 +11,7 @@ from amm.api import (
     jobs,
     llm,
     movies,
+    report,
     scenes,
     scores,
     screening,
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(scores.router, prefix="/api")
     app.include_router(songs.router, prefix="/api")
     app.include_router(screening.router, prefix="/api")
+    app.include_router(report.router, prefix="/api")
     return app
 
 

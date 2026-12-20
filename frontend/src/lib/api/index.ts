@@ -15,3 +15,4 @@ export * from './story';
 export * from './audience';
 export * from './songs';
 export * from './screening';
+export * from './report';

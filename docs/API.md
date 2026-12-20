@@ -791,3 +791,60 @@ Every annotation of the film (scene edits, score feedback, ratings, …). JSON �
 counts (per target_type), items: [{id, target_type, target_id, scene_idx, at_s, field, verdict,
 old_value, new_value, note, author, created_at}]}`. CSV is an attachment
 (`movie-<id>-annotations.csv`) with the same columns; dict cells are JSON-encoded.
+
+## Movie Report (P17)
+
+Every threshold and weight lives in `taxonomy/scorecard.yaml` (its version is `scorecard.taxonomy`).
+Each metric has the shape `{value, unit, band, inputs, rationale, moments: [{t, scene (0-based),
+label}], score?, flag?}`, so the UI can explain any number and link it to the film.
+
+### GET /api/movies/{id}/report
+Response: `{movie, ready, computed_at, scorecard, synthesis, cast, crew, comparables}`.
+
+- `movie`: title, poster and backdrop URLs, genres, overview and TMDB vote.
+- `scorecard`: the `movie_scorecard` stage's output without `features`, or null before the stage has
+  run:
+  - `stats`, `arc` (`t`, `engagement` and its smoothed curve, `fortune` with z-scores, `shape` with
+    fits and template, `peaks`, `median`, `mean`, `p90`, `story_span`)
+  - `acts` (LLM acts, else quarters)
+  - `metrics`: first_act_grip, sagging_middle, second_half_drop, interval_hook, climax_payoff,
+    variety, repeat_value, whistle_moments, elevation_moments, lead_screen_share,
+    hero_villain_balance, heroine_screen_share, certification (+ `dimensions`), songs (+ placement
+    `map`), craft (+ `parts`), stats
+  - `segments` (rubric cards), `characters` (emotional range and presence)
+  - `rating` (`value` 0–10 or null when there is no audience curve, `components`, `penalties`,
+    `verdict`, `verdict_line`, `rationale`)
+  - `what_worked` / `what_didnt` (`source` is `model` or `llm`), `top_emotions`
+- `cast`: characters with a story role or lead rank, each with its actor's `PersonCard`.
+- `crew`: director, music director, cinematographer, editor and writer cards.
+  - A `PersonCard` has a `track_record` summary: films before this one, lead films, mean rating,
+    hit rate and recent films (AuraPredictor tables, read-only).
+- `comparables`: `{ready, scored_movies, needed, items: [{movie_id, title, year, poster_url,
+  similarity, closest_on, rating, verdict, arc_shape, outcome}], basis}`.
+  - Nearest neighbours by z-scored scorecard features, computed at request time.
+  - `ready` is false until `comparables.min_movies` films have a rating.
+  - `outcome` comes from the benchmark library, else AuraPredictor. Revenue carries no currency.
+
+### GET /api/movies/{id}/scenes/table
+Scenes Explorer rows: `{movie_id, rows, facets}`.
+
+- Each row has: `idx`, `start_s`, `end_s`, `duration_s`, `types` (label and confidence), `summary`,
+  `location`, `time_of_day`, `narrative`, `expressed` and `audience` emotion, `engagement` (mean,
+  peak, min), `characters` and `song_idx`.
+- `scores`: emotion, rubric (+ id and label), craft, memorability, novelty, skippable and drag.
+- `flags`:
+  - `song`: song type ≥ 0.4 or an overlapping song.
+  - `fight`: fight type ≥ 0.4.
+  - `comedy`: comedy type ≥ 0.4.
+- `facets`: `types`, `families`, `nuances` by family, and `characters` with their scene counts.
+- Filters, sorting and selection live in the URL (`?type&fam&nu&side&char&flag&score&min&max&q
+  &sort&dir&view&sel`). `sel` is 1-based.
+
+### GET /api/movies/{id}/people
+`{movie_id, duration_s, ready, scorecard, dialogue_source, characters}`.
+
+- `characters` are the P09/P10 characters merged with:
+  - `story_role` / `story_why` (P13 roles)
+  - `emotional_range` (face nuances ≥ 3% of readings: counts, entropy, top nuances)
+  - `presence` (on-screen share in 160 slices of the film)
+  - `credit` (`PersonCard` with track record)

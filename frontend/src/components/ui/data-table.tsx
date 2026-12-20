@@ -33,6 +33,10 @@ export interface DataTableProps<T> {
   onSortChange?: (s: SortState) => void;
   empty?: ReactNode;
   className?: string;
+  /** Called when a row is focused (keyboard) or hovered (pointer), e.g. for a preview. */
+  onRowActive?: (row: T) => void;
+  /** The selected row (`aria-selected`, highlighted). */
+  selectedKey?: string | number | null;
 }
 
 /**
@@ -52,6 +56,8 @@ export function DataTable<T>({
   onSortChange,
   empty,
   className,
+  onRowActive,
+  selectedKey,
 }: DataTableProps<T>) {
   const [localSort, setLocalSort] = useState<SortState>(initialSort);
   const sort = controlledSort !== undefined ? controlledSort : localSort;
@@ -187,10 +193,15 @@ export function DataTable<T>({
                   aria-rowindex={v.index + 2}
                   data-index={v.index}
                   tabIndex={0}
+                  aria-selected={
+                    selectedKey !== undefined ? rowKey(row) === selectedKey : undefined
+                  }
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   onKeyDown={(e) => onRowKey(e, v.index, row)}
+                  onFocus={onRowActive ? () => onRowActive(row) : undefined}
+                  onPointerEnter={onRowActive ? () => onRowActive(row) : undefined}
                   className={cn(
-                    'absolute inset-x-0 grid items-center gap-3 border-b border-border/60 px-4 text-sm transition-colors duration-fast hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-offset-[-2px]',
+                    'absolute inset-x-0 grid items-center gap-3 border-b border-border/60 px-4 text-sm transition-colors duration-fast hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-offset-[-2px] aria-selected:bg-accent/10 aria-selected:shadow-[inset_3px_0_0_rgb(var(--accent))]',
                     onRowClick && 'cursor-pointer',
                   )}
                   style={{

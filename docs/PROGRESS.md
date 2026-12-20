@@ -25,7 +25,7 @@
 | P14 | Virtual Audience + scores + rubrics | ✅ done | 2026-12-19 | branch `p14-audience` → main (`1571ab5`) |
 | P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main (`5a76174`) |
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
-| P17 | Movie Report + explorer pages | ⬜ todo | | |
+| P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main |
 | P18 | Social validation | ⬜ todo | | |
 | P19 | AuraPredictor export + Compare | ⬜ todo | | |
 | P20 | Director Studio | ⬜ todo | | |
@@ -229,8 +229,85 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-20 | P16 deep links number scenes and songs **from 1** (`?scene=7` is the 7th scene, as the UI shows), `?t=` in seconds; scene / song links land on the first frame at or after the start (`player.seekStart`) | Shared links must match what people see; a plain frame-snapped seek could land in the previous scene |
 | 2026-12-20 | P16 accessible names come from visible text (moment rows, `SpeakerChip`: no `aria-label`, sr-only joiners; the speaker name is `text-ink`, the voice colour stays on the avatar ring) | axe `label-content-name-mismatch` (WCAG 2.5.3) and a light-theme contrast failure on the coloured name |
 | 2026-12-20 | The canvas overlay repaints on its data's arrival (`OverlayDef.subscribe`, used by face boxes) as well as on clock ticks | Paused, the clock is quiet, so face boxes that loaded after a seek or after pressing F never appeared until play |
+| 2026-12-20 | P17 **rating is 0–10** (`rating.value`, one decimal); the Library and report `ScoreRing` take `max={10}` | The prompt asks for a 0–10 virtual-audience rating; the ring keeps 0–100 for every other score |
+| 2026-12-20 | P17 rating = weighted mean of 8 components (engagement .22, climax .16, craft .14, repeat .14, first act .10, interval .10, songs .08, variety .06), minus penalties (sag 0.4, second-half drop 0.4, drag up to 0.6 at 40% of story); verdict bands Must-watch ≥8, Strong ≥6.8, Mixed ≥5, Uneven ≥3.8, Weak. All in `taxonomy/scorecard.yaml`, heuristic until calibrated against social reception | P14 over-flags emotional scenes as drag, so a full 1.0 drag penalty pushed Maamannan to 4.7 "Uneven"; softened penalty + bands give 5.3 Mixed |
+| 2026-12-20 | P17 films with no audience curve (no `audience_model`) are **unrated** (`rating.value = null`) and excluded from comparables | They scored 0.0 and would have dragged comparables down |
+| 2026-12-20 | P17 arc "fortune" = the induced (audience) valence: Σ family share × valence prior, smoothed and resampled to 100 points; the six Reagan shapes are matched by Pearson r (unclear below `min_fit` 0.35) | Audience valence is the closest measurable to the protagonist's fortune without per-character sentiment |
+| 2026-12-20 | P17 LLM synthesis acts and points cite **1-based** scenes (converted −1); `key_segments` are 0-based; every moment in the scorecard is 0-based and the UI shows `S{n+1}` | Matches what P13 stores |
+| 2026-12-20 | P17 comparables are computed at request time (z-scored scorecard features across rated films, similarity 1/(1+RMS)), not stored | They change whenever another film is scored; it is cheap with a handful of films |
+| 2026-12-20 | P17 PDF export = the browser print dialog with a print stylesheet (`@media print`, `print:` utilities, the page switches to the light theme on `beforeprint`), not a server-side render | No headless browser dependency; the same page, links and charts |
+| 2026-12-20 | P17 certification band is **indicative only** (violence / language / sensuality / disturbing from scene types, audio events, a word list and the audience mix; no gore or nudity detector) | Stated in the rationale so the UI never presents it as a rating |
 
 ## Hand-off notes (latest first)
+
+### P17 — Movie Report, Scenes Explorer, Cast & Crew (2026-12-20)
+
+**Built**
+- Stage `movie_scorecard` (cpu, v1, depends on `scene_scores`, `song_scores`). It computes every
+  PLAN §5.6 movie metric from the audience curve, the scenes, faces, songs, dialogue, audio events
+  and the story synthesis:
+  - arc and six-shape fit, annotated peaks
+  - variety, first-act grip, sagging middle, second-half drop, interval hook, climax payoff
+  - lead share, hero–villain balance, whistle and elevation counts, song placement map
+  - craft averages, indicative certification, repeat value
+  - the 0–10 rating with verdict and rationale, what worked / what didn't, segment rubric cards
+  - per-character emotional range and presence
+  
+  It writes the `movie_scorecard` row (`overall_rating`, so the Library ring shows it) and
+  `scorecard/scorecard.json`.
+- API: `GET /report`, `/scenes/table` and `/people` (docs/API.md "Movie Report").
+- Movie Report page (`/movies/:id/report`):
+  - editorial hero (backdrop, poster, rating ring out of 10, verdict, logline)
+  - verdict breakdown, arc chart (engagement + fortune small multiple, numbered peaks, crosshair, a
+    table view), act structure, metric tiles
+  - screening notes, segment rubric cards, songs placement lane, cast & crew with track records
+  - craft and certification, comparables, Export PDF
+  
+  Every number links to its moment (`/screening?t=`).
+- Scenes Explorer (`/movies/:id/scenes`):
+  - virtualized table or grid
+  - filters in the URL: type, emotion family / nuance (audience or on screen), character,
+    song / fight / comedy, score range on any score, text
+  - sorting, a mini player preview on hover / focus / select, and Open in the Screening Room
+- Cast & Crew: a People section above the P09 cluster review. It shows role, screen and dialogue
+  time, emotional-range chips, a clickable presence strip and the track record.
+
+**Key files**
+- `backend/amm/taxonomy/scorecard.{yaml,py}`, `services/movie_scorecard.py` (pure),
+  `stages/movie_scorecard.py`, `services/comparables.py`, `api/report.py`
+- `frontend/src/features/report/*` (`report-page`, `arc-chart`, `report-ui`, `report-utils`,
+  `print.ts`), `features/scenes/*`, `features/credits/people-section.tsx`, `lib/api/report.ts`,
+  `mocks/report.ts`
+- `DataTable` gained `onRowActive` / `selectedKey`; `ScoreRing` gained `max`.
+
+**Verify**
+- `make test`: backend 389 passed (new `test_scorecard_units.py`, `test_report_api.py`);
+  frontend 223 passed (new `features/report/report.test.tsx`). `make lint` is clean.
+- `uv run amm run <id> --stages movie_scorecard`, then open `/movies/5/report`, `/movies/5/scenes`
+  and `/movies/5/cast`.
+- Export PDF opens the print dialog in the light theme. App chrome, tabs and controls are hidden.
+
+**Recorded metrics (real films)**
+- Maamannan (5): **5.3 Mixed**.
+  - Arc: rags to riches, r 0.63, 6 peaks.
+  - First act 51.8 (steady), no sag, second half +2.1 (rises), interval hook 44.4.
+  - Climax 80.1 (peak 88, whistle 0.62), variety 54.6, repeat 57.
+  - Indicative UA 13+ (violence 56).
+  - Hero–villain balance 1.14 (villain-heavy), heroine 7%. Whistles 5, elevation 14.
+  - Craft: performance 95, sound 39.
+  - Verdict: "the climax is its strength (80); the songs are the weak spot (36)".
+- NOTA (6): **3.7 Weak**, tragedy (r 0.48), a 10.7 min sag, second-half drop 4.6.
+- Comparables for Maamannan: NOTA, 34% similar (flop, 0.42× budget).
+- Sintel, Tears of Steel, Songmix (1–4) have no audience curve, so they are unrated.
+- The stage runs in 0.3–1.6 s.
+
+**Deviations / known issues**
+- The rating weights and verdict bands are heuristics; calibrate in P18 against social reception.
+- The drag penalty is softened because P14 over-flags emotional scenes as drag.
+- Certification is a risk signal only: there is no gore or nudity detector.
+- The preview player loads the full proxy (range requests). It could not be seen playing in
+  automation because Chrome defers media in background tabs. It loads normally in a visible tab.
+- `flag` serializes as JSON in the URL (`?flag=["song"]`), the router default.
 
 ### P16 — Screening Room v2 (2026-12-20, `8ce7fc4`)
 

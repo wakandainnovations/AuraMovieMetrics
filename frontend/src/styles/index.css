@@ -116,3 +116,21 @@ html[data-motion='reduced'] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
 }
+
+/* Print / PDF (P17 Movie Report). The report switches the page to the light theme before printing
+   (features/report/print.ts); here: no app chrome, exact colours for the charts and rings. */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  a {
+    text-decoration: none;
+  }
+}

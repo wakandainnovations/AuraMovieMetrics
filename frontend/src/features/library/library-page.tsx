@@ -425,7 +425,12 @@ function MovieTable({
       align: 'center',
       sortValue: (m) => m.overall_rating,
       cell: (m) => (
-        <ScoreRing value={m.overall_rating} size={36} label={`${m.title} overall rating`} />
+        <ScoreRing
+          value={m.overall_rating}
+          max={10}
+          size={36}
+          label={`${m.title} overall rating`}
+        />
       ),
     },
     {

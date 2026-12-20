@@ -1,0 +1,319 @@
+"""P17 movie scorecard: arc shapes, structure metrics, rating and explainability on synthetic films
+whose curve is built to have a known first-act grip, a sag, an interval run-up and a climax."""
+
+from __future__ import annotations
+
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+import yaml
+
+from amm.services import movie_scorecard as ms
+from amm.taxonomy.loader import load_emotions, load_scene_types
+from amm.taxonomy.scorecard import SCORECARD_FILE, load_scorecard, load_scorecard_from
+
+DUR = 3600.0
+FAMS = [f.id for f in load_emotions().families]
+
+
+def _steps(eng: np.ndarray, valence_up: bool = True) -> dict[str, np.ndarray]:
+    t = np.arange(len(eng), dtype=float)
+    x = t / len(t)
+    out: dict[str, np.ndarray] = {"t": t, "engagement": eng, "risk": np.zeros_like(t)}
+    for f in FAMS:
+        out[f"i_{f}"] = np.full_like(t, 0.01)
+    # fortune rises: sadness early, joy / heroism late (or the reverse)
+    up = x if valence_up else 1 - x
+    out["i_sadness"] = 0.6 * (1 - up) + 0.02
+    out["i_joy"] = 0.4 * up + 0.02
+    out["i_heroism"] = 0.3 * up + 0.02
+    out["i_tension"] = 0.1 + 0.05 * np.sin(x * 12)
+    for r in ms.REACTIONS:
+        out[f"r_{r}"] = np.zeros_like(t)
+    out["r_whistle"][3300:3330] = 0.8  # climax whistle
+    out["r_gasp"][1750:1790] = 0.6  # interval cliffhanger
+    return out
+
+
+def _engagement() -> np.ndarray:
+    t = np.arange(int(DUR), dtype=float)
+    e = np.full_like(t, 52.0)
+    e[:1200] = 62.0  # a gripping first act
+    e[1300:2000] = 36.0  # the sag (inside 25-75 %, far under the median)
+    e[1500:1530] = 40.0
+    e[2000:2100] = 66.0  # interval run-up peak
+    e[2100:2200] = 58.0
+    e[3200:3500] = 84.0  # the climax
+    rng = np.random.default_rng(1)
+    return e + rng.normal(0, 1.0, len(e))
+
+
+def _scenes() -> list[ms.SceneIn]:
+    out = []
+    for i, a in enumerate(range(0, int(DUR), 120)):
+        types: dict[str, float] = {}
+        if 3200 <= a < 3500:
+            types = {"climax": 0.9, "fight": 0.8}
+        elif a == 0:
+            types = {"opening": 0.9}
+        elif a == 240:
+            types = {"hero_intro": 0.85}
+        elif 1300 <= a < 2000:
+            types = {"exposition": 0.6}
+        elif a == 2160:
+            types = {"interval_block": 0.8}
+        scores = {
+            "craft": {"pacing": {"value": 60.0 + i % 5}, "sound": {"value": 50.0}},
+            "memorability": {"value": 80.0 if 3200 <= a < 3500 else 40.0},
+            "drag": {"flag": 1300 <= a < 2000},
+            "rubrics": [
+                {
+                    "id": "climax",
+                    "value": 82.0,
+                    "criteria": [
+                        {"label": "Payoff", "score": 90.0},
+                        {"label": "Pace", "score": 30.0},
+                    ],
+                }
+            ]
+            if 3200 <= a < 3500
+            else [],
+        }
+        fam = "heroism" if a >= 2400 else "sadness" if a < 1200 else "tension"
+        out.append(
+            ms.SceneIn(
+                idx=i,
+                start=float(a),
+                end=float(min(DUR, a + 120)),
+                types=types,
+                scores=scores,
+                audience={"family": fam},
+                llm={"tonality": ["violent"]} if "fight" in types else {},
+            )
+        )
+    return out
+
+
+def film(**over: Any) -> ms.FilmIn:
+    f = ms.FilmIn(
+        duration=DUR,
+        steps=_steps(_engagement()),
+        scenes=_scenes(),
+        valence={x.id: float(x.valence) for x in load_emotions().families},
+        type_labels={t.id: t.label for t in load_scene_types().scene_types},
+        markers=[
+            {"t": 3310.0, "kind": "whistle", "p": 0.8, "scene": 27},
+            {"t": 260.0, "kind": "whistle", "p": 0.6, "scene": 2},
+            {"t": 1770.0, "kind": "gasp", "p": 0.6, "scene": 14},
+        ],
+        characters=[
+            ms.CharIn(
+                1,
+                "Arjun",
+                "hero",
+                900.0,
+                300.0,
+                1,
+                250.0,
+                [(250.0, 1150.0)],
+                Counter({("joy", "pride"): 30, ("anger", "rage"): 20, ("sadness", "grief"): 10}),
+            ),
+            ms.CharIn(2, "Bhairav", "villain", 450.0, 100.0, 2, 400.0, [(400.0, 850.0)]),
+            ms.CharIn(3, "Meera", "heroine", 100.0, 40.0, 3, 600.0, [(600.0, 700.0)]),
+        ],
+        songs=[ms.SongIn(0, 1400.0, 1640.0, "Lull", "performance", 40.0, 30.0, 0.6)],
+        lines=[
+            ms.LineIn(100.0, "you bastard, get out", {"threat": 0.7}, "en"),
+            ms.LineIn(3320.0, "this land is mine", {"quotable": 0.9, "punch": 0.9}, "ta"),
+        ],
+        events=[(3300.0 + k, "punch", 0.9) for k in range(20)],
+        story={
+            "key_segments": [
+                {
+                    "kind": "climax",
+                    "start_s": 3240.0,
+                    "end_s": 3600.0,
+                    "start_scene": 27,
+                    "end_scene": 29,
+                    "confidence": 0.9,
+                    "why": "the final fight",
+                },
+                {
+                    "kind": "interval_block",
+                    "start_s": 1920.0,
+                    "end_s": 2160.0,
+                    "start_scene": 16,
+                    "end_scene": 17,
+                    "confidence": 0.8,
+                    "why": "the cliffhanger",
+                },
+            ]
+        },
+        interval_s=2160.0,
+    )
+    for k, v in over.items():
+        setattr(f, k, v)
+    return f
+
+
+@pytest.fixture(scope="module")
+def card() -> dict[str, Any]:
+    return ms.build_scorecard(film(), load_scorecard())
+
+
+def test_taxonomy_loads_and_validates(tmp_path: Path) -> None:
+    tx = load_scorecard()
+    assert {s.id for s in tx.arc.shapes} == {
+        "rags_to_riches",
+        "tragedy",
+        "man_in_a_hole",
+        "icarus",
+        "cinderella",
+        "oedipus",
+    }
+    assert tx.certification.band(0) == "U" and tx.certification.band(90) == "A"
+    raw = yaml.safe_load(SCORECARD_FILE.read_text())
+    raw["arc"]["shapes"][0]["points"] = [[0.2, 0], [1, 1]]
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.safe_dump(raw))
+    with pytest.raises(ValueError, match="x=0 to x=1"):
+        load_scorecard_from(bad)
+    raw = yaml.safe_load(SCORECARD_FILE.read_text())
+    raw["moments"]["elevation_types"] = ["not_a_type"]
+    bad.write_text(yaml.safe_dump(raw))
+    with pytest.raises(ValueError, match="unknown scene types"):
+        load_scorecard_from(bad)
+
+
+@pytest.mark.parametrize("shape", [s.id for s in load_scorecard().arc.shapes])
+def test_each_shape_classifies_as_itself(shape: str) -> None:
+    tx = load_scorecard()
+    sh = next(s for s in tx.arc.shapes if s.id == shape)
+    rng = np.random.default_rng(7)
+    curve = ms.shape_template(sh.points, tx.arc.points) * 0.4 + rng.normal(0, 0.08, tx.arc.points)
+    got = ms.classify_shape(curve, tx)
+    assert got["id"] == shape and got["clear"], got
+    assert len(got["fits"]) == 6 and "r = " in got["rationale"]
+
+
+def test_flat_curve_is_unclear() -> None:
+    got = ms.classify_shape(np.zeros(100), load_scorecard())
+    assert got["id"] is None and got["label"] == "Unclear"
+
+
+def test_arc_shape_and_peaks(card: dict[str, Any]) -> None:
+    arc = card["arc"]
+    assert arc["shape"]["id"] == "rags_to_riches"
+    assert len(arc["t"]) == len(arc["engagement"]) == load_scorecard().arc.display_points
+    climax = [p for p in arc["peaks"] if 3200 <= p["t"] < 3500]
+    assert climax and climax[0]["value"] > 80 and climax[0]["label"] in ("Climax", "Fight")
+    assert climax[0]["reaction"] == "whistle"
+
+
+def test_structure_metrics(card: dict[str, Any]) -> None:
+    m = card["metrics"]
+    assert m["first_act_grip"]["band"] == "grip" and m["first_act_grip"]["value"] > 60
+    sag = m["sagging_middle"]
+    assert sag["flag"] and sag["value"] >= 5
+    a, b = sag["inputs"]["sags"][0]
+    assert 1250 <= a <= 1400 and 1900 <= b <= 2050
+    assert m["interval_hook"]["value"] is not None
+    assert any(x["label"] == "interval" and x["t"] == 2160 for x in m["interval_hook"]["moments"])
+    cp = m["climax_payoff"]
+    assert cp["value"] > 70 and cp["inputs"]["basis"] == "climax segment"
+    assert any(3200 <= x["t"] < 3500 for x in cp["moments"])
+    # quarters: there are no LLM acts
+    assert [a["id"] for a in card["acts"]] == ["act_1", "act_2a", "act_2b", "act_3"]
+    assert card["acts"][-1]["engagement_mean"] > card["acts"][1]["engagement_mean"]
+
+
+def test_people_moments_songs_risk(card: dict[str, Any]) -> None:
+    m = card["metrics"]
+    bal = m["hero_villain_balance"]
+    assert bal["value"] == 0.5 and bal["band"] == "balanced"
+    assert m["heroine_screen_share"]["band"] == "thin"
+    assert m["whistle_moments"]["value"] == 2
+    assert m["elevation_moments"]["value"] == 1
+    assert m["songs"]["map"][0]["is_speed_breaker"] and m["songs"]["speed_breakers"] == 1
+    dims = m["certification"]["dimensions"]
+    assert dims["language"]["moments"][0]["t"] == 100.0
+    assert dims["violence"]["value"] > 0
+    assert m["stats"]["fights"]["value"] == 3
+    hero = next(c for c in card["characters"] if c["name"] == "Arjun")
+    assert hero["emotional_range"]["nuances"] == 3
+    assert len(hero["presence"]) == 160 and max(hero["presence"]) == 1.0
+
+
+def test_rating_verdict_findings(card: dict[str, Any]) -> None:
+    r = card["rating"]
+    assert 0 <= r["value"] <= 10 and r["verdict"]
+    assert r["penalties"]["sagging_middle"] > 0 and r["verdict_line"].startswith(r["verdict"])
+    assert "weighted mean" in r["rationale"]
+    assert any(w["metric"] == "climax_payoff" for w in card["what_worked"])
+    assert any(w.get("metric") == "sagging_middle" for w in card["what_didnt"])
+    assert card["verdict"].startswith(r["verdict"]) and card["top_emotions"]
+    assert set(card["features"]) >= {"engagement_mean", "first_act", "arc_tragedy"}
+
+
+def test_segment_cards_use_rubrics(card: dict[str, Any]) -> None:
+    cl = next(c for c in card["segments"] if c["kind"] == "climax")
+    assert cl["rubric"]["value"] == 82.0
+    assert cl["rubric"]["strengths"] == ["Payoff"] and cl["rubric"]["weaknesses"] == ["Pace"]
+    assert cl["engagement"]["peak"]["value"] > 80 and cl["audience_family"] == "heroism"
+
+
+def test_every_number_explains_itself_and_links_to_the_film(card: dict[str, Any]) -> None:
+    def walk(m: dict[str, Any], name: str) -> None:
+        if m.get("value") is not None:
+            assert m.get("rationale"), name
+        for mo in m.get("moments") or []:
+            assert 0 <= mo["t"] <= DUR, (name, mo)
+            assert mo["scene"] is None or 0 <= mo["scene"] < len(_scenes()), (name, mo)
+
+    for k, m in card["metrics"].items():
+        if isinstance(m, dict) and "rationale" in m:
+            walk(m, k)
+    for m in card["metrics"]["craft"]["parts"].values():
+        walk(m, "craft")
+    for k, d in card["metrics"]["certification"]["dimensions"].items():
+        walk(d, k)
+    for w in card["what_worked"] + card["what_didnt"]:
+        assert w["moments"], w
+
+
+def test_falling_film_and_no_audience() -> None:
+    tx = load_scorecard()
+    falling = ms.build_scorecard(film(steps=_steps(_engagement(), valence_up=False)), tx)
+    assert falling["arc"]["shape"]["id"] == "tragedy"
+    none = ms.build_scorecard(film(steps={}), tx)
+    assert none["rating"]["value"] is None and "audience" in none["rating"]["rationale"]
+    assert none["verdict"] is None and none["arc"]["peaks"] == []
+
+
+def test_llm_acts_and_points_are_one_based() -> None:
+    syn = {
+        "acts": [
+            {"act": "act_1", "start_scene": 1, "end_scene": 10, "summary": "set-up"},
+            {"act": "act_3", "start_scene": 21, "end_scene": 30, "summary": "end"},
+        ],
+        "what_worked": [{"point": "The climax lands", "scenes": [28], "why": "big fight"}],
+        "what_didnt": [],
+    }
+    sc = ms.build_scorecard(film(story={"synthesis": syn}), load_scorecard())
+    assert sc["acts"][0]["scenes"] == [0, 9] and sc["acts"][0]["start_s"] == 0.0
+    assert sc["acts"][1]["start_s"] == 2400.0 and sc["acts"][0]["source"] == "llm"
+    w = sc["what_worked"][0]
+    assert w["source"] == "llm" and w["moments"][0] == {"t": 3240.0, "scene": 27, "label": "S28"}
+
+
+def test_very_short_film_does_not_break() -> None:
+    eng = np.full(6, 50.0)
+    sc = ms.build_scorecard(
+        film(duration=6.0, steps=_steps(eng), scenes=_scenes()[:1], characters=[], songs=[]),
+        load_scorecard(),
+    )
+    assert len(ms.smooth(eng, 30)) == 6
+    assert sc["rating"]["value"] is not None and sc["metrics"]["second_half_drop"]["value"] is None

@@ -64,6 +64,7 @@ pipeline:
     song_lyrics: 3
     song_video: 3
     song_scores: 1
+    movie_scorecard: 1
 
 stages:
   ingest:
@@ -804,6 +805,10 @@ stages:
   song_scores:
     lyric_hook_min_reps: 3    # a lyric line repeated this often competes as the hook
     drop_risk_at: 0.55        # = audience_model.drop_risk
+  # --- P17: movie scorecard (taxonomy/scorecard.yaml: thresholds, weights, verdicts) --------
+  movie_scorecard:
+    skip_regions: [end_credits]
+    presence_bins: 160        # presence strip resolution per character (Cast & Crew)
 
 profiles:
   fast:
