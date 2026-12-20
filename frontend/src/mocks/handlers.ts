@@ -25,6 +25,13 @@ import { mockEmotionWindow } from './emotion';
 import { mockShotDetail, mockVisualSummary } from './visual';
 import { mockCosts, mockEstimate, mockStory } from './story';
 import { mockSongs } from './songs';
+import {
+  addMockRating,
+  mockAnnotationRows,
+  mockMoments,
+  mockRatings,
+  removeMockRating,
+} from './screening';
 import { addFeedback, feedbackFor, mockSceneScores, removeFeedback, SCORE_KEY } from './audience';
 import { faceHandlers, faceStateFor, namedTranscript, speakingPeople } from './faces';
 import { seedMovies } from './data';
@@ -638,6 +645,50 @@ function timelineHandlers(db: MockDb) {
         ? HttpResponse.json({ ok: true })
         : HttpResponse.json({ detail: 'feedback not found' }, { status: 404 }),
     ),
+    http.get('/api/movies/:id/moments', ({ params }) => {
+      const id = Number(params.id);
+      const tl = timelineFor(db, id);
+      if (!tl) return HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
+      return HttpResponse.json(mockMoments(id, tl));
+    }),
+    http.get('/api/movies/:id/ratings', ({ params }) =>
+      HttpResponse.json(mockRatings(Number(params.id))),
+    ),
+    http.post('/api/movies/:id/ratings', async ({ params, request }) => {
+      const id = Number(params.id);
+      const tl = timelineFor(db, id);
+      const b = (await request.json()) as import('@/lib/api/screening').RatingBody;
+      if (!(b.intensity >= 1 && b.intensity <= 5))
+        return HttpResponse.json({ detail: 'intensity must be 1-5' }, { status: 422 });
+      const scene = tl?.segments.scene.find((s) => s.data.idx === b.scene_idx);
+      if (!scene) return HttpResponse.json({ detail: 'scene not found' }, { status: 404 });
+      return HttpResponse.json(addMockRating(id, scene, b), { status: 201 });
+    }),
+    http.delete('/api/movies/:id/ratings/:rid', ({ params }) =>
+      removeMockRating(Number(params.id), Number(params.rid))
+        ? HttpResponse.json({ deleted: Number(params.rid) })
+        : HttpResponse.json({ detail: 'rating not found' }, { status: 404 }),
+    ),
+    http.get('/api/movies/:id/annotations', ({ params, request }) => {
+      const id = Number(params.id);
+      const rows = [
+        ...mockAnnotationRows(id),
+        ...feedbackFor(id).map((f) => ({
+          id: 10_000 + f.id, target_type: 'scene_score', target_id: null, scene_idx: f.scene_idx,
+          at_s: null, field: f.score, verdict: f.verdict, old_value: { value: f.model_value },
+          new_value: { value: f.value }, note: f.note, author: 'local', created_at: f.created_at,
+        })),
+      ]; // prettier-ignore
+      if (new URL(request.url).searchParams.get('format') === 'csv') {
+        const cols = ['id', 'target_type', 'scene_idx', 'at_s', 'field', 'verdict', 'old_value', 'new_value', 'note'] as const; // prettier-ignore
+        const cell = (v: unknown) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)); // prettier-ignore
+        const csv = [cols.join(','), ...rows.map((r) => cols.map((c) => JSON.stringify(cell(r[c]))).join(','))].join('\n'); // prettier-ignore
+        return new HttpResponse(csv, { headers: { 'Content-Type': 'text/csv', 'Content-Disposition': `attachment; filename="movie-${id}-annotations.csv"` } }); // prettier-ignore
+      }
+      const counts: Record<string, number> = {};
+      for (const r of rows) counts[r.target_type] = (counts[r.target_type] ?? 0) + 1;
+      return HttpResponse.json({ movie_id: id, title: 'Mock', counts, items: rows });
+    }),
     http.get('/api/movies/:id/story', ({ params }) => {
       const id = Number(params.id);
       const tl = timelineFor(db, id);

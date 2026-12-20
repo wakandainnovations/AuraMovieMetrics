@@ -1,21 +1,30 @@
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { Film, Maximize2, PanelRightClose, PanelRightOpen } from 'lucide-react';
-import { useEffect, useMemo, useState, useSyncExternalStore, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react';
 
 import { Button, EmptyState, IconButton, Skeleton } from '@/components/ui';
 import { useFaceOverlay } from '@/features/faces/face-overlay';
-import { PlayerProvider, usePlayer, usePlayerState } from '@/features/player/context';
+import { PlayerProvider, usePlayer } from '@/features/player/context';
 import { Player } from '@/features/player/player';
 import { StemMixer } from '@/features/player/stem-mixer';
 import type { SubtitleChoice } from '@/features/player/controls';
 import { SubtitleOverlay, type OverlayCue } from '@/features/player/subtitle-overlay';
 import { useThumbIndex, useWaveformPeaks } from '@/features/timeline/media-data';
-import type { TrackDataCtx } from '@/features/timeline/registry';
+import type { TrackDataCtx, TrackDef } from '@/features/timeline/registry';
 import { listTracks, subscribeTracks } from '@/features/timeline/registry';
 import { ApiSeriesSource, SeriesCache } from '@/features/timeline/series-cache';
 import { Timeline, useTimelineEngine } from '@/features/timeline/timeline';
 import { seriesTrackDef } from '@/features/timeline/tracks/builtin';
 import {
+  useMoments,
   useMovie,
   useSegments,
   useSeriesCatalog,
@@ -25,7 +34,8 @@ import {
   type TranscriptResponse,
 } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { languageName } from '@/lib/format';
+import { formatTimecode, languageName } from '@/lib/format';
+import { useEmotionStore } from '@/features/emotion/emotion-panel';
 
 import { ScreeningContext } from './context';
 import './panels/panels';
@@ -33,6 +43,14 @@ import { useScreeningPrefs, type SubtitleSource } from './prefs';
 import { PanelDock, dockOf, usePanelLayout, usePanels } from './rail';
 import { useSceneEditActions } from './scene-edits';
 import { useScreeningShortcuts } from './shortcuts';
+import { screeningLink, shareLink, useDeepLink } from './deep-links';
+import { EmotionRibbon } from './emotion-ribbon';
+import { FeedbackCard } from './feedback';
+import { LiveHud } from './hud';
+import { jumpTo, neighbourMoment } from './moments-panel';
+import { PRESETS, PRESET_BY_ID, applyPreset, timelineNs } from './presets';
+import { RoomToolbar } from './room-toolbar';
+import '@/features/songs/song-panel';
 
 const route = getRouteApi('/movies/$movieId/screening');
 
@@ -93,26 +111,24 @@ function ScreeningPageBody() {
   );
 }
 
-/** `?t=` (seconds): open the room at that time (the Songs page's play buttons). */
-export function validateScreeningSearch(search: Record<string, unknown>): { t?: number } {
-  const t = Number(search.t);
-  return search.t != null && Number.isFinite(t) && t >= 0 ? { t } : {};
-}
+export { validateScreeningSearch } from './deep-links';
 
-/** Seek to `?t=` once the media is ready (and again whenever the link's time changes). */
-function useStartAt(player: ReturnType<typeof usePlayer>) {
-  const { t } = route.useSearch();
-  const ready = usePlayerState((s) => s.ready);
+/** Mark a subtree inert (React 18 has no `inert` prop). */
+function useInert<T extends HTMLElement>(inert: boolean) {
+  const ref = useRef<T>(null);
   useEffect(() => {
-    if (ready && t != null) player.seek(t);
-  }, [player, ready, t]);
+    ref.current?.toggleAttribute('inert', inert);
+  }, [inert]);
+  return ref;
 }
 
 function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) {
   const player = usePlayer();
-  useStartAt(player);
+  const search = route.useSearch();
+  useDeepLink(player, movie.id, search);
   const engine = useTimelineEngine(player);
   const prefs = useScreeningPrefs();
+  const preset = PRESET_BY_ID[prefs.preset] ?? PRESET_BY_ID.analyze;
   const [seriesCache] = useState(() => new SeriesCache(new ApiSeriesSource(movie.id)));
   useEffect(() => seriesCache.onUpdate(() => engine.invalidate()), [seriesCache, engine]);
   const stems = movie.media.stems?.items;
@@ -125,7 +141,28 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
   useEffect(() => () => mixer?.destroy(), [mixer]);
   const sceneEdits = useSceneEditActions(movie.id, movie.fps);
   useFaceOverlay(movie.id);
-  useScreeningShortcuts(player, engine, { sceneEdit: sceneEdits.run });
+  useEmotionStore(movie.id);
+  // keep the rail layout on the preset the prefs say (e.g. after a reload)
+  useEffect(() => {
+    usePanelLayout.getState().switchTo(preset.id, preset.panels);
+  }, [preset]);
+  const moments = useMoments(movie.id).data;
+  useScreeningShortcuts(player, engine, {
+    sceneEdit: sceneEdits.run,
+    preset: (key) => {
+      const p = PRESETS.find((x) => x.key === key);
+      if (p) applyPreset(p.id);
+    },
+    moment: (dir) => {
+      if (!moments?.items.length) return;
+      const m = neighbourMoment(moments.items, player.now(), dir, moments.preroll_s);
+      if (m) jumpTo(player, m, moments.preroll_s);
+    },
+    copyLink: () => {
+      const t = player.now();
+      void shareLink(screeningLink(movie.id, { t }), formatTimecode(t));
+    },
+  });
 
   // data shared by the timeline, the player and the panels
   const thumbs = useThumbIndex(movie).data ?? null;
@@ -173,6 +210,11 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
     () => ({ movieId: movie.id, movie, seriesCache }),
     [movie, seriesCache],
   );
+  const presetTracks = preset.tracks;
+  const defaultHidden = useMemo(
+    () => (presetTracks ? (d: TrackDef) => !presetTracks.includes(d.id) : undefined),
+    [presetTracks],
+  );
 
   const subtitleChoices: SubtitleChoice[] = [
     ...(hasTranscript
@@ -193,8 +235,15 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
   const panels = usePanels();
   const panelLayout = usePanelLayout();
   const hasBottom = panels.some((p) => dockOf(p, panelLayout) === 'bottom');
-  const railVisible = prefs.railOpen && !prefs.theater;
   const follow = prefs.metricsFollow;
+  const railVisible = (prefs.railOpen || prefs.feedback) && !prefs.theater;
+  const ribbon = preset.timeline === 'ribbon' && !follow;
+  const railRef = useInert<HTMLElement>(!railVisible);
+  // feedback mode brings its card (top of the rail) into view
+  useEffect(() => {
+    if (prefs.feedback) railRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [prefs.feedback, railRef]);
+  const [resizing, setResizing] = useState(false);
 
   const startResize = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -202,6 +251,7 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
     const h0 = prefs.timelineHeight;
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
+    setResizing(true);
     const move = (ev: globalThis.PointerEvent) =>
       prefs.set({
         timelineHeight: Math.round(
@@ -209,6 +259,7 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
         ),
       });
     const up = () => {
+      setResizing(false);
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
     };
@@ -225,13 +276,22 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
     <ScreeningContext.Provider value={ctx}>
       <div
         data-testid="screening-room"
+        data-preset={preset.id}
         className="mx-auto flex h-[calc(100dvh-7.25rem)] min-h-[560px] max-w-[1800px] flex-col gap-2 p-2 lg:p-3"
       >
+        <RoomToolbar movieId={movie.id} />
         <div
           className={cn(
-            'grid min-h-0 flex-1 gap-2',
-            railVisible && !follow && 'lg:grid-cols-[minmax(0,1fr)_340px]',
+            'grid min-h-0 flex-1 [--rail-w:320px] 2xl:[--rail-w:340px]',
+            !follow &&
+              'lg:grid-cols-[minmax(0,1fr)_var(--rail-cur)] lg:gap-x-[var(--rail-gap)] lg:transition-[grid-template-columns,column-gap] lg:duration-slow lg:ease-out',
           )}
+          style={
+            {
+              '--rail-cur': railVisible ? 'var(--rail-w)' : '0px',
+              '--rail-gap': railVisible ? '0.5rem' : '0px',
+            } as CSSProperties
+          }
         >
           {/* the player keeps one DOM node in every mode, so playback never reloads */}
           <div
@@ -253,6 +313,7 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
                 ) : null
               }
             >
+              {prefs.hud && !follow && <LiveHud />}
               {follow && (
                 <div className="absolute right-1 top-1 flex gap-1">
                   <IconButton
@@ -271,59 +332,103 @@ function ScreeningRoom({ movie, proxy }: { movie: MovieDetail; proxy: string }) 
 
           {follow ? (
             <div className="col-start-1 row-start-1 min-h-0 overflow-y-auto">
+              {prefs.feedback && <FeedbackCard />}
               <PanelDock
                 dock="rail"
                 className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] items-start [&>*]:!flex-none"
               />
             </div>
           ) : (
-            railVisible && (
-              <aside className="hidden min-h-0 overflow-y-auto pr-0.5 lg:block">
+            <aside
+              ref={railRef}
+              aria-label="Metrics"
+              aria-hidden={!railVisible || undefined}
+              className={cn(
+                'hidden min-h-0 min-w-0 overflow-y-auto overflow-x-hidden pr-0.5 transition-opacity duration-slow ease-out lg:block',
+                railVisible ? 'opacity-100' : 'pointer-events-none opacity-0',
+              )}
+            >
+              <div
+                key={preset.id}
+                className="flex w-[var(--rail-w)] animate-fade-in flex-col gap-2"
+              >
+                {prefs.feedback && <FeedbackCard />}
                 <PanelDock dock="rail" />
-              </aside>
-            )
+              </div>
+            </aside>
           )}
         </div>
 
-        <div
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="Resize timeline"
-          onPointerDown={startResize}
-          className="group -my-1 flex h-2 shrink-0 cursor-row-resize items-center justify-center"
-        >
-          <span className="h-1 w-12 rounded-full bg-border transition-colors group-hover:bg-border-strong" />
-        </div>
-
-        <div
-          className="flex shrink-0 gap-2"
-          style={{ height: follow ? Math.max(prefs.timelineHeight, 340) : prefs.timelineHeight }}
-        >
-          <Timeline
-            className="min-w-0 flex-1 rounded-xl ring-1 ring-border"
-            engine={engine}
-            tracks={tracks}
-            dataCtx={dataCtx}
-            layoutNs="screening"
-            thumbs={thumbs}
-            overviewPeaks={overview}
-            onSeek={(t, o) => player.seek(t, o)}
-            follow={prefs.follow}
-            onFollowChange={(f) => prefs.set({ follow: f })}
-          />
-          <IconButton
-            label={prefs.railOpen ? 'Hide metrics rail' : 'Show metrics rail'}
-            shortcut="M"
-            size="sm"
-            className="hidden lg:inline-flex"
-            onClick={() => prefs.toggle('railOpen')}
+        {ribbon ? (
+          <div
+            key="ribbon"
+            className="flex h-11 shrink-0 animate-fade-in items-center gap-2 rounded-xl bg-surface-1 pl-3 pr-1 ring-1 ring-border"
           >
-            {prefs.railOpen ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
-          </IconButton>
-        </div>
-        {hasBottom && <PanelDock dock="bottom" className="max-h-64 shrink-0 overflow-auto" />}
+            <EmotionRibbon
+              movieId={movie.id}
+              duration={movie.duration_s ?? player.state.duration}
+            />
+            <RailToggle open={prefs.railOpen} onToggle={() => prefs.toggle('railOpen')} />
+          </div>
+        ) : (
+          <>
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Resize timeline"
+              onPointerDown={startResize}
+              className="group -my-1 flex h-2 shrink-0 cursor-row-resize items-center justify-center"
+            >
+              <span className="h-1 w-12 rounded-full bg-border transition-colors group-hover:bg-border-strong" />
+            </div>
+
+            <div
+              key={timelineNs(preset.id)}
+              className={cn(
+                'flex shrink-0 animate-fade-in gap-2',
+                !resizing && 'transition-[height] duration-slow ease-out',
+              )}
+              style={{
+                height: follow ? Math.max(prefs.timelineHeight, 340) : prefs.timelineHeight,
+              }}
+            >
+              <Timeline
+                className="min-w-0 flex-1 rounded-xl ring-1 ring-border"
+                engine={engine}
+                tracks={tracks}
+                dataCtx={dataCtx}
+                layoutNs={timelineNs(preset.id)}
+                defaultHidden={defaultHidden}
+                defaultOrder={presetTracks ?? undefined}
+                thumbs={thumbs}
+                overviewPeaks={overview}
+                onSeek={(t, o) => player.seek(t, o)}
+                follow={prefs.follow}
+                onFollowChange={(f) => prefs.set({ follow: f })}
+              />
+              <RailToggle open={prefs.railOpen} onToggle={() => prefs.toggle('railOpen')} />
+            </div>
+          </>
+        )}
+        {hasBottom && !ribbon && (
+          <PanelDock dock="bottom" className="max-h-64 shrink-0 overflow-auto" />
+        )}
       </div>
     </ScreeningContext.Provider>
+  );
+}
+
+function RailToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <IconButton
+      label={open ? 'Hide metrics rail' : 'Show metrics rail'}
+      shortcut="M"
+      size="sm"
+      className="hidden lg:inline-flex"
+      onClick={onToggle}
+    >
+      {open ? <PanelRightClose aria-hidden /> : <PanelRightOpen aria-hidden />}
+    </IconButton>
   );
 }
 

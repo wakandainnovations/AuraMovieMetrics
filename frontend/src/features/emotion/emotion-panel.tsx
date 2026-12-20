@@ -44,11 +44,23 @@ const SOURCE_ORDER: EmotionSource[] = ['face', 'voice', 'text', 'music', 'events
 const pretty = (s: string) => s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** Binds the store to the movie on screen. */
+let bound: { movieId: number; users: number } | null = null;
+
+/** Binds the store to the movie on screen. Shared by the panel and the HUD (ref-counted, so a
+ * second user does not drop the loaded chunks). */
 export function useEmotionStore(movieId: number): EmotionStore {
   useEffect(() => {
-    emotionStore.reset(movieId >= 0 ? (a, b) => fetchEmotionWindow(movieId, a, b) : null);
-    return () => emotionStore.reset(null);
+    if (bound?.movieId !== movieId) {
+      emotionStore.reset(movieId >= 0 ? (a, b) => fetchEmotionWindow(movieId, a, b) : null);
+      bound = { movieId, users: 0 };
+    }
+    bound.users++;
+    return () => {
+      if (bound && bound.movieId === movieId && --bound.users <= 0) {
+        emotionStore.reset(null);
+        bound = null;
+      }
+    };
   }, [movieId]);
   return emotionStore;
 }

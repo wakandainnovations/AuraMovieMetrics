@@ -256,6 +256,43 @@ open:
 
 Timeline tracks can be reordered from the keyboard: focus a track's grip, then press ↑/↓.
 
+Screening Room v2 (P16) adds:
+
+| Keys | Action |
+|---|---|
+| 1 – 5 | Layout preset: Watch · Analyze · Audio · Songs · Faces |
+| H | Live HUD over the video |
+| R | Rate this scene (feedback mode; focuses the rating card) |
+| ; / ' | Previous / next moment in the feed (jumps with the feed's pre-roll) |
+| ⇧L | Copy a link to this moment |
+
+The `?` dialog lists the Screening groups first on that route. The preset switcher is a radio group
+(roving tabindex, arrows / Home / End); the HUD and Rate toggles use `aria-pressed`. A closed rail
+stays mounted but is `inert` + `aria-hidden`, so its 250 ms width animation never traps focus.
+Moment rows, speaker chips and rating choices take their accessible name from their visible text
+(WCAG 2.5.3); the rating radios are native inputs styled through their labels. Every preset passes
+axe (WCAG 2 A/AA, 2.1 A/AA) in both themes (`e2e/screening-v2.spec.ts`).
+
+### Screening Room layout (P16)
+
+- **Presets** remember their own view (rail open, timeline height, HUD, face boxes, panel docks and
+  order, track visibility and order). Watch: video, the emotion ribbon and subtitles; Analyze:
+  everything; Audio, Songs and Faces: their own panels and tracks. Switching animates the rail
+  width (`grid-template-columns`) and timeline height (`duration-slow`, `ease-out`), and the rail
+  content fades in. "Reset this layout" (⋯ menu) restores a preset's defaults.
+- **Live HUD** (top left of the video): a glass pill (`bg-black/45`, `backdrop-blur-md`) with an
+  intensity ring in the family colour, the family and its number, the nuance and the speaking
+  person's avatar. It hides after 3.5 s without pointer movement or a change of reading.
+- **Emotion ribbon** (Watch): one dominant family per bucket in the §3 palette, moment ticks above
+  it; a slider (click, drag, ←/→ ±10 s) with a hover tooltip.
+- **Moments feed**: filter chips per category, a virtualised list that follows playback (only its
+  own scroll moves, never the rail), sentence-case labels, strength as 1–3 dots.
+- **Feedback card**: intensity 1–5 (Flat … Overwhelming), a 3-column family grid, nuance, note;
+  the model's reading sits next to yours with ok/warn badges; the annotations sheet exports CSV
+  or JSON.
+- Deep links: `?t=` (seconds), `?scene=` and `?song=` (1-based, as shown in the UI), `?preset=`.
+
+
 ## 8. Components (`src/components/ui`)
 
 | Component | Notes |

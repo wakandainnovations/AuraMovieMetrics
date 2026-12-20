@@ -69,7 +69,6 @@ export function SpeakerChip({ movieId, u, c, color, compact = false, clusterLine
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Speaker: ${name}${sub ? `, ${sub}` : ''}. Change who is speaking`}
           title={speakerTooltip(u)}
           data-testid="speaker-chip"
           className={cn(
@@ -77,18 +76,33 @@ export function SpeakerChip({ movieId, u, c, color, compact = false, clusterLine
             compact ? 'opacity-0 hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-60' : 'pr-1 hover:bg-surface-2',
           )} // prettier-ignore
         >
-          <span className="rounded-full" style={{ boxShadow: `0 0 0 2px ${color}` }}>
+          <span aria-hidden className="rounded-full" style={{ boxShadow: `0 0 0 2px ${color}` }}>
             <Avatar name={name} src={photo} size={compact ? 20 : 26} />
           </span>
-          {!compact && (
+          {/* the visible text is the accessible name (WCAG 2.5.3 label in name); the colour
+              stays on the avatar ring, the name is ink so it holds AA in both themes */}
+          {compact ? (
+            <span className="sr-only">{name}</span>
+          ) : (
             <span className="min-w-0">
-              <span className="block truncate text-xs font-semibold" style={{ color }}>
+              <span className="block truncate text-xs font-semibold text-ink">
                 {name}
-                {unsure && <span className="ml-0.5 text-ink-subtle" aria-label="unsure">?</span>}
+                {unsure && (
+                  <>
+                    <span aria-hidden className="ml-0.5 text-ink-subtle">?</span>
+                    <span className="sr-only"> (unsure)</span>
+                  </>
+                )}
               </span>
-              {sub && <span className="block truncate text-2xs text-ink-subtle">{sub}</span>}
+              {sub && (
+                <span className="block truncate text-2xs text-ink-subtle">
+                  <span className="sr-only">, </span>
+                  {sub}
+                </span>
+              )}
             </span>
           )}
+          <span className="sr-only">: change who is speaking</span>
         </button>
       </PopoverTrigger>
       {open && (

@@ -29,6 +29,8 @@ export interface OverlayDef {
   label: string;
   shortcut?: string;
   draw: (ctx: CanvasRenderingContext2D, args: OverlayDrawArgs) => void;
+  /** Called when the overlay's data changes (e.g. face boxes arrive), so it repaints while paused. */
+  subscribe?: (onChange: () => void) => () => void;
 }
 
 const registry = new Map<string, OverlayDef>();
@@ -95,7 +97,7 @@ export function OverlayCanvas({ video }: { video: HTMLVideoElement | null }) {
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
-    const unsub = clock.subscribe((t) => {
+    const paint = (t: number) => {
       ctx.clearRect(0, 0, w, h);
       const content = contentRect(w, h, video?.videoWidth ?? 0, video?.videoHeight ?? 0);
       for (const o of active) {
@@ -103,9 +105,14 @@ export function OverlayCanvas({ video }: { video: HTMLVideoElement | null }) {
         o.draw(ctx, { t, width: w, height: h, content });
         ctx.restore();
       }
-    }, 60);
+    };
+    const unsub = clock.subscribe(paint, 60);
+    // paint now and whenever an overlay's data arrives: the clock is quiet while paused
+    paint(clock.now());
+    const unsubs = active.map((o) => o.subscribe?.(() => paint(clock.now())));
     return () => {
       unsub();
+      unsubs.forEach((u) => u?.());
       ro.disconnect();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     };

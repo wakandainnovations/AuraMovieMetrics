@@ -61,22 +61,42 @@ export function usePanels(): PanelDef[] {
   );
 }
 
-interface PanelLayout {
+export function listPanels(): PanelDef[] {
+  return snapshot;
+}
+
+interface SavedLayout {
   dock: Record<string, Dock>;
   order: string[];
   collapsed: Record<string, boolean>;
+}
+
+/**
+ * The rail layout of the active preset (P16). Each preset remembers its own docks, order and
+ * collapsed panels; `presetPanels` is the preset's default rail (null = every panel at its own
+ * default dock), used until the user changes something.
+ */
+interface PanelLayout extends SavedLayout {
+  preset: string;
+  presetPanels: string[] | null;
+  saved: Record<string, SavedLayout>;
   setDock: (id: string, d: Dock) => void;
   move: (id: string, delta: number, ids: string[]) => void;
   toggle: (id: string) => void;
   reset: () => void;
+  /** Save the current preset's layout and load `preset`'s (its saved one, else its defaults). */
+  switchTo: (preset: string, presetPanels: string[] | null) => void;
 }
+
+const EMPTY: SavedLayout = { dock: {}, order: [], collapsed: {} };
 
 export const usePanelLayout = create<PanelLayout>()(
   persist(
     (set) => ({
-      dock: {},
-      order: [],
-      collapsed: {},
+      ...EMPTY,
+      preset: 'analyze',
+      presetPanels: null,
+      saved: {},
       setDock: (id, d) => set((s) => ({ dock: { ...s.dock, [id]: d } })),
       move: (id, delta, ids) =>
         set(() => {
@@ -89,19 +109,38 @@ export const usePanelLayout = create<PanelLayout>()(
           return { order };
         }),
       toggle: (id) => set((s) => ({ collapsed: { ...s.collapsed, [id]: !s.collapsed[id] } })),
-      reset: () => set({ dock: {}, order: [], collapsed: {} }),
+      reset: () => set({ ...EMPTY }),
+      switchTo: (preset, presetPanels) =>
+        set((s) => {
+          if (s.preset === preset && s.presetPanels === presetPanels) return {};
+          const saved = {
+            ...s.saved,
+            [s.preset]: { dock: s.dock, order: s.order, collapsed: s.collapsed },
+          };
+          return { ...EMPTY, ...saved[preset], preset, presetPanels, saved };
+        }),
     }),
-    { name: 'amm-panels', version: 1 },
+    {
+      name: 'amm-panels',
+      version: 2,
+      // v1 had one layout: it becomes the Analyze preset's
+      migrate: (old, v) =>
+        (v < 2 ? { ...EMPTY, ...(old as object), preset: 'analyze', presetPanels: null, saved: {} } : old) as PanelLayout, // prettier-ignore
+    },
   ),
 );
 
-export function dockOf(p: PanelDef, layout: Pick<PanelLayout, 'dock'>): Dock {
-  return layout.dock[p.id] ?? p.defaultDock ?? 'rail';
+export function dockOf(p: PanelDef, layout: Pick<PanelLayout, 'dock' | 'presetPanels'>): Dock {
+  const set = layout.dock[p.id];
+  if (set) return set;
+  if (layout.presetPanels) return layout.presetPanels.includes(p.id) ? 'rail' : 'hidden';
+  return p.defaultDock ?? 'rail';
 }
 
-function orderedIds(all: PanelDef[], saved: string[]): string[] {
+function orderedIds(all: PanelDef[], saved: string[], presetPanels: string[] | null): string[] {
   const ids = all.map((p) => p.id);
-  const pos = new Map(saved.map((id, i) => [id, i]));
+  const base = saved.length ? saved : (presetPanels ?? []);
+  const pos = new Map(base.map((id, i) => [id, i]));
   return [...ids].sort(
     (a, b) => (pos.get(a) ?? 1e3 + ids.indexOf(a)) - (pos.get(b) ?? 1e3 + ids.indexOf(b)),
   );
@@ -111,7 +150,7 @@ function orderedIds(all: PanelDef[], saved: string[]): string[] {
 export function PanelDock({ dock, className }: { dock: 'rail' | 'bottom'; className?: string }) {
   const all = usePanels();
   const layout = usePanelLayout();
-  const ids = orderedIds(all, layout.order);
+  const ids = orderedIds(all, layout.order, layout.presetPanels);
   const byId = new Map(all.map((p) => [p.id, p]));
   const here = ids
     .map((id) => byId.get(id))
