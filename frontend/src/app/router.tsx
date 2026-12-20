@@ -18,13 +18,14 @@ import {
   ComparePage,
   MovieLayout,
   NotFoundPage,
-  ReportPage,
-  ScenesPage,
   SettingsPage,
   StudioPage,
   ValidationPage,
 } from '@/pages/planned-pages';
 import { CastCrewPage } from '@/features/credits/cast-page';
+import { ReportPage } from '@/features/report/report-page';
+import { validateScenesSearch } from '@/features/scenes/scene-filters';
+import { ScenesPage } from '@/features/scenes/scenes-explorer';
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -93,7 +94,13 @@ export const routeTree = rootRoute.addChildren([
       staticData: { crumb: 'Screening Room' },
     }),
     movieChild('/report', 'Report', ReportPage),
-    movieChild('/scenes', 'Scenes', ScenesPage),
+    createRoute({
+      getParentRoute: () => movieRoute,
+      path: '/scenes',
+      component: ScenesPage,
+      validateSearch: validateScenesSearch,
+      staticData: { crumb: 'Scenes' },
+    }),
     movieChild('/songs', 'Songs', SongsPage),
     movieChild('/cast', 'Cast & Crew', CastCrewPage),
     createRoute({

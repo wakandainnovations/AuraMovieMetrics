@@ -19,7 +19,7 @@ describe('Library page', () => {
     expect(within(region).getAllByRole('link')).toHaveLength(14);
     expect(
       within(region).getByRole('meter', { name: 'Neelakasham overall rating' }),
-    ).toHaveAttribute('aria-valuenow', '91');
+    ).toHaveAttribute('aria-valuenow', '9.1');
     expect(within(region).getByText('Failed')).toBeInTheDocument();
     expect(within(region).getByText('Queued')).toBeInTheDocument();
   });

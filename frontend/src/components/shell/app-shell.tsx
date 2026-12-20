@@ -70,9 +70,13 @@ export function AppShell() {
         Skip to content
       </a>
       <div className="flex min-h-screen">
-        <SideNav />
+        <div className="contents print:hidden">
+          <SideNav />
+        </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar />
+          <div className="contents print:hidden">
+            <TopBar />
+          </div>
           <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
             <Outlet />
           </main>

@@ -67,6 +67,7 @@ def test_builtin_dag_and_profiles_validate() -> None:
         "scene_understanding", "roles", "movie_synthesis",  # P13
         "audience_model", "scene_scores",  # P14
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
+        "movie_scorecard",  # P17
     ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
@@ -94,6 +95,7 @@ def test_fingerprints_cascade_downstream() -> None:
         "refine_scenes", "scene_understanding", "roles", "movie_synthesis",  # P13: scenes
         "audience_model", "scene_scores",  # P14: read everything above
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
+        "movie_scorecard",  # P17
     }  # fmt: skip
 
     reg2 = Registry()
@@ -115,7 +117,8 @@ def test_fingerprints_cascade_downstream() -> None:
                     "movie_synthesis",  # P13
                     "audience_model", "scene_scores",  # P14
                     "songs_detect", "song_audio", "song_lyrics", "song_video",
-                    "song_scores"}  # P15  # fmt: skip
+                    "song_scores",  # P15
+                    "movie_scorecard"}  # P17  # fmt: skip
     assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"} | audio_family
 
 
@@ -258,4 +261,5 @@ def test_taxonomy_inputs_refingerprint_only_the_audio_family(
         "refine_scenes", "scene_understanding", "roles", "movie_synthesis",  # P13
         "audience_model", "scene_scores",  # P14
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
+        "movie_scorecard",  # P17
     }  # fmt: skip

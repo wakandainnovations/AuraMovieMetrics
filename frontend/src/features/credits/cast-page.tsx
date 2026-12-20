@@ -15,6 +15,8 @@ import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } 
 
 import { Page, PageHeader } from '@/components/layout/page-header';
 import { FacesSection } from '@/features/faces/cluster-review';
+
+import { PeopleSection } from './people-section';
 import {
   Avatar,
   Badge,
@@ -119,6 +121,7 @@ export function CastCrewPage() {
       />
       {d && <MovieFacts d={d} />}
       {adding && d && <AddCreditForm movieId={id} d={d} onDone={() => setAdding(false)} />}
+      <PeopleSection movieId={id} />
       <FacesSection movieId={id} />
 
       <div role="search" className="mt-6 flex flex-wrap items-center gap-3">

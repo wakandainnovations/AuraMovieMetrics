@@ -4,8 +4,10 @@ import { cn } from '@/lib/cn';
 import { useReducedMotion } from '@/lib/store';
 
 export interface ScoreRingProps {
-  /** 0–100, or null for "not scored yet". */
+  /** 0–`max`, or null for "not scored yet". */
   value: number | null;
+  /** The top of the scale: 100 (scores) or 10 (the movie rating, shown with one decimal). */
+  max?: number;
   size?: number;
   stroke?: number;
   label?: string;
@@ -22,9 +24,10 @@ export function scoreTone(v: number): { color: string; band: string } {
   return { color: 'rgb(var(--bad))', band: 'Weak' };
 }
 
-/** Animated 0–100 ring with a number ticker. Respects reduced motion. */
+/** Animated 0–100 (or 0–`max`) ring with a number ticker. Respects reduced motion. */
 export function ScoreRing({
   value,
+  max = 100,
   size = 56,
   stroke,
   label = 'Overall rating',
@@ -36,8 +39,10 @@ export function ScoreRing({
   const sw = stroke ?? Math.max(3, Math.round(size / 12));
   const r = (size - sw) / 2;
   const circ = 2 * Math.PI * r;
-  const v = value == null ? 0 : Math.max(0, Math.min(100, value));
-  const tone = scoreTone(v);
+  const pct = (x: number) => Math.max(0, Math.min(100, (100 * x) / max));
+  const v = value == null ? 0 : Math.max(0, Math.min(max, value));
+  const tone = scoreTone(pct(v));
+  const fmt = (x: number) => (max <= 10 ? x.toFixed(1) : String(Math.round(x)));
   const fontSize = Math.round(size * (showLabel ? 0.3 : 0.34));
 
   return (
@@ -45,9 +50,9 @@ export function ScoreRing({
       role="meter"
       aria-label={label}
       aria-valuemin={0}
-      aria-valuemax={100}
+      aria-valuemax={max}
       aria-valuenow={value ?? undefined}
-      aria-valuetext={value == null ? 'Not scored yet' : `${Math.round(v)} of 100, ${tone.band}`}
+      aria-valuetext={value == null ? 'Not scored yet' : `${fmt(v)} of ${max}, ${tone.band}`}
       className={cn('relative inline-grid shrink-0 place-items-center', className)}
       style={{ width: size, height: size }}
     >
@@ -76,7 +81,7 @@ export function ScoreRing({
             strokeLinecap="round"
             stroke={tone.color}
             strokeDasharray={circ}
-            strokeDashoffset={circ * (1 - shown / 100)}
+            strokeDashoffset={circ * (1 - pct(shown) / 100)}
           />
         )}
       </svg>
@@ -85,7 +90,7 @@ export function ScoreRing({
         aria-hidden
       >
         <span className="tabular font-mono font-semibold text-ink" style={{ fontSize }}>
-          {value == null ? '—' : Math.round(shown)}
+          {value == null ? '—' : fmt(shown)}
         </span>
         {showLabel && (
           <span className="mt-1 text-2xs uppercase tracking-wider text-ink-subtle">

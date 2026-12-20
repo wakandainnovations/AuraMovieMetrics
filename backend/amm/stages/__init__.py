@@ -43,6 +43,8 @@ must be registered before it, so keep this order):
         song_lyrics (+ diarization, translate; the LLM) ────────────────────────────────┤
         song_video (+ song_audio's beats, cinematography, visual_tags, characters) ─────┤
         audience_model ─────────────────────────────────────────────────── song_scores ┘
+
+    scene_scores + song_scores ─ movie_scorecard                                   (P17)
 """
 
 # isort: off
@@ -90,5 +92,6 @@ from amm.stages import song_audio  # noqa: F401
 from amm.stages import song_lyrics  # noqa: F401
 from amm.stages import song_video  # noqa: F401
 from amm.stages import song_scores  # noqa: F401
+from amm.stages import movie_scorecard  # noqa: F401
 
 # isort: on

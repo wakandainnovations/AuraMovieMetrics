@@ -24,6 +24,7 @@ import { mockCredits } from './credits';
 import { mockEmotionWindow } from './emotion';
 import { mockShotDetail, mockVisualSummary } from './visual';
 import { mockCosts, mockEstimate, mockStory } from './story';
+import { reportHandlers } from './report';
 import { mockSongs } from './songs';
 import {
   addMockRating,
@@ -268,7 +269,7 @@ function tick(db: MockDb, now = Date.now()) {
     movie.progress = p >= 1 ? null : p;
     movie.updated_at = new Date(now).toISOString();
     if (p >= 1) {
-      movie.overall_rating = 60 + ((movie.id * 37) % 35);
+      movie.overall_rating = (60 + ((movie.id * 37) % 35)) / 10;
       movie.verdict = 'Fresh analysis: open the report for details';
       movie.top_emotions = [
         { family: 'joy', share: 0.3 },
@@ -928,6 +929,10 @@ export function createHandlers(db: MockDb) {
     ...sceneEditHandlers(db),
     ...creditHandlers(db),
     ...faceHandlers((id) => timelineFor(db, id)),
+    ...reportHandlers(
+      (id) => db.movies.find((m) => m.id === id),
+      (id) => timelineFor(db, id),
+    ),
     http.get('/api/movies', async ({ request }) => {
       await delay(db.latencyMs);
       tick(db);

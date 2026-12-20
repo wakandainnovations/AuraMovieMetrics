@@ -35,6 +35,7 @@ export function MovieCard({ movie }: { movie: MovieSummary }) {
             <div className="glass absolute right-3 top-3 rounded-full p-1 shadow-2">
               <ScoreRing
                 value={movie.overall_rating}
+                max={10}
                 size={44}
                 label={`${movie.title} overall rating`}
               />

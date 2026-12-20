@@ -1,0 +1,127 @@
+# Movie scorecard (P17, PLAN.md §5.6): thresholds, weights and wording for the `movie_scorecard`
+# stage (services/movie_scorecard.py). Bump `version` when ids or the meaning of a value change.
+# Everything here is heuristic until P18 calibrates it against social reception.
+version: "1.0.0"
+
+arc:
+  points: 100              # the arc is resampled to this many points for shape fitting
+  smooth_frac: 0.08        # moving-average window as a share of the story runtime
+  display_points: 240      # points kept for the report chart
+  min_fit: 0.35            # below this Pearson r the shape is "unclear" (the best fit is still shown)
+  # The six Reagan et al. (2016) shapes, as control points over 0..1 of the runtime of the
+  # *fortune* curve (the audience's induced valence). Linear interpolation between points.
+  shapes:
+    - {id: rags_to_riches, label: Rags to riches, gloss: "a steady rise", points: [[0, -1], [1, 1]]}
+    - {id: tragedy, label: Tragedy (riches to rags), gloss: "a steady fall", points: [[0, 1], [1, -1]]}
+    - {id: man_in_a_hole, label: Man in a hole, gloss: "fall, then rise", points: [[0, 0.6], [0.5, -1], [1, 0.8]]}
+    - {id: icarus, label: Icarus, gloss: "rise, then fall", points: [[0, -0.6], [0.5, 1], [1, -0.8]]}
+    - {id: cinderella, label: Cinderella, gloss: "rise, fall, rise", points: [[0, -1], [0.33, 0.6], [0.66, -0.6], [1, 1]]}
+    - {id: oedipus, label: Oedipus, gloss: "fall, rise, fall", points: [[0, 1], [0.33, -0.6], [0.66, 0.6], [1, -1]]}
+
+peaks:
+  max_peaks: 6
+  min_prominence: 8.0      # engagement points (0-100) a peak must stand above its surroundings
+  min_distance_s: 240.0    # peaks closer than this are one peak
+  smooth_s: 30.0           # engagement is smoothed over this window before peak picking
+
+variety:
+  min_share: 0.03          # an induced family counts toward variety from this share of story time
+  # index = 100 × (0.7 × normalised entropy + 0.3 × switch rate), switch rate saturating at:
+  switches_per_hour_full: 30
+
+first_act:
+  window_s: 1200.0         # "first-act grip": engagement over the first 20 minutes of story
+  good: 55.0               # mean at or above this is a grip, below `weak` is a slow start
+  weak: 45.0
+
+sagging_middle:
+  span: [0.25, 0.75]       # the middle of the story runtime (used when there are no acts)
+  below_median: 5.0        # smoothed engagement this far under the film median…
+  min_s: 300.0             # …for at least this long is a sag
+  smooth_s: 60.0
+
+second_half:
+  drop_at: 4.0             # mean engagement after the interval this many points lower = a drop
+  min_half_s: 600.0        # each half needs this much story time
+
+interval:
+  window_s: 300.0          # the run-up: the last 5 minutes before the break
+  weights: {runup_lift: 0.35, rubric: 0.35, reaction: 0.3}
+  lift_full: 15.0          # run-up mean this far above the film median = full marks
+
+climax:
+  weights: {lift: 0.35, peak: 0.25, rubric: 0.2, reaction: 0.2}
+  lift_full: 15.0
+  fallback_share: 0.12     # no climax segment: the last 12% of the story stands in
+
+balance:
+  villain_ratio_ideal: [0.35, 0.8]   # villain screen time / hero screen time
+  heroine_share_low: 0.05            # heroine on screen under 5% of the runtime = thin
+
+moments:
+  whistle_min_p: 0.5       # a whistle / applause marker at least this likely counts
+  elevation_types: [hero_intro, hero_buildup]
+  elevation_min_confidence: 0.4
+
+songs:
+  placement_bands: [[0.0, 0.25, opening act], [0.25, 0.5, first half], [0.5, 0.75, second half], [0.75, 1.0, final act]]
+  speed_breaker_at: 0.35
+
+certification:
+  # Indicative only (no gore or nudity detector): each dimension 0-100 from the cues below.
+  violence:
+    fight_share_full: 0.25        # fight / chase / climax-fight share of runtime that maxes out
+    events: [gunshot, explosion, punch, sword, scream, glass_break]
+    event_rate_full: 6.0          # confident impact events per 10 minutes that max out
+    tonality: violent
+  language:
+    rate_full: 2.0                # strong words per 10 minutes that max out
+    words: [fuck, fucking, shit, bastard, bitch, asshole, motherfucker, damn, crap, dick, slut, whore]
+  sensuality:
+    types: {item_number: 1.0, romance: 0.4}
+    share_full: 0.15
+  disturbing:
+    tonality: dark
+    fear_share_full: 0.35         # induced fear + disgust share of story time that maxes out
+  confidence_min: 0.4             # scene types / tonality count from this confidence
+  # Indicative CBFC bands from the highest dimension score.
+  bands: [[0, U], [30, UA 7+], [50, UA 13+], [65, UA 16+], [80, A]]
+
+repeat_value:
+  weights: {memorable_scenes: 0.3, quotable_lines: 0.2, songs: 0.2, peaks: 0.15, whistles: 0.15}
+  memorable_at: 65.0       # scenes with memorability at or above this
+  memorable_full: 8        # this many memorable scenes = full marks
+  quotable_min: 0.6
+  quotable_full: 12
+  whistles_full: 8
+
+rating:
+  # The virtual-audience rating, 0-10: a weighted mean of 0-100 components (missing ones drop
+  # out and their weight is shared), minus penalties.
+  weights:
+    engagement: 0.22       # film mean engagement vs `engagement_scale`
+    first_act: 0.1
+    interval: 0.1
+    climax: 0.16
+    craft: 0.14
+    songs: 0.08
+    variety: 0.06
+    repeat: 0.14
+  engagement_scale: [35.0, 70.0]   # mean engagement mapped onto 0..100
+  penalties: {sagging_middle: 0.4, second_half_drop: 0.4, drag_share: 0.6}   # rating points
+  drag_share_full: 0.4     # drag scenes covering this share of runtime cost the full drag penalty
+  verdicts:                # by rating, highest first
+    - {min: 8.0, label: Must-watch, line: "a crowd-pleaser that holds the room"}
+    - {min: 6.8, label: Strong, line: "lands where it matters"}
+    - {min: 5.0, label: Mixed, line: "strong stretches, uneven between them"}
+    - {min: 3.8, label: Uneven, line: "more lulls than peaks"}
+    - {min: 0.0, label: Weak, line: "struggles to hold the audience"}
+
+findings:
+  max_each: 6              # what worked / what didn't: at most this many of each
+  good_at: 65.0            # a 0-100 component at or above this is a strength…
+  bad_at: 45.0             # …at or below this a weakness
+
+comparables:
+  k: 3
+  min_movies: 2            # needs this many scored movies (this one included)

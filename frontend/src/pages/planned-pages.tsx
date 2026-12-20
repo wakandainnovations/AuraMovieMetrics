@@ -86,7 +86,7 @@ export function MovieLayout() {
   const title = useMovie(Number(movieId)).data?.title ?? cached;
   return (
     <div>
-      <div className="border-b border-border bg-surface-1/60 px-6 lg:px-10">
+      <div className="border-b border-border bg-surface-1/60 px-6 print:hidden lg:px-10">
         <div className="mx-auto flex max-w-[1800px] items-end gap-6">
           <p className="hidden py-3 font-display text-lg font-semibold lg:block">
             {title ?? `Movie #${movieId}`}
@@ -110,24 +110,6 @@ export function MovieLayout() {
   );
 }
 
-export const ReportPage = () => (
-  <PlannedPage
-    eyebrow="Movie Report"
-    title="Movie Report"
-    description="Rating ring and verdict, emotional arc, act structure, key-segment rubrics, songs, cast & crew strength, comparables."
-    prompt="P17"
-    layout="report"
-  />
-);
-export const ScenesPage = () => (
-  <PlannedPage
-    eyebrow="Scenes"
-    title="Scenes Explorer"
-    description="Filter scenes by type, emotion, score and character with a side-by-side mini player."
-    prompt="P17"
-    layout="table"
-  />
-);
 export function NotFoundPage() {
   return (
     <div className="mx-auto max-w-lg px-6 py-24 text-center">
