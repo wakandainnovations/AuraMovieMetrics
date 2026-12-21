@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     hf_token: SecretStr | None = None
 
     ollama_base_url: str = "http://localhost:11434"
+    # Ceiling for the per-request context window (Ollama's default, often 4096, is too small
+    # for an image prompt plus its output budget, and the server then refuses the request).
+    ollama_max_ctx: int = 32768
     amm_llm_provider: Literal["claude", "ollama", "none"] = "claude"
 
     amm_host: str = "127.0.0.1"

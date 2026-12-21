@@ -291,10 +291,27 @@ class ClaudeProvider:
 class OllamaProvider:
     name = "ollama"
 
-    def __init__(self, model: str, base_url: str, timeout_s: float = 600.0) -> None:
+    # Rough prompt-size estimate used to size `num_ctx`: tokens per character of text, and a
+    # flat allowance per image (a resized keyframe is a few hundred tokens).
+    CHARS_PER_TOKEN = 3.0
+    TOKENS_PER_IMAGE = 768
+    CTX_STEP = 2048
+
+    def __init__(
+        self, model: str, base_url: str, timeout_s: float = 600.0, max_ctx: int = 32768
+    ) -> None:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.timeout_s = timeout_s
+        self.max_ctx = max_ctx
+
+    def context_size(self, text_chars: int, images: int, max_tokens: int) -> tuple[int, int]:
+        """(num_ctx, num_predict): a window that holds the estimated prompt plus the output
+        budget, rounded up and capped; when capped, the output budget shrinks to fit."""
+        prompt = int(text_chars / self.CHARS_PER_TOKEN) + images * self.TOKENS_PER_IMAGE
+        want = -(-(prompt + max_tokens) // self.CTX_STEP) * self.CTX_STEP
+        ctx = max(self.CTX_STEP * 4, min(self.max_ctx, want))
+        return ctx, max(256, min(max_tokens, ctx - prompt))
 
     def complete_json(
         self,
@@ -313,12 +330,14 @@ class OllamaProvider:
             imgs = [p.b64() for p in user if isinstance(p, ImagePart)]
             if imgs:
                 msg["images"] = imgs
+        chars = len(system) + len(msg["content"]) + len(json.dumps(schema))
+        num_ctx, num_predict = self.context_size(chars, len(msg.get("images", [])), max_tokens)
         body = json.dumps(
             {
                 "model": self.model,
                 "stream": False,
                 "format": schema,
-                "options": {"temperature": 0, "num_predict": max_tokens},
+                "options": {"temperature": 0, "num_predict": num_predict, "num_ctx": num_ctx},
                 "messages": [{"role": "system", "content": system}, msg],
             }
         ).encode()
@@ -329,6 +348,12 @@ class OllamaProvider:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
                 out = json.loads(r.read())
+        except urllib.error.HTTPError as exc:
+            # The server answered: a refusal (bad request, unknown model), not an outage.
+            detail = exc.read().decode("utf-8", "replace")[:300].strip()
+            raise LLMError(
+                f"Ollama ({self.model}) refused the request: HTTP {exc.code} {detail}"
+            ) from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             raise LLMUnavailable(f"Ollama at {self.base_url} unreachable: {exc}") from exc
         try:
@@ -440,7 +465,9 @@ def get_provider(
         key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
         return ClaudeProvider(model or table["claude"], key)
     if name == "ollama":
-        return OllamaProvider(model or table["ollama"], settings.ollama_base_url)
+        return OllamaProvider(
+            model or table["ollama"], settings.ollama_base_url, max_ctx=settings.ollama_max_ctx
+        )
     if name == "fixture":
         if fixtures is None:
             raise LLMUnavailable("fixture provider needs a directory")
