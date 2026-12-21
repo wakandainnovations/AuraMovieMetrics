@@ -27,7 +27,7 @@
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
 | P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
-| P19 | AuraPredictor export + Compare | ✅ done | 2026-12-21 | branch `p19-predictor-compare` → main |
+| P19 | AuraPredictor export + Compare | ✅ done | 2026-12-21 | branch `p19-predictor-compare` → main (`de8d122`) |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
 
@@ -263,7 +263,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P19 — AuraPredictor features + Compare (2026-12-21)
+### P19 — AuraPredictor features + Compare (2026-12-21, `de8d122`)
 
 **Built**
 - **Feature schema** `taxonomy/predictor.{yaml,py}`, v1.0.0.
