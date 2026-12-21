@@ -28,7 +28,7 @@
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
 | P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
 | P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source in `fe678f8` |
-| P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (see hand-off) |
+| P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (`bc22c56`) |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
 
@@ -272,7 +272,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P22 — Rating outlook: IMDb-style rating, what worked, what is missing, what to fix (2026-12-22)
+### P22 — Rating outlook: IMDb-style rating, what worked, what is missing, what to fix (2026-12-22, `bc22c56`)
 
 Asked for directly (not in PLAN.md): predict an IMDb-style overall rating from what the pipeline
 measures, and say what worked very well, what is missing and what can be improved.
