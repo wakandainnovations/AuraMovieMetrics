@@ -843,11 +843,19 @@ def _description_links(
     P = embedder.embed([p.text for p in cands])
     sims = P @ D.T
     min_cos = e.min_cos.get("tfidf" if isinstance(embedder, TfidfEmbedder) else "minilm", 0.38)
+    vc = tax.link.visual_cues
+    bw_scenes = np.array([vc.bw_words in s.visual for s in scenes])
     out: dict[str, list[Link]] = {}
     for i, p in enumerate(cands):
         row = sims[i]
         mu, sd = float(row.mean()), float(row.std()) or 1e-6
-        order = np.argsort(-row)[: e.top_k]
+        ranked = np.argsort(-row)
+        low = p.text.lower()
+        names_bw = any(st.contains_term(low, t) for t in vc.bw_terms)
+        cue = names_bw and vc.require_match and bool(bw_scenes.any())
+        if cue:  # the post names the black-and-white look: only scenes measured to have it
+            ranked = ranked[bw_scenes[ranked]]
+        order = ranked[: e.top_k]
         for rank, j in enumerate(order):
             cos = float(row[j])
             z = (cos - mu) / sd
@@ -871,6 +879,7 @@ def _description_links(
                         "z": round(z, 2),
                         "embedder": embedder.name,
                         "scene_doc": sc.doc()[:240],
+                        **({"visual_cue": "black and white"} if cue else {}),
                     },
                 )
             )

@@ -261,6 +261,11 @@ class LlmLink(_S):
 class VisualCues(_S):
     bw_saturation_max: float = Field(ge=0, le=1)
     bw_words: str
+    require_match: bool = True
+
+    @property
+    def bw_terms(self) -> list[str]:
+        return [t.strip().lower() for t in self.bw_words.split(",") if t.strip()]
 
 
 class Link(_S):

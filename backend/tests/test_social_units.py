@@ -437,3 +437,23 @@ def test_description_skips_end_credit_cards_and_empty_scenes() -> None:
     keys = {lk.target_key for lk in out.get(posts[0].key, [])}
     assert "12" in keys
     assert not keys & {"14", "15"}
+
+
+def test_black_and_white_posts_only_match_measured_black_and_white_scenes() -> None:
+    """When the picture says which scenes are B&W, a post naming the look links only to them,
+    even if a colour scene's summary shares more words (the heroine's name)."""
+    from dataclasses import replace
+
+    bw = TAX.link.visual_cues.bw_words
+    f = film()
+    scenes = [
+        replace(s, visual=[bw]) if s.id == 12 else s for s in f.scenes
+    ]  # the measured cue, as load_film writes it
+    f = replace(f, scenes=scenes)
+    posts = sl.prepare_posts(
+        [raw(7, "The black & white Savithri sequence with her family at the temple was nice")], TAX
+    )
+    out = sl._description_links(posts, f, TAX, sl.TfidfEmbedder(TAX))
+    links = out.get(posts[0].key, [])
+    assert links and {lk.target_key for lk in links} == {"12"}
+    assert links[0].evidence["visual_cue"] == "black and white"

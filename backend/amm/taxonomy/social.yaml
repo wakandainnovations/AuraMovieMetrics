@@ -330,6 +330,9 @@ link:
   visual_cues:
     bw_saturation_max: 0.07
     bw_words: "black and white, black & white, b&w, monochrome, colourless"
+    # a post that names the look ("black & white sequence") only matches scenes measured to have
+    # it, when the film has any: the picture is stronger evidence than summary wording
+    require_match: true
 
 # --------------------------------------------------------------------------------------------
 # Time profile of a target's posts, by day relative to the release date

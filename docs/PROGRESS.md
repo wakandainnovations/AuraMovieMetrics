@@ -246,6 +246,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-21 | P18 voiced stops fold to unvoiced (d→t, g→k, b→p) in `fold.rules` | Tamil script does not mark voicing: "Koodinge" = கூடிங்கே "kūṭiṅkē"; without it the real film's second lyric video found no song |
 | 2026-12-21 | P18 description matching skips end-credit scenes and scenes under 1 s (`embedding.exclude_regions`, `min_scene_s`); opening credits stay | A B&W end-credit card and a zero-length tail scene out-scored the real B&W prologue on TF-IDF |
 | 2026-12-21 | Ollama requests set `num_ctx` to the estimated prompt + output budget (cap `ollama_max_ctx`, 32,768) | The server default (4,096) refused image prompts with a 16k output budget (HTTP 400 "Failed to tokenize prompt") |
+| 2026-12-21 | P18 a post that names the black-and-white look only matches scenes measured as B&W (shot saturation), when the film has any (`visual_cues.require_match`) | With the cast named, colour scenes that mention "Savithiri" out-ranked the B&W prologue for "Black & White Savithri Sequence" |
 | 2026-12-21 | P18 tuned weights never edit YAML: an activated `model_versions` row writes `$AMM_DATA_DIR/tuning/active.json`; `scene_scores` / `audience_model` read it and add its hash to their fingerprints only when active | Versioned and reversible; existing fingerprints are unchanged on the baseline |
 | 2026-12-21 | P18 scatter: hover / focus shows the point and click / Enter opens the Screening Room (the prompt says "hover opens") | Navigating away on hover would make the chart unreadable and is not keyboard-equivalent |
 | 2026-12-21 | `.gitignore` `data/` → `/data/` | The bare pattern hid the tracked `backend/amm/ml/data/audioset_labels.csv`; a fresh clone's worker crashed without it |
@@ -297,7 +298,50 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - `uv run amm validate link --movie <id>`, then `uv run amm validate report --movie <id>`; open
   `/validation?movie=<id>`.
 
-**Recorded on real data with Claude (Satyavan Savitri, job #7, 2026-12-21)**
+**Recorded with the cast named (TMDB 1540824, jobs #9–#10, 2026-12-21)** (current)
+- **Finding the film:**
+  - The TMDB search on the file-name title "Satyavan Savitri Movie" found nothing.
+  - `movies.tmdb_id` was set to 1540824, the id on the AuraSocialMediaService tracked release,
+    which resolves to "Sathyavan Savithiri" (2026-11-20). The app only accepts a TMDB id at
+    Analyze time, so it was set directly on this project's own row.
+  - Then `amm rerun --movie 1 --stage tmdb_enrich --downstream`. Claude spend: $2.91.
+- **Cast:** identity names 8 of 77 face clusters, 52% of character screen time.
+  - Savithiri (Keerthy Suresh), 44.1 min
+  - Markandeyan (Mysskin), 26.8 min
+  - Bala Saravanan, 19.3 min
+  - Deepak (Charukesh), 18.7 min
+  - Credit OCR mixed streaming-player text into the music-director credit ("Skip Intro",
+    "Watch Credits", "UP Next" beside "Sam C S").
+- **Scorecard:** 5.2/10 "Mixed", 7 whistle moments (was 1).
+- **Links:** 2,599 in all. Movie 2,183, aspect 194, segment 129, song 58, character 31,
+  scene 4. The LLM decided 2 of 15 ambiguous posts, for $0.001.
+- **Characters**, observed approval (predicted expressive intensity):
+  - Savithiri (Keerthy Suresh): 91.3 (31.5), 14 links
+  - Markandeyan (Mysskin): 84.8 (31.9), 9 links
+  - Deepak (Charukesh): 80.2 (28.0), 5 links
+- **Scenes:** S4, the B&W Savitri-Yama prologue, gets "Black & White Savithri Sequence" (the
+  B&W cue rule below); S47, a courtroom scene, gets "courtroom scenes".
+- **Songs:** unchanged. Song 2: 52 links, buzz 79.4 (predicted 58.5). Song 3: 6 links,
+  approval 70.8 (predicted 56.8).
+- **Rank correlation** (model `baseline`)
+
+  | Level | n | Spearman | Kendall |
+  |---|---|---|---|
+  | segment approval | 5 | 0.90 | 0.80 |
+  | character approval | 3 | 0.50 | 0.33 |
+  | character buzz | 76 | 0.39 | 0.32 |
+
+- **Film:** predicted 52.0 against approval 71.6 and README score 58.6. Your Whistle score is
+  71%: 65% liked, 12% borderline, 23% disliked.
+- **Segments, observed approval against predicted:**
+  - climax 87.4 against 72.0
+  - second half 87.1 against 55.1
+  - interval 84.0 against 62.3
+  - first half 75.0 against 53.4
+  - BGM 66.3 against 50.2
+- **Tuner:** both proposals were `no_gain`.
+
+**Earlier: recorded on real data with Claude (Satyavan Savitri, job #7, 2026-12-21)**
 - After `ANTHROPIC_API_KEY` was added, `amm rerun --movie 1 --stage refine_scenes --downstream`
   re-ran every LLM stage on Claude Sonnet 5.5. That included translate, which now uses Claude
   (it logged no LLM calls on the first run).
