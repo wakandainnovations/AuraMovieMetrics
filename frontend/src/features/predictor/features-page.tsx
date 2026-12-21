@@ -37,7 +37,6 @@ import {
   type FeatureValue,
   type Prediction,
   type PredictorInputKey,
-  type RevenueBand,
 } from '@/lib/api';
 import { cn } from '@/lib/cn';
 
@@ -46,8 +45,9 @@ import { formatFeature } from './format';
 /* /movies/:id/features (P19, PLAN.md §8): the film's AuraPredictor feature record, versioned by
  * taxonomy/predictor.yaml. The schema check and coverage; downloads (JSON, CSV, parquet; movie,
  * scene and song level; optionally pre-release only); "Send to AuraPredictor", which maps the
- * features onto /v1/predict/upcoming with the release date and budget the user enters and shows
- * the revenue band per assumed rating, our virtual-audience rating picking the band; and every
+ * features onto AuraPredictor's /v1/predict/upcoming (its api/README.md contract) with the release
+ * date and budget the user enters, sends our virtual-audience rating among the assumed ratings and
+ * shows the predicted gross per rating with AuraPredictor's notes; and every
  * feature with its definition, unit, source stage and pre/post-release availability. */
 
 const route = getRouteApi('/movies/$movieId/features');
@@ -55,6 +55,8 @@ const route = getRouteApi('/movies/$movieId/features');
 const INPUT_LABEL: Record<PredictorInputKey, string> = {
   title: 'Title',
   genre: 'Genre',
+  cbfc_rating: 'Certificate',
+  production_company: 'Production company',
   lead_actor: 'Lead actor',
   supporting_actors: 'Supporting actors',
   director: 'Director',
@@ -72,6 +74,8 @@ const EDITABLE: PredictorInputKey[] = [
   'music_director',
   'runtime_min',
   'language',
+  'cbfc_rating',
+  'production_company',
 ];
 
 export function FeaturesPage() {
@@ -253,13 +257,20 @@ function SendToPredictor({ movieId }: { movieId: number }) {
               <strong className="text-ink">
                 {data.rating != null ? `${data.rating.toFixed(1)}/10` : '—'}
               </strong>{' '}
-              picks the revenue band.
+              is scored with ratings{' '}
+              {data.ratings.filter((r) => r !== round1(data.rating)).join(', ')}.
             </p>
           </div>
           <p className="mt-1 text-sm text-ink-muted">
             Inputs for <code className="font-mono text-xs">{data.endpoint}</code>, from the
-            features. Enter the release date and budget; edit anything that is wrong.
+            features. Enter the release date and budget; edit anything that is wrong. Names are
+            matched exactly, so they are sent in AuraPredictor&apos;s spelling.
           </p>
+          {data.rating != null && data.rating > data.rating_ceiling && (
+            <p className="mt-1 text-sm text-ink-muted">
+              AuraPredictor scores every rating above about {data.rating_ceiling} the same.
+            </p>
+          )}
           <form onSubmit={submit} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field id="ap-release_date" label="Release date" hint={data.sources.release_date}>
               <Input
@@ -273,13 +284,13 @@ function SendToPredictor({ movieId }: { movieId: number }) {
             <Field
               id="ap-budget"
               label={`Budget${data.budget_unit ? ` (${data.budget_unit})` : ''}`}
-              hint={data.budget_unit ? undefined : 'In the unit AuraPredictor expects'}
-              optional
+              hint="Production budget, in the currency of AuraPredictor's data"
             >
               <Input
                 id="ap-budget"
                 type="number"
-                min={0}
+                required
+                min={1}
                 step="any"
                 value={value('budget')}
                 onChange={(e) => setEdits((s) => ({ ...s, budget: e.target.value }))}
@@ -291,7 +302,12 @@ function SendToPredictor({ movieId }: { movieId: number }) {
                 id={`ap-${k}`}
                 label={INPUT_LABEL[k]}
                 hint={
-                  data.sources[k] ?? (data.missing.includes(k) ? 'Not found: enter it' : undefined)
+                  data.sources[k] ??
+                  (data.missing.includes(k)
+                    ? 'Not found: enter it'
+                    : k === 'cbfc_rating'
+                      ? 'U, UA or A'
+                      : undefined)
                 }
               >
                 <Input
@@ -322,14 +338,17 @@ function SendToPredictor({ movieId }: { movieId: number }) {
   );
 }
 
-const money = (x: number | null, cur: string | null) =>
-  x == null
-    ? '—'
-    : `${x.toLocaleString('en', { maximumFractionDigits: 1 })}${cur ? ` ${cur}` : ''}`;
+const round1 = (x: number | null) => (x == null ? null : Math.round(x * 10) / 10);
 
-function bandRating(b: RevenueBand): string {
-  if (b.rating_lo == null) return 'any rating';
-  return b.rating_lo === b.rating_hi ? `${b.rating_lo}` : `${b.rating_lo}–${b.rating_hi}`;
+function money(x: number | null, cur: string | null | undefined): string {
+  if (x == null) return '—';
+  if (!cur) return x.toLocaleString('en', { maximumFractionDigits: 0 });
+  return new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency: cur,
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(x);
 }
 
 function PredictionResult({ p }: { p: Prediction }) {
@@ -337,7 +356,9 @@ function PredictionResult({ p }: { p: Prediction }) {
     const Icon = p.status === 'unavailable' ? CircleSlash : AlertTriangle;
     const title =
       p.status === 'unavailable'
-        ? 'AuraPredictor is not running'
+        ? p.http_status === 503
+          ? 'AuraPredictor has no trained model'
+          : 'AuraPredictor is not running'
         : p.status === 'incomplete'
           ? 'Some inputs are missing'
           : 'AuraPredictor could not predict';
@@ -351,20 +372,20 @@ function PredictionResult({ p }: { p: Prediction }) {
       </div>
     );
   }
+  const cur = p.currency ?? null;
   const chosen = p.chosen != null ? p.bands[p.chosen] : null;
   return (
     <div role="status" className="mt-6">
       {chosen && (
         <p className="text-sm text-ink">
-          Revenue band for our rating:{' '}
-          <strong className="font-display text-lg">{money(chosen.revenue, chosen.currency)}</strong>
+          Predicted gross at our rating:{' '}
+          <strong className="font-display text-lg">{money(chosen.revenue, cur)}</strong>
           {chosen.low != null && chosen.high != null && (
             <span className="text-ink-muted">
               {' '}
-              (range {money(chosen.low, null)}–{money(chosen.high, chosen.currency)})
+              (band {money(chosen.low, cur)}–{money(chosen.high, cur)})
             </span>
           )}
-          {chosen.tier && <Badge className="ml-2">{chosen.tier}</Badge>}
         </p>
       )}
       {p.why && <p className="mt-1 text-sm text-ink-muted">{p.why}.</p>}
@@ -373,19 +394,16 @@ function PredictionResult({ p }: { p: Prediction }) {
         <thead className="text-left text-xs uppercase tracking-wide text-ink-subtle">
           <tr>
             <th scope="col" className="py-2 pr-4 font-medium">
-              Rating
+              Assumed rating
             </th>
             <th scope="col" className="py-2 pr-4 text-right font-medium">
-              Revenue
+              Gross
             </th>
             <th scope="col" className="py-2 pr-4 text-right font-medium">
               Low
             </th>
-            <th scope="col" className="py-2 pr-4 text-right font-medium">
+            <th scope="col" className="py-2 text-right font-medium">
               High
-            </th>
-            <th scope="col" className="py-2 font-medium">
-              Tier
             </th>
           </tr>
         </thead>
@@ -397,23 +415,34 @@ function PredictionResult({ p }: { p: Prediction }) {
               className={cn('border-t border-border', i === p.chosen && 'bg-accent/10 font-medium')}
             >
               <td className="py-2 pr-4">
-                {bandRating(b)}
+                {b.rating.toFixed(1)}
                 {i === p.chosen && (
                   <Badge tone="accent" size="sm" className="ml-2">
                     Our rating
                   </Badge>
                 )}
               </td>
-              <td className="py-2 pr-4 text-right tabular-nums">{money(b.revenue, null)}</td>
-              <td className="py-2 pr-4 text-right tabular-nums">{money(b.low, null)}</td>
-              <td className="py-2 pr-4 text-right tabular-nums">{money(b.high, null)}</td>
-              <td className="py-2">{b.tier ?? '—'}</td>
+              <td className="py-2 pr-4 text-right tabular-nums">{money(b.revenue, cur)}</td>
+              <td className="py-2 pr-4 text-right tabular-nums">{money(b.low, cur)}</td>
+              <td className="py-2 text-right tabular-nums">{money(b.high, cur)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      {p.notes && p.notes.length > 0 && (
+        <div className="mt-4 text-sm">
+          <h3 className="font-medium text-ink">AuraPredictor&apos;s notes</h3>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-ink-muted">
+            {p.notes.map((n, i) => (
+              <li key={i}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <details className="mt-3 text-xs text-ink-muted">
-        <summary className="cursor-pointer">Request sent</summary>
+        <summary className="cursor-pointer">
+          Request sent{p.model_version ? ` · model of ${p.model_version}` : ''}
+        </summary>
         <pre className="mt-2 overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono">
           {JSON.stringify(p.request, null, 2)}
         </pre>

@@ -1,0 +1,113 @@
+{
+ "_source": "AuraPredictor aurapredictor/api/README.md (commit eab813d): the documented /v1/predict/upcoming example request and response (model of 2026-10-19), its 422 example, and the request our client built for Satyavan Savitri, which AuraPredictor's own UpcomingMovieRequest accepted (2026-12-22).",
+ "docs_request": {
+  "movieName": "Sample Telugu Action Film",
+  "releaseDate": "2027-01-14",
+  "language": "telugu",
+  "budget": 15000000,
+  "runtime": 160,
+  "genre": "Action, Drama",
+  "productionCompany": "Mythri Movie Makers",
+  "cbfcRating": "UA",
+  "leadActor": "Allu Arjun",
+  "supportingActors": [
+   "Rashmika Mandanna",
+   "Fahadh Faasil",
+   "Jagapathi Babu",
+   "Sunil"
+  ],
+  "director": "Sukumar",
+  "musicDirector": "Devi Sri Prasad",
+  "ratings": [
+   6,
+   8
+  ]
+ },
+ "docs_response": {
+  "movieName": "Sample Telugu Action Film",
+  "releaseDate": "2027-01-14",
+  "language": "telugu",
+  "modelVersion": "2026-10-19",
+  "predictions": [
+   {
+    "rating": 6.0,
+    "revenue": 10585771,
+    "low": 5879985,
+    "high": 19057626
+   },
+   {
+    "rating": 8.0,
+    "revenue": 23729593,
+    "low": 13180868,
+    "high": 42720524
+   }
+  ],
+  "notes": [
+   "No --rating-range given -- assumed 1000, typical for a well-received telugu film.",
+   "No GDP/inflation data for 2027 yet -- used 2026's values.",
+   "'Devi Sri Prasad' has no earlier films in the data -- treated as a debut music director."
+  ]
+ },
+ "docs_422": {
+  "detail": [
+   {
+    "type": "value_error",
+    "loc": [
+     "body",
+     "releaseDate"
+    ],
+    "msg": "Value error, must be a date as YYYY-MM-DD, got '25-12-2026'",
+    "input": "25-12-2026"
+   }
+  ]
+ },
+ "docs_503": {
+  "detail": "No trained model found in aurapredictor/artifacts. Run scripts/train_model.py first."
+ },
+ "accepted_request": {
+  "movieName": "Satyavan Savitri Movie",
+  "releaseDate": "2026-11-20",
+  "language": "tamil",
+  "budget": 3500000,
+  "runtime": 132,
+  "genre": "Drama, Crime",
+  "cbfcRating": "UA",
+  "productionCompany": "Zee Studios, Drumsticks Productions",
+  "leadActor": "Keerthy Suresh",
+  "supportingActors": [
+   "Mysskin",
+   "Charukesh",
+   "Balasaravanan",
+   "Shilpa Manjunath"
+  ],
+  "director": "Praveen S Vijaay",
+  "musicDirector": "Sam C S",
+  "ratings": [
+   4.0,
+   5.2,
+   6.0,
+   8.0
+  ]
+ },
+ "upcoming_request_fields": [
+  "movieName",
+  "releaseDate",
+  "language",
+  "budget",
+  "runtime",
+  "genre",
+  "cbfcRating",
+  "numberOfScreens",
+  "releaseEventType",
+  "releaseEventName",
+  "isRemake",
+  "remakeMovieName",
+  "ratingRange",
+  "productionCompany",
+  "leadActor",
+  "supportingActors",
+  "director",
+  "musicDirector",
+  "ratings"
+ ]
+}

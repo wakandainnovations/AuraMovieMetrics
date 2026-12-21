@@ -243,13 +243,16 @@ def get_predictor(
         "movie_id": m.id,
         "inputs": inp,
         "sources": src,
-        "missing": ap.missing(inp),
+        "missing": ap.missing(inp, schema.aura_predictor),
         "user_keys": list(ap.USER_KEYS),
         "rating": data["features"].get("va_rating"),
         "verdict": data["features"].get("va_verdict"),
         "request_fields": dict(schema.aura_predictor.request),
         "endpoint": _url(settings, schema) + schema.aura_predictor.path,
         "budget_unit": schema.aura_predictor.budget_unit,
+        "required": list(schema.aura_predictor.required),
+        "ratings": ap.ratings(data["features"].get("va_rating"), schema.aura_predictor),
+        "rating_ceiling": schema.aura_predictor.rating_ceiling,
         "last": data["prediction"] or None,
     }
 
@@ -265,8 +268,8 @@ def post_predict(
     m = _get_movie(session, movie_id)
     if body.release_date and not _DATE.match(body.release_date):
         raise HTTPException(422, "release_date must be YYYY-MM-DD")
-    if body.budget is not None and body.budget < 0:
-        raise HTTPException(422, "budget must be ≥ 0")
+    if body.budget is not None and body.budget <= 0:
+        raise HTTPException(422, "budget must be > 0")
     unknown = sorted(set(body.overrides) - set(ap.INPUT_KEYS))
     if unknown:
         raise HTTPException(422, f"unknown inputs {unknown}")
@@ -274,13 +277,15 @@ def post_predict(
     data = load_features(session, settings, m, schema)
     user = {**body.overrides, "release_date": body.release_date, "budget": body.budget}
     inp, src = _inputs(data, m, schema, user)
-    gaps = ap.missing(inp)
+    gaps = ap.missing(inp, schema.aura_predictor)
     if gaps:
         return {
             "status": "incomplete",
             "message": f"fill in {', '.join(gaps)} first",
             "missing": gaps,
-            "request": ap.request_body(inp, schema.aura_predictor),
+            "request": ap.request_body(
+                inp, schema.aura_predictor, data["features"].get("va_rating")
+            ),
             "bands": [],
             "chosen": None,
             "rating": data["features"].get("va_rating"),

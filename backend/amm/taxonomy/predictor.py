@@ -110,26 +110,29 @@ class Group(_S):
     description: str
 
 
-class ResponseMap(_S):
-    bands: tuple[str, ...]
-    rating: tuple[str, ...]
-    revenue: tuple[str, ...]
-    low: tuple[str, ...]
-    high: tuple[str, ...]
-    tier: tuple[str, ...]
-    currency: tuple[str, ...]
+class AuraHistoryCfg(_S):
+    """AuraPredictor constants.py: revenue / budget tiers and the "last N films" window."""
+
+    window: int = 3
+    flop_max_ratio: float = 2.0
+    hit_max_ratio: float = 3.0
 
 
 class AuraPredictorMap(_S):
     base_url: str
     path: str
-    health_path: str = "/health"
+    health_path: str = "/healthz"
     timeout_s: float = 20.0
     request: dict[str, str]
-    response: ResponseMap
+    required: tuple[str, ...] = ()
+    default_ratings: tuple[float, ...] = (4.0, 6.0, 8.0)
+    rating_ceiling: float = 8.05
+    max_supporting: int = 4
     rating_scale: float = 1.0
     languages: dict[str, str] = Field(default_factory=dict)
+    cbfc: dict[str, str] = Field(default_factory=dict)
     budget_unit: str | None = None
+    history: AuraHistoryCfg = Field(default_factory=AuraHistoryCfg)
 
 
 class CompareRow(_S):

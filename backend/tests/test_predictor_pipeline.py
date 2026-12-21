@@ -25,6 +25,7 @@ from amm.core.config import Settings, get_settings
 from amm.core.storage import movie_dir
 from amm.db.models import (
     Credit,
+    Movie,
     PredictorFeatures,
     PredictorSceneFeatures,
     PredictorSongFeatures,
@@ -73,6 +74,9 @@ def add_track_and_social(sf: sessionmaker[Session], mid: int) -> None:
             }
         }
         c.data = {**(c.data or {}), "track_record": tr}
+        m = s.get(Movie, mid)
+        assert m is not None
+        m.tmdb = {**(m.tmdb or {}), "release_date": "2026-11-20"}  # the "prior" cut-off
         for key, metric, obs, n in (
             ("film", "approval", 74.0, 120),
             ("film", "readme_score", 60.0, 120),
@@ -130,6 +134,7 @@ def test_export_stage_rows_files_and_view(
         rows = list(s.scalars(select(PredictorFeatures).where(PredictorFeatures.movie_id == mid)))
         assert len(rows) == 1 and rows[0].schema_version == SCHEMA.version
         f = rows[0].features
+        prov = rows[0].provenance
         assert rows[0].validation["valid"] and rows[0].provenance["va_rating"]["rationale"]
         n_scenes = s.scalar(
             text("SELECT count(*) FROM predictor_scene_features WHERE movie_id = :m"), {"m": mid}
@@ -159,12 +164,19 @@ def test_export_stage_rows_files_and_view(
         }
     # the values
     assert f["lead_actor_name"] == "Actor Exported" and f["director_name"] == "Dir Ector"
+    # AuraPredictor's history comes from its own (real, read-only) tables, which do not have
+    # these synthetic people: like AuraPredictor, they are debuts (0 prior films, no ratio)
+    assert f["track_record_as_of"] == "2026-11-20" and f["lead_actor_aura_name"] is None
     assert (
+        f["lead_actor_prior_films_count"],
         f["lead_actor_hits_last3"],
         f["lead_actor_flops_last3"],
         f["lead_actor_hit_flop_ratio_last3"],
-    ) == (2, 1, 2.0)
-    assert f["lead_actor_prior_films_count"] == 7 and f["lead_actor_career_films"] == 12
+        f["lead_actor_movie_count"],
+    ) == (0, 0, 0, None, None)
+    assert "treats them as unknown" in prov["lead_actor_aura_name"]["rationale"]
+    # our verdict-based hit rate still comes from the stored track record
+    assert f["lead_actor_prior_hit_rate"] == 0.43 and f["lead_actor_career_films"] == 12
     assert f["song_count"] == 1 and f["song_max_overall"] == 66.0 and f["genres"] == ["Action"]
     assert f["social_approval"] == 74.0 and f["social_approval_gap"] == 19.0
     assert f["social_approval_climax"] == 88.0 and f["runtime_min"] == 40.0
@@ -233,8 +245,13 @@ def test_send_to_aurapredictor(
     assert g["inputs"]["lead_actor"] == "Actor Sent" and g["inputs"]["genre"] == "Action"
     assert "release_date" in g["missing"] and g["rating"] is not None and g["last"] is None
 
+    assert "budget" in g["missing"] and g["required"][:2] == ["title", "release_date"]
+    assert g["ratings"] == sorted({4.0, 6.0, 8.0, round(g["rating"], 1)})
     r = client.post(f"/api/movies/{mid}/predictor/predict", json={"budget": 30}).json()
-    assert r["status"] == "incomplete" and "release_date" in r["missing"]
+    assert r["status"] == "incomplete" and r["missing"] == ["release_date"]
+    assert (
+        client.post(f"/api/movies/{mid}/predictor/predict", json={"budget": 0}).status_code == 422
+    )
     assert (
         client.post(
             f"/api/movies/{mid}/predictor/predict", json={"release_date": "soon"}
@@ -253,18 +270,19 @@ def test_send_to_aurapredictor(
 
     def ok(req: httpx.Request) -> httpx.Response:
         sent.append(json.loads(req.content))
+        req_body = json.loads(req.content)
         return httpx.Response(
             200,
             json={
-                "bands": [
-                    {
-                        "rating": [lo, lo + 1],
-                        "predicted_revenue": lo * 10.0,
-                        "confidence_band_low": lo * 8.0,
-                        "confidence_band_high": lo * 12.0,
-                    }
-                    for lo in range(3, 9)
-                ]
+                "movieName": req_body["movieName"],
+                "releaseDate": req_body["releaseDate"],
+                "language": req_body["language"],
+                "modelVersion": "2026-11-14",
+                "predictions": [
+                    {"rating": r, "revenue": r * 1e6, "low": r * 6e5, "high": r * 1.7e6}
+                    for r in req_body["ratings"]
+                ],
+                "notes": ["'Someone' has no earlier films in the data"],
             },
         )
 
@@ -273,7 +291,8 @@ def test_send_to_aurapredictor(
     r = client.post(f"/api/movies/{mid}/predictor/predict", json=body).json()
     assert r["status"] == "ok", r
     band = r["bands"][r["chosen"]]
-    assert band["rating_lo"] <= r["rating"] <= band["rating_hi"] and "falls in" in r["why"]
+    assert band["rating"] == round(r["rating"], 1) and "scored our virtual-audience" in r["why"]
+    assert r["model_version"] == "2026-11-14" and r["notes"] and band["currency"] == "USD"
     assert sent[0]["releaseDate"] == "2027-01-14" and sent[0]["director"] == "Someone"
     assert sent[0]["budget"] == 30 and sent[0]["leadActor"] == "Actor Sent"
     assert client.get(f"/api/movies/{mid}/predictor").json()["last"]["status"] == "ok"

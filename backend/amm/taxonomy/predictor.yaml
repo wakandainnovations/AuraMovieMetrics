@@ -4,8 +4,10 @@
 # Bump `version` whenever a feature is added, removed or changes meaning, unit or range: the
 # version is part of every `predictor_features` row and export, so AuraPredictor can tell
 # feature sets apart. A feature is
-#   key      snake_case, unique per level. Names that AuraPredictor already has
-#            (movie_prediction_features / factor_definitions) are reused verbatim (`aura:`).
+#   key      snake_case, unique per level. Where AuraPredictor has the same feature, its key is
+#            reused and `aura:` names the AuraPredictor column, model feature or request field
+#            (`movie_prediction_features`, model/dataset.py, `/v1/predict/upcoming`). Such a feature
+#            is computed the way AuraPredictor computes it (services/aura_history.py).
 #   type     number | integer | string | category | boolean | string_list
 #   unit     what one step of the value means ("" for none)
 #   range    [lo, hi] for number / integer (inclusive). `values` for category.
@@ -16,7 +18,7 @@
 #   source   the stage that produces the inputs
 #   def      definition (one sentence)
 # Every feature may be null (not measured on this film). Null is never an error.
-version: "1.0.0"
+version: "1.1.0"
 
 groups:
   content: {label: Content, description: "Story shape, structure, scene mix and the audience emotions the film induces."}
@@ -30,8 +32,8 @@ movie:
   content:
     - {key: runtime_min, type: number, unit: min, range: [0, 400], avail: pre, source: ingest, aura: runtime, def: "Film runtime from the media file."}
     - {key: story_min, type: number, unit: min, range: [0, 400], avail: pre, source: movie_scorecard, def: "Runtime between the opening and end credits."}
-    - {key: language, type: string, unit: "", avail: pre, source: ingest, aura: language, def: "Primary spoken language (ISO 639-1), from the transcript's language mix, else the analysis language."}
-    - {key: genres, type: string_list, unit: "", avail: pre, source: tmdb_enrich, aura: genres, def: "TMDB genres, in TMDB order."}
+    - {key: language, type: string, unit: "", avail: pre, source: ingest, aura: primary_language, def: "Primary spoken language (ISO 639-1; sent as AuraPredictor's language name), from the transcript's language mix, else the analysis language."}
+    - {key: genres, type: string_list, unit: "", avail: pre, source: tmdb_enrich, aura: genre, def: "TMDB genres, in TMDB order (sent comma-separated as genre)."}
     - {key: primary_genre, type: string, unit: "", avail: pre, source: movie_synthesis, def: "The LLM synthesis' primary genre, from watching the film."}
     - {key: scene_count, type: integer, unit: scenes, range: [0, 2000], avail: pre, source: scenes, def: "Number of scenes."}
     - {key: mean_scene_s, type: number, unit: s, range: [0, 3600], avail: pre, source: scenes, def: "Mean scene length."}
@@ -67,8 +69,8 @@ movie:
     - {key: dialogue_density_wpm, type: number, unit: "words/min", range: [0, 400], avail: pre, source: translate, def: "Dialogue words per minute of story."}
     - {key: lead_screen_share, type: number, unit: "%", range: [0, 100], avail: pre, source: characters, def: "The hero's screen time as a share of the story."}
     - {key: hero_villain_balance, type: number, unit: ratio, range: [0, 50], avail: pre, source: characters, def: "Villain screen time / hero screen time."}
-    - {key: certification_risk, type: number, unit: "risk 0-100", range: [0, 100], avail: pre, source: movie_scorecard, aura: cbfc_rating, def: "Highest certification dimension (violence, language, sensuality, disturbing). A risk signal, not a rating."}
-    - {key: certification_band, type: category, unit: "", values: [U, "UA 7+", "UA 13+", "UA 16+", A], avail: pre, source: movie_scorecard, def: "Indicative CBFC band from certification_risk."}
+    - {key: certification_risk, type: number, unit: "risk 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Highest certification dimension (violence, language, sensuality, disturbing). A risk signal, not a rating."}
+    - {key: certification_band, type: category, unit: "", values: [U, "UA 7+", "UA 13+", "UA 16+", A], avail: pre, source: movie_scorecard, aura: cbfc_rating, def: "Indicative CBFC band from certification_risk. Sent as AuraPredictor's cbfcRating (U, UA or A) unless the user enters the real certificate."}
     - {key: top_audience_emotion, type: category, unit: "", values: [joy, love, sadness, fear, anger, surprise, disgust, heroism, tension, calm, devotion, boredom], avail: pre, source: audience_model, def: "The audience emotion family with the largest share of story time."}
     - {key: audience_share_joy, type: number, unit: fraction, range: [0, 1], avail: pre, source: audience_model, def: "Share of story time the audience feels joy."}
     - {key: audience_share_love, type: number, unit: fraction, range: [0, 1], avail: pre, source: audience_model, def: "Share of story time, love."}
@@ -89,45 +91,55 @@ movie:
     - {key: song_share, type: number, unit: fraction, range: [0, 1], avail: pre, source: songs_detect, def: "Song time as a share of the story."}
     - {key: song_mean_overall, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: song_scores, def: "Mean overall song score."}
     - {key: song_max_overall, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: song_scores, def: "Best song's overall score."}
-    - {key: song_mean_virality, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: song_scores, aura: viral_audio_trends, def: "Mean predicted song virality."}
+    - {key: song_mean_virality, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: song_scores, def: "Mean predicted song virality."}
     - {key: song_max_virality, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: song_scores, def: "Most viral song's predicted virality."}
-    - {key: speed_breakers, type: integer, unit: songs, range: [0, 40], avail: pre, source: song_scores, aura: intrusive_song_placement, def: "Songs placed where the audience is likely to drop (speed breakers)."}
+    - {key: speed_breakers, type: integer, unit: songs, range: [0, 40], avail: pre, source: song_scores, def: "Songs placed where the audience is likely to drop (speed breakers)."}
     - {key: song_mean_tempo_bpm, type: number, unit: bpm, range: [0, 300], avail: pre, source: song_audio, def: "Mean song tempo."}
     - {key: song_mean_energy, type: number, unit: "0-1", range: [0, 1], avail: pre, source: song_audio, def: "Mean song energy."}
     - {key: bgm_cue_count, type: integer, unit: cues, range: [0, 2000], avail: pre, source: bgm_cues, def: "Background-score cues."}
     - {key: bgm_theme_count, type: integer, unit: themes, range: [0, 500], avail: pre, source: bgm_cues, def: "Distinct recurring BGM themes."}
   star_crew:
-    - {key: lead_actor_name, type: string, unit: "", avail: pre, source: characters, aura: lead_actor_name, def: "The actor playing the lead-ranked character (else the first-billed actor)."}
-    - {key: lead_actor_prior_films_count, type: integer, unit: films, range: [0, 1000], avail: pre, source: tmdb_enrich, aura: lead_actor_prior_films_count, def: "Box-office films as a lead before this release (AuraPredictor india_movies_data_collection)."}
-    - {key: lead_actor_hits_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: lead_actor_hits_last3, def: "Hits among the lead's last 3 prior box-office films."}
-    - {key: lead_actor_flops_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: lead_actor_flops_last3, def: "Flops among the lead's last 3 prior box-office films."}
-    - {key: lead_actor_hit_flop_ratio_last3, type: number, unit: ratio, range: [0, 3], avail: pre, source: tmdb_enrich, aura: lead_actor_hit_flop_ratio_last3, def: "hits_last3 / max(flops_last3, 1); null when none of the last 3 is a hit or a flop."}
-    - {key: lead_actor_prior_hit_rate, type: number, unit: fraction, range: [0, 1], avail: pre, source: tmdb_enrich, aura: lead_prior_film_hit_flag, def: "Hits / judged prior box-office films as a lead."}
-    - {key: lead_actor_career_films, type: integer, unit: films, range: [0, 2000], avail: pre, source: tmdb_enrich, def: "All prior acting credits (AuraPredictor actors_data_collection)."}
+    - {key: lead_actor_name, type: string, unit: "", avail: pre, source: characters, aura: lead_actor_1, def: "The actor playing the lead-ranked character (else the first-billed actor), as credited here."}
+    - {key: lead_actor_aura_name, type: string, unit: "", avail: pre, source: tmdb_enrich, aura: leadActor, def: "The lead's name as AuraPredictor's data spells it (matched by TMDB id, then exact name, then letters only). Null: not in its data, so it treats the lead as unknown."}
+    - {key: lead_actor_prior_films_count, type: integer, unit: films, range: [0, 1000], avail: pre, source: tmdb_enrich, aura: lead_actor_prior_films_count, def: "The lead's films before the release date that are in india_movies_data_collection (actors_data_collection joined by title and year; AuraPredictor's definition). 0 = not in its filmography."}
+    - {key: lead_actor_hits_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: lead_actor_hits_last3, def: "Hits and blockbusters (revenue / budget above 2) among the lead's last 3 prior films."}
+    - {key: lead_actor_flops_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: lead_actor_flops_last3, def: "Flops (revenue / budget 2 or less) among the lead's last 3 prior films; a film without a budget is neither."}
+    - {key: lead_actor_hit_flop_ratio_last3, type: number, unit: ratio, range: [0, 3], avail: pre, source: tmdb_enrich, aura: lead_actor_hit_flop_ratio_last3, def: "hits_last3 / flops_last3; hits_last3 when there is no flop; null when there is neither (AuraPredictor history.py)."}
+    - {key: lead_actor_movie_count, type: integer, unit: films, range: [0, 2000], avail: pre, source: tmdb_enrich, aura: lead_actor_1_movie_count, def: "The lead's career films before the release date, from india_movies_data_collection's lead_actor_N_movie_count columns (counts films outside the table too)."}
+    - {key: lead_actor_prior_hit_rate, type: number, unit: fraction, range: [0, 1], avail: pre, source: tmdb_enrich, def: "Hits / judged prior films with the lead billed 1-3, by india_movies_data_collection's hit_flop_avg verdict (our measure, not AuraPredictor's tiers)."}
+    - {key: lead_actor_career_films, type: integer, unit: films, range: [0, 2000], avail: pre, source: tmdb_enrich, def: "All prior acting credits in actors_data_collection (any language, any billing)."}
     - {key: lead_actor_prior_mean_rating, type: number, unit: "rating 0-10", range: [0, 10], avail: pre, source: tmdb_enrich, def: "Mean rating of the lead's prior films."}
     - {key: lead_actor_tmdb_popularity, type: number, unit: "TMDB popularity", range: [0, 10000], avail: pre, source: tmdb_enrich, def: "The lead's TMDB popularity when the credits were fetched."}
-    - {key: supporting_actors, type: string_list, unit: "", avail: pre, source: tmdb_enrich, aura: supporting_actors, def: "The next billed actors after the lead (up to 4)."}
-    - {key: supporting_actor_count, type: integer, unit: actors, range: [0, 4], avail: pre, source: tmdb_enrich, def: "Number of supporting_actors."}
-    - {key: ensemble_avg_prior_hit_rate, type: number, unit: fraction, range: [0, 1], avail: pre, source: tmdb_enrich, aura: ensemble_avg_prior_hit_rate, def: "Mean prior hit rate over the lead and supporting actors that have one."}
+    - {key: supporting_actors, type: string_list, unit: "", avail: pre, source: tmdb_enrich, aura: lead_actor_2, def: "The next billed actors after the lead (up to 4: AuraPredictor's billing slots 2-5, lead_actor_2-5), as credited here."}
+    - {key: supporting_actors_aura, type: string_list, unit: "", avail: pre, source: tmdb_enrich, aura: supportingActors, def: "supporting_actors in AuraPredictor's spelling where its data has the actor, else as credited (what is sent as supportingActors)."}
+    - {key: supporting_actor_count, type: integer, unit: actors, range: [0, 4], avail: pre, source: tmdb_enrich, def: "Number of supporting_actors. AuraPredictor notes that empty slots lower its prediction."}
+    - {key: supporting_actors_known, type: integer, unit: actors, range: [0, 4], avail: pre, source: tmdb_enrich, def: "Supporting actors AuraPredictor's data has (it treats the rest as unknown)."}
+    - {key: ensemble_avg_prior_hit_rate, type: number, unit: fraction, range: [0, 1], avail: pre, source: tmdb_enrich, def: "Mean prior hit rate (hit_flop_avg verdicts) over the lead and supporting actors that have one."}
     - {key: named_cast_screen_share, type: number, unit: fraction, range: [0, 1], avail: pre, source: characters, def: "Share of character screen time that belongs to identified (named) actors."}
-    - {key: director_name, type: string, unit: "", avail: pre, source: credits_parse, aura: director_name, def: "The credited director."}
-    - {key: director_prior_films_count, type: integer, unit: films, range: [0, 1000], avail: pre, source: tmdb_enrich, aura: director_prior_films_count, def: "Prior box-office films as director."}
-    - {key: director_hits_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: director_hits_last3, def: "Hits among the director's last 3 prior films."}
+    - {key: director_name, type: string, unit: "", avail: pre, source: credits_parse, aura: director, def: "The credited director (a TMDB-linked credit first), as credited here."}
+    - {key: director_aura_name, type: string, unit: "", avail: pre, source: tmdb_enrich, aura: director, def: "The director's name as AuraPredictor's data spells it; null when it does not have them."}
+    - {key: director_prior_films_count, type: integer, unit: films, range: [0, 1000], avail: pre, source: tmdb_enrich, aura: director_prior_films_count, def: "Prior films in india_movies_data_collection whose first credited director is this person (AuraPredictor's definition)."}
+    - {key: director_hits_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: director_hits_last3, def: "Hits and blockbusters (revenue / budget above 2) among the director's last 3 prior films."}
     - {key: director_flops_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: director_flops_last3, def: "Flops among the director's last 3 prior films."}
-    - {key: director_hit_flop_ratio_last3, type: number, unit: ratio, range: [0, 3], avail: pre, source: tmdb_enrich, aura: director_hit_flop_ratio_last3, def: "hits_last3 / max(flops_last3, 1)."}
-    - {key: director_prior_hit_rate, type: number, unit: fraction, range: [0, 1], avail: pre, source: tmdb_enrich, aura: director_prior_hit_rate, def: "Hits / judged prior films as director."}
-    - {key: music_director_name, type: string, unit: "", avail: pre, source: credits_parse, aura: music_director_name, def: "The credited music director (a TMDB-linked credit first, then the most confident)."}
-    - {key: music_director_prior_films_count, type: integer, unit: films, range: [0, 1000], avail: pre, source: tmdb_enrich, aura: music_director_prior_films_count, def: "Prior box-office films as music director."}
-    - {key: music_director_hits_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: music_director_hits_last3, def: "Hits among the music director's last 3 prior films."}
+    - {key: director_hit_flop_ratio_last3, type: number, unit: ratio, range: [0, 3], avail: pre, source: tmdb_enrich, aura: director_hit_flop_ratio_last3, def: "hits / flops over the last 3; hits when there is no flop; null when neither."}
+    - {key: director_movie_count, type: integer, unit: films, range: [0, 1000], avail: pre, source: tmdb_enrich, aura: director_movie_count, def: "The director's career films before the release date (india_movies_data_collection director_movie_count)."}
+    - {key: director_prior_hit_rate, type: number, unit: fraction, range: [0, 1], avail: pre, source: tmdb_enrich, def: "Hits / judged prior films as director, by hit_flop_avg verdict (our measure)."}
+    - {key: music_director_name, type: string, unit: "", avail: pre, source: credits_parse, aura: music_director, def: "The credited music director (a TMDB-linked credit first, then the most confident), as credited here."}
+    - {key: music_director_aura_name, type: string, unit: "", avail: pre, source: tmdb_enrich, aura: musicDirector, def: "The music director's name as AuraPredictor's data spells it; null when it does not have them."}
+    - {key: music_director_prior_films_count, type: integer, unit: films, range: [0, 1000], avail: pre, source: tmdb_enrich, aura: music_director_prior_films_count, def: "The music director's prior films in india_movies_data_collection, through their actors_data_collection credits (AuraPredictor's definition). 0 when they have no such credits."}
+    - {key: music_director_hits_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: music_director_hits_last3, def: "Hits and blockbusters among the music director's last 3 prior films."}
     - {key: music_director_flops_last3, type: integer, unit: films, range: [0, 3], avail: pre, source: tmdb_enrich, aura: music_director_flops_last3, def: "Flops among the music director's last 3 prior films."}
-    - {key: music_director_hit_flop_ratio_last3, type: number, unit: ratio, range: [0, 3], avail: pre, source: tmdb_enrich, aura: music_director_hit_flop_ratio_last3, def: "hits_last3 / max(flops_last3, 1)."}
+    - {key: music_director_hit_flop_ratio_last3, type: number, unit: ratio, range: [0, 3], avail: pre, source: tmdb_enrich, aura: music_director_hit_flop_ratio_last3, def: "hits / flops over the last 3; hits when there is no flop; null when neither."}
+    - {key: music_director_movie_count, type: integer, unit: films, range: [0, 1000], avail: pre, source: tmdb_enrich, aura: music_director_movie_count, def: "The music director's career films before the release date (india_movies_data_collection music_director_movie_count)."}
+    - {key: production_companies, type: string_list, unit: "", avail: pre, source: tmdb_enrich, aura: productionCompany, def: "TMDB production companies (sent comma-separated as productionCompany)."}
+    - {key: track_record_as_of, type: string, unit: date, avail: pre, source: tmdb_enrich, def: "The release date the cast and crew history is measured before (TMDB release date)."}
   craft:
     - {key: craft_overall, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, def: "Mean of the six craft averages."}
-    - {key: craft_sound, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, aura: sound_design, def: "Duration-weighted sound craft."}
-    - {key: craft_pacing, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, aura: editing_pacing, def: "Duration-weighted pacing craft."}
+    - {key: craft_sound, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, def: "Duration-weighted sound craft."}
+    - {key: craft_pacing, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, def: "Duration-weighted pacing craft."}
     - {key: craft_performance, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, def: "Duration-weighted performance craft."}
-    - {key: craft_cinematography, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, aura: cinematography, def: "Duration-weighted cinematography craft."}
-    - {key: craft_bgm_fit, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, aura: bgm_impact, def: "Duration-weighted fit of the background score."}
+    - {key: craft_cinematography, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, def: "Duration-weighted cinematography craft."}
+    - {key: craft_bgm_fit, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, def: "Duration-weighted fit of the background score."}
     - {key: craft_dialogue, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: scene_scores, def: "Duration-weighted dialogue craft."}
     - {key: aesthetic_mean, type: number, unit: "LAION 1-10", range: [0, 10], avail: pre, source: cinematography, def: "Duration-weighted mean keyframe aesthetic score."}
     - {key: cut_rate_per_min, type: number, unit: "cuts/min", range: [0, 300], avail: pre, source: shots, def: "Duration-weighted mean cuts per minute."}
@@ -164,7 +176,7 @@ movie:
     - {key: social_approval_climax, type: number, unit: "score 0-100", range: [0, 100], avail: post, source: social_validation, def: "Observed approval of the climax."}
     - {key: social_approval_bgm, type: number, unit: "score 0-100", range: [0, 100], avail: post, source: social_validation, def: "Observed approval of the background score."}
     - {key: social_song_max_buzz, type: number, unit: "score 0-100", range: [0, 100], avail: post, source: social_validation, def: "Highest observed buzz of any song."}
-    - {key: tmdb_vote_average, type: number, unit: "rating 0-10", range: [0, 10], avail: post, source: tmdb_enrich, aura: tmdb_vote_average, def: "TMDB vote average (votes come after release)."}
+    - {key: tmdb_vote_average, type: number, unit: "rating 0-10", range: [0, 10], avail: post, source: tmdb_enrich, def: "TMDB vote average (votes come after release)."}
     - {key: tmdb_vote_count, type: integer, unit: votes, range: [0, 100000000], avail: post, source: tmdb_enrich, def: "TMDB vote count."}
 
 scene:
@@ -224,38 +236,45 @@ song:
 # when this was written (see PROGRESS decisions, 2026-12-21), so request field names and the
 # response shape are configuration: fix them here, not in code.
 aura_predictor:
+  # The contract is AuraPredictor's aurapredictor/api/README.md and api/app.py
+  # (UpcomingMovieRequest / UpcomingMovieResponse), checked at commit eab813d.
   base_url: http://127.0.0.1:8082     # env AURA_PREDICTOR_URL overrides
   path: /v1/predict/upcoming
-  health_path: /health
-  timeout_s: 20
-  # request field → input key (inputs come from the features above plus what the user enters)
+  health_path: /healthz               # {"status": "ok", "modelLoaded": bool, ...}
+  timeout_s: 30
+  # request field (camelCase) → input key. Inputs come from the features plus what the user enters.
   request:
     movieName: title
+    releaseDate: release_date
+    language: language
+    budget: budget
+    runtime: runtime_min
     genre: genre
+    cbfcRating: cbfc_rating
+    productionCompany: production_company
     leadActor: lead_actor
     supportingActors: supporting_actors
     director: director
     musicDirector: music_director
-    runtime: runtime_min
-    language: language
-    releaseDate: release_date
-    budget: budget
-  # Where the per-rating revenue bands are in the response. Each band needs a rating (a number
-  # or a "lo-hi" range) and a revenue; low / high are optional.
-  response:
-    bands: [bands, predictions, by_rating, revenue_bands, results]
-    rating: [rating, imdb_rating, rating_10, assumed_rating, rating_range]
-    revenue: [predicted_revenue, revenue, prediction, point]
-    low: [confidence_band_low, low, revenue_low, lower]
-    high: [confidence_band_high, high, revenue_high, upper]
-    tier: [performance_tier, tier, band, verdict]
-    currency: [currency, unit]
-  # Our 0-10 virtual-audience rating picks the band; scale converts it to AuraPredictor's
-  # rating scale first (1.0: both are 0-10).
-  rating_scale: 1.0
-  # ISO 639-1 → the language names AuraPredictor's tables use
+    ratings: ratings
+  # inputs AuraPredictor rejects the request without (422)
+  required: [title, release_date, language, budget, runtime_min]
+  # `ratings` = these plus our virtual-audience rating, so our rating's band is computed, not
+  # looked up. AuraPredictor scores every rating above rating_ceiling (its highest tree split)
+  # the same, which the UI says.
+  default_ratings: [4, 6, 8]
+  rating_ceiling: 8.05
+  max_supporting: 4                   # billing slots 2-5
+  rating_scale: 1.0                   # both are 0-10
+  # ISO 639-1 → the language names AuraPredictor's tables use (original language first)
   languages: {ta: tamil, te: telugu, hi: hindi, ml: malayalam, kn: kannada, en: english, mr: marathi, bn: bengali, pa: punjabi, gu: gujarati, or: odia, as: assamese}
-  budget_unit: null                  # label shown next to the budget field; null = "AuraPredictor units"
+  # our certification_band → AuraPredictor's cbfcRating values (U, UA, A)
+  cbfc: {U: U, "UA 7+": UA, "UA 13+": UA, "UA 16+": UA, A: A}
+  # Money is in india_movies_data_collection's budget / revenue units: US dollars (Pushpa 2's
+  # budget is stored as 52,900,000 and its gross as 219,000,000).
+  budget_unit: USD
+  # AuraPredictor constants.py: tiers by revenue / budget, and the "last N films" window
+  history: {window: 3, flop_max_ratio: 2.0, hit_max_ratio: 3.0}
 
 # Compare page (P19): scorecard rows and which direction is better. Keys are movie features.
 compare:

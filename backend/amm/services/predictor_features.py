@@ -31,8 +31,9 @@ from amm.db.models import (
     Song,
     ValidationResult,
 )
+from amm.services import aura_history
 from amm.services.movie_scorecard import SCORECARD_VERSION
-from amm.taxonomy.predictor import PredictorSchema
+from amm.taxonomy.predictor import PredictorSchema, load_predictor
 
 ARC_SHAPES = ("rags_to_riches", "tragedy", "man_in_a_hole", "icarus", "cinderella", "oedipus")
 FAMILIES = (
@@ -93,24 +94,11 @@ def wmean(pairs: list[tuple[float | None, float]]) -> float | None:
     return num(sum(v * w for v, w in xs) / tot) if tot else None
 
 
-def last3(block: dict[str, Any] | None) -> dict[str, Any]:
-    """AuraPredictor's `*_hits_last3` / `*_flops_last3` / `*_hit_flop_ratio_last3` from a
-    box-office track record (its `prior.recent` is newest first). The ratio is hits /
-    max(flops, 1), and null when none of the last three is a hit or a flop: the same values
-    `movie_prediction_features` holds."""
-    prior = (block or {}).get("prior") or {}
-    if not prior.get("films"):
-        return {"films": None, "hits": None, "flops": None, "ratio": None, "hit_rate": None}
-    recent = list(prior.get("recent") or [])[:3]
-    verdicts = [str(r.get("verdict") or "").lower() for r in recent]
-    hits, flops = verdicts.count("hit"), verdicts.count("flop")
-    return {
-        "films": int(prior["films"]),
-        "hits": hits,
-        "flops": flops,
-        "ratio": round(hits / max(flops, 1), 4) if hits + flops else None,
-        "hit_rate": num(prior.get("hit_rate")),
-    }
+def prior_hit_rate(block: dict[str, Any] | None) -> float | None:
+    """Our hit rate from a box-office track record (services/track_record.py): hits / judged
+    prior films by india_movies_data_collection's hit_flop_avg verdict. Not AuraPredictor's
+    revenue / budget tiers, which services/aura_history.py reproduces."""
+    return num(((block or {}).get("prior") or {}).get("hit_rate"))
 
 
 # -- inputs -------------------------------------------------------------------------------------
@@ -119,6 +107,9 @@ class PersonIn:
     name: str
     tmdb_popularity: float | None = None
     track_record: dict[str, Any] = field(default_factory=dict)
+    tmdb_id: int | None = None
+    # services.aura_history.person(): AuraPredictor's own history for this person and role
+    aura: dict[str, Any] | None = None
 
 
 @dataclass
@@ -170,6 +161,9 @@ class FeatureInputs:
     bgm_cues: int = 0
     bgm_themes: int = 0
     validation: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
+    # whether AuraPredictor's tables were read (else its fields stay null), and the date
+    as_of: str | None = None
+    aura_checked: bool = False
 
 
 # -- movie level --------------------------------------------------------------------------------
@@ -287,18 +281,30 @@ def movie_features(
     v["bgm_theme_count"] = inp.bgm_themes if inp.bgm_cues else None
 
     # star & crew
-    def person(prefix: str, p: PersonIn | None, block_key: str) -> dict[str, Any]:
-        tr = p.track_record if p else {}
-        r = last3(tr.get(block_key))
+    def person(prefix: str, p: PersonIn | None, block_key: str, count_key: str) -> float | None:
+        """AuraPredictor-named fields from its own definitions (p.aura); our verdict-based hit
+        rate from the box-office track record."""
+        a = (p.aura if p else None) or {}
         v[f"{prefix}_name"] = p.name if p else None
-        v[f"{prefix}_prior_films_count"] = r["films"]
-        v[f"{prefix}_hits_last3"] = r["hits"]
-        v[f"{prefix}_flops_last3"] = r["flops"]
-        v[f"{prefix}_hit_flop_ratio_last3"] = r["ratio"]
-        return r
+        v[f"{prefix}_aura_name"] = a.get("name")
+        for k in ("prior_films_count", "hits_last3", "flops_last3", "hit_flop_ratio_last3"):
+            v[f"{prefix}_{k}"] = a.get(k)
+        v[count_key] = a.get("movie_count")
+        if p and a:
+            why[f"{prefix}_aura_name"] = f"{p.name!r}: {a.get('matched')}" + (
+                "" if a.get("name") else " in AuraPredictor's data, so it treats them as unknown"
+            )
+            recent = ", ".join(
+                f"{r['title']} ({str(r['date'])[:4]}, {r['tier'] or 'no budget'})"
+                for r in a.get("recent") or []
+            )
+            why[f"{prefix}_hit_flop_ratio_last3"] = (
+                f"last 3 before {a.get('as_of')}: {recent or 'none in its data'}"
+            )
+        return prior_hit_rate((p.track_record if p else {}).get(block_key))
 
-    lead_r = person("lead_actor", inp.lead, "as_lead")
-    v["lead_actor_prior_hit_rate"] = lead_r["hit_rate"]
+    lead_r = person("lead_actor", inp.lead, "as_lead", "lead_actor_movie_count")
+    v["lead_actor_prior_hit_rate"] = lead_r
     acting = ((inp.lead.track_record if inp.lead else {}).get("acting") or {}).get("prior") or {}
     v["lead_actor_career_films"] = int(acting["films"]) if acting.get("films") else None
     v["lead_actor_prior_mean_rating"] = num(acting.get("mean_rating"))
@@ -306,19 +312,28 @@ def movie_features(
     sup = inp.supporting[:SUPPORTING_MAX]
     v["supporting_actors"] = [p.name for p in sup] if sup else None
     v["supporting_actor_count"] = len(sup) if (sup or inp.lead) else None
+    v["supporting_actors_aura"] = (
+        [(p.aura or {}).get("name") or p.name for p in sup] if inp.aura_checked and sup else None
+    )
+    v["supporting_actors_known"] = (
+        sum(1 for p in sup if (p.aura or {}).get("name")) if inp.aura_checked and sup else None
+    )
     rates = [
         r
         for r in (
-            last3(p.track_record.get("as_lead"))["hit_rate"]
+            prior_hit_rate(p.track_record.get("as_lead"))
             for p in [*([inp.lead] if inp.lead else []), *sup]
         )
         if r is not None
     ]
     v["ensemble_avg_prior_hit_rate"] = num(sum(rates) / len(rates)) if rates else None
     v["named_cast_screen_share"] = num(clamp(inp.named_screen_share, 0, 1))
-    d = person("director", inp.director, "director")
-    v["director_prior_hit_rate"] = d["hit_rate"]
-    person("music_director", inp.music_director, "music_director")
+    d = person("director", inp.director, "director", "director_movie_count")
+    v["director_prior_hit_rate"] = d
+    person("music_director", inp.music_director, "music_director", "music_director_movie_count")
+    pcs = inp.tmdb.get("production_companies")
+    v["production_companies"] = [str(x) for x in pcs] if isinstance(pcs, list) and pcs else None
+    v["track_record_as_of"] = inp.as_of if inp.aura_checked else None
 
     # craft
     craft = m.get("craft") or {}
@@ -502,7 +517,10 @@ def _track(c: Credit | None, p: Person | None) -> dict[str, Any]:
 def _person_in(c: Credit, p: Person | None) -> PersonIn:
     name = (p.name if p else None) or (c.data or {}).get("name") or c.raw_name or ""
     return PersonIn(
-        name=str(name), tmdb_popularity=p.popularity if p else None, track_record=_track(c, p)
+        name=str(name),
+        tmdb_popularity=p.popularity if p else None,
+        track_record=_track(c, p),
+        tmdb_id=p.tmdb_id if p else None,
     )
 
 
@@ -597,7 +615,7 @@ def gather(s: Session, movie_id: int, movie_dir: Path | None = None) -> FeatureI
         else:
             p = s.get(Person, lead_pid)
             if p:
-                lead = PersonIn(p.name, p.popularity, dict(p.track_record or {}))
+                lead = PersonIn(p.name, p.popularity, dict(p.track_record or {}), p.tmdb_id)
     if lead is None and actors:
         lead = _person_in(*actors[0])
         lead_pid = actors[0][0].person_id
@@ -623,12 +641,29 @@ def gather(s: Session, movie_id: int, movie_dir: Path | None = None) -> FeatureI
             "observed": num(r.observed),
             "n_posts": r.n_posts,
         }
+    director = _crew(credits, "director")
+    music_director = _crew(credits, "music_director")
+    tmdb = dict(movie.tmdb or {})
+    as_of = str(tmdb.get("release_date") or "")[:10] or None
+    checked = aura_history.tables_available(s)
+    if checked:
+        cfg = load_predictor().aura_predictor.history
+        data = aura_history.load(s)
+        people: list[PersonIn | None]
+        for role, people in (
+            ("lead_actor", [lead, *supporting[:SUPPORTING_MAX]]),
+            ("director", [director]),
+            ("music_director", [music_director]),
+        ):
+            for who in people:
+                if who is not None:
+                    who.aura = aura_history.person(s, data, role, who.name, as_of, cfg, who.tmdb_id)
     return FeatureInputs(
         movie_id=movie_id,
         title=movie.title,
         duration_s=movie.duration_s,
         languages=list(movie.languages or []),
-        tmdb=dict(movie.tmdb or {}),
+        tmdb=tmdb,
         story=dict(movie.story or {}),
         social=dict(movie.social or {}),
         scorecard=dict(sc_row.metrics) if sc_row else None,
@@ -636,11 +671,13 @@ def gather(s: Session, movie_id: int, movie_dir: Path | None = None) -> FeatureI
         songs=songs,
         lead=lead,
         supporting=supporting,
-        director=_crew(credits, "director"),
-        music_director=_crew(credits, "music_director"),
+        director=director,
+        music_director=music_director,
         named_screen_share=(named / total) if total else None,
         shots=n_shots,
         bgm_cues=int(cues or 0),
         bgm_themes=int(themes or 0),
         validation=validation,
+        as_of=as_of,
+        aura_checked=checked,
     )

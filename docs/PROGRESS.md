@@ -27,7 +27,7 @@
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
 | P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
-| P19 | AuraPredictor export + Compare | ✅ done | 2026-12-21 | branch `p19-predictor-compare` → main (`de8d122`) |
+| P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source on branch `p19b-aurapredictor-align` |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
 
@@ -250,8 +250,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-21 | P18 tuned weights never edit YAML: an activated `model_versions` row writes `$AMM_DATA_DIR/tuning/active.json`; `scene_scores` / `audience_model` read it and add its hash to their fingerprints only when active | Versioned and reversible; existing fingerprints are unchanged on the baseline |
 | 2026-12-21 | P18 scatter: hover / focus shows the point and click / Enter opens the Screening Room (the prompt says "hover opens") | Navigating away on hover would make the chart unreadable and is not keyboard-equivalent |
 | 2026-12-21 | `.gitignore` `data/` → `/data/` | The bare pattern hid the tracked `backend/amm/ml/data/audioset_labels.csv`; a fresh clone's worker crashed without it |
-| 2026-12-21 | **P19 was built without the AuraPredictor source.** Neither `../AuraPredictor` nor any other copy is on this machine, and its server (:8082) was not running. Feature names and units come from its tables in the shared DB instead: `movie_prediction_features` columns, `factor_definitions` keys, `india_movies_data_collection`. The `/v1/predict/upcoming` request field names (camelCase, per PLAN §8) and the response shape are configuration in `predictor.yaml` `aura_predictor`. The response parser accepts a list, a `{rating: …}` map, a `data`-nested list or a single prediction | Step 1 of the prompt could not be done as written. When the repo is available, check `aura_predictor.request` / `response` against `api/README.md` and fix the YAML, not the code |
-| 2026-12-21 | `*_hits_last3` / `*_flops_last3` / `*_hit_flop_ratio_last3` reproduce AuraPredictor's values. They count the last 3 prior box-office films (verdict hit / flop; avg counts as neither). The ratio is hits / max(flops, 1), and null when there is neither a hit nor a flop. This was inferred from the value distribution in `movie_prediction_features` (1/2 → 0.5, 3/0 → 3.0, 0/0 → null) | The same names must mean the same numbers. The lead's box-office record is `as_lead` (india_movies); the TMDB acting record is a separate feature (`lead_actor_career_films`) |
+| 2026-12-21 | ~~P19 was built without the AuraPredictor source~~ **Superseded 2026-12-22.** The repo was not on this machine on 2026-12-21, so the names came from its DB tables and the request/response were guessed into config. Once the repo was available (`/work/space/AuraPredictor/AuraPredictor`, commit `eab813d`), the contract was replaced by the real one (see the 2026-12-22 rows) | Kept as history |
+| 2026-12-21 | ~~`*_last3` from `india_movies_data_collection.hit_flop_avg` verdicts, ratio hits / max(flops, 1)~~ **Superseded 2026-12-22.** The ratio formula was right, but the hits and flops were not AuraPredictor's: it tiers by revenue / budget over an `actors_data_collection` filmography | Kept as history |
 | 2026-12-21 | The feature schema (`taxonomy/predictor.yaml`, v1.0.0) is the single source: features, units, ranges, pre/post availability, source stage, AuraPredictor name, the request mapping and the Compare scorecard rows. docs/FEATURES.md "Predictor features" is generated from it (`amm features doc`; a test fails on drift). The rows go into `predictor_feature_catalog` so the SQL view `predictor_features_flat` is self-describing | One place to change, and documentation that cannot go stale |
 | 2026-12-21 | Migration 0013: `predictor_features` gains `stage_version`, `provenance`, `validation`, `prediction`, `updated_at`. New tables `predictor_scene_features`, `predictor_song_features`, `predictor_feature_catalog`, and the view `predictor_features_flat` (one row per movie × feature, `value_num` / `value_text`, group, availability, unit) | The PLAN's table had only a JSONB. A long view needs no change when the schema adds features |
 | 2026-12-21 | Feature values are not silently clamped. At movie level, a clamp is recorded in `provenance.clamped_from`; at scene and song level there is no clamp, and a schema error is reported. A record that fails validation is still written, with its errors, and the stage logs a warning | Scene intensities turned out to be 0–100, not 0–1. A clamp would have hidden that the schema unit was wrong |
@@ -260,8 +260,87 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-21 | The features API computes the record on request when `predictor_export` has not run for the current schema version (`stored: false`) | Compare and the Features tab work for every analysed film without a pipeline run |
 | 2026-12-21 | Compare colours: a new 4-slot categorical series palette (`design/series.ts`, DESIGN §3a), validated with the dataviz validator, plus a dash pattern per slot and direct end labels | The design system had no categorical palette. Emotion and status colours carry meaning |
 | 2026-12-21 | `jsonschema` added as a backend dev dependency | The acceptance test validates exports with an independent JSON Schema validator, not only our own checker |
+| 2026-12-22 | **AuraPredictor alignment from its source** (`AuraPredictor@eab813d`): `services/aura_history.py` ports its `build_features.py` + `history.py` + `handlers.person_movie_count_as_of`. The filmography is `actors_data_collection` joined to `india_movies_data_collection` on (normalised title, year), Indian languages only; a director's comes from the first `directors` entry. Tiers are revenue / budget: above 3 blockbuster, above 2 hit, else flop; blockbusters count as hits. The last 3 prior films count; ratio = hits / flops, hits when there is no flop, null when neither; a named person with no filmography is a debut (0, no ratio). `*_movie_count` is new, from the table's `<slot>_movie_count` columns. Thresholds are in `predictor.yaml aura_predictor.history` | Features with AuraPredictor's names must hold its numbers. **Cross-checked against AuraPredictor's own code on current data: 5,690 person histories over 2,884 films, 0 mismatches** |
+| 2026-12-22 | Feature schema **1.1.0**. `aura:` now names only what AuraPredictor's code uses: `movie_prediction_features` columns, model features (`dataset.py`) or request fields. The `factor_definitions` keys were dropped: no AuraPredictor code reads that table. New features: `*_aura_name` (its spelling, or null), `*_movie_count`, `supporting_actors_aura`, `supporting_actors_known`, `production_companies`, `track_record_as_of`. `lead_actor_prior_hit_rate` / `director_prior_hit_rate` / `ensemble_avg_prior_hit_rate` stay as **our** verdict-based measures, without AuraPredictor names | A shared name has to mean a shared definition |
+| 2026-12-22 | Names are sent in AuraPredictor's spelling: by TMDB id in `actors_data_collection`, then exact, then letters only, against its people columns. A person it does not have is sent as credited, and the UI says it will treat them as unknown | AuraPredictor matches names exactly; a misspelt star scores as an unknown |
+| 2026-12-22 | `/v1/predict/upcoming` uses its real contract: `budget` (> 0, **US dollars**, as `india_movies_data_collection` stores money) and `runtime` are required; `cbfcRating` (our indicative band → U / UA / A, labelled an estimate), `productionCompany` (TMDB) and `ratings` are sent. **`ratings` = its defaults 4 / 6 / 8 plus our virtual-audience rating**, so AuraPredictor scores our rating itself instead of us picking the nearest band. The response is `predictions[{rating, revenue, low, high}]`, `notes`, `modelVersion`; health is `/healthz`; a 503 (untrained model) is `unavailable`. The shape-guessing parser was removed | Verified by sending our real request through AuraPredictor's own FastAPI app (`UpcomingMovieRequest` / `UpcomingMovieResponse`, model stubbed): every field reached its handler under the right name |
 
 ## Hand-off notes (latest first)
+
+### P19b — AuraPredictor alignment from its source (2026-12-22)
+
+The AuraPredictor repo became available (`/work/space/AuraPredictor/AuraPredictor`, `eab813d`).
+Step 1 of P19 was redone against it, and everything that depended on guesses was fixed.
+
+**Built / changed**
+- `services/aura_history.py`: AuraPredictor's cast and crew history, ported exactly (decisions
+  log). It covers filmography, prior films, last-3 hits and flops by revenue / budget, the ratio,
+  `*_movie_count`, and name resolution to its spelling. Each person's last 3 films, with tiers, are
+  in the feature's provenance.
+- Schema **1.1.0** (143 movie features):
+  - The AuraPredictor-named features now use its definitions.
+  - `aura:` covers only names AuraPredictor really uses.
+  - New: `*_aura_name`, `*_movie_count`, `supporting_actors_aura` / `_known`,
+    `production_companies`, `track_record_as_of`.
+  - FEATURES.md is regenerated.
+- `services/aura_predictor.py` was rewritten to the real `/v1/predict/upcoming` contract:
+  - required budget and runtime
+  - `cbfcRating`, `productionCompany`, and `ratings` including ours
+  - `predictions` with `notes` and `modelVersion`
+  - `/healthz`
+  - 503 means `unavailable`, and pydantic 422 errors become readable reasons
+- **UI:**
+  - Budget (USD) is required.
+  - New Certificate and Production company fields.
+  - Each name shows how it was matched.
+  - The header says which ratings will be scored.
+  - The result shows the predicted gross for our rating with its band, a per-rating table
+    (gross, low, high), AuraPredictor's notes and its model version, plus a "has no trained model"
+    state.
+- Fixtures: `backend/tests/fixtures/aurapredictor/predict_upcoming.json` holds AuraPredictor's
+  documented example request and response, its 422 and 503 bodies, its request field list, and
+  the request it accepted for Satyavan Savitri.
+
+**Verify**
+- `make test`: backend 426 passed, 2 skipped; frontend 233 passed. `make lint` is clean.
+- `uv run amm features export --movie 1` checks a film against the schema;
+  `uv run amm features export --movie 1 --queue` runs the stage.
+
+**Recorded (Satyavan Savitri, job #12, 2026-12-22)**
+- Job #12 ran only `predictor_export`; the other 45 stages were skipped. No LLM calls.
+- **Validation:** valid against schema 1.1.0, 138 of 143 features filled. The export also passes
+  `jsonschema` with 0 errors (1 movie, 84 scene and 4 song records).
+- **Lead Keerthy Suresh:** matched by TMDB id. 15 prior films in AuraPredictor's data; last 3
+  before 2026-11-20 are Baby John (2024, flop), Kalki 2898-AD (2024, flop) and Maamannan (2023,
+  hit), so 1 hit / 2 flops, ratio 0.5; career count 37. (Under the old verdict-based numbers it was
+  11 films, 0/2, 0.0.)
+- **Director Praveen S Vijaay:** not in AuraPredictor's data, so a debut there (0 films, no
+  ratio).
+- **Music director Sam C S:** exact match in `india_movies_data_collection.music_director`, career
+  count 76. He has no `actors_data_collection` credits, so his AuraPredictor history is empty
+  (0 films, no ratio), exactly as AuraPredictor computes it. The old 18 films / 0–3 came from
+  another table.
+- **Supporting cast:** 3 of 4 are in its data; Charukesh is not.
+- **Request:** genre "Drama, Crime", runtime 132, language tamil, cbfcRating UA (estimate),
+  productionCompany "Zee Studios, Drumsticks Productions", ratings [4, 5.2, 6, 8].
+- **Contract check:** that request was sent through AuraPredictor's own app with the model stubbed,
+  and every field reached its handler. A bad date returns "releaseDate: Value error, must be a date
+  as YYYY-MM-DD".
+- **Live server:** AuraPredictor is not running here, so the page shows "AuraPredictor is not
+  running".
+- **Cross-check:** the history port against AuraPredictor's `build_features.compute_feature_row`
+  on all 2,884 scoreable films gives 5,690 person histories, 3,715 of them non-empty, and **0
+  mismatches**.
+
+**Known issues**
+- **No live prediction has been made.** AuraPredictor has no virtualenv, trained model
+  (`*.cbm` is gitignored) or `config/secrets.properties` on this machine. To get one:
+  1. In its repo, run `scripts/train_model.py`, then `scripts/serve_api.py`.
+  2. Press Send.
+- The certificate is our indicative band, not a CBFC certificate. The form labels it and lets you
+  edit it.
+- `/v1/budget-risk/upcoming` (max / safe budget, OPPORTUNITY / RISK) takes the same inputs and is
+  not wired up yet. It is a small follow-up if wanted.
 
 ### P19 — AuraPredictor features + Compare (2026-12-21, `de8d122`)
 
@@ -354,14 +433,10 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
   analysed film, so a real comparison waits for a second analysis.
 
 **Deviations / known issues**
-- The AuraPredictor repo was not available (decisions log). **The `/v1/predict/upcoming` field
-  names and response shape are unverified.** The call has been exercised only against mock
-  transports. When the repo or its server is available:
-  1. Read `api/README.md`.
-  2. Adjust `predictor.yaml` `aura_predictor.request` / `response` / `budget_unit`.
-  3. Send one film.
-- The budget unit is unknown (`budget_unit: null`; the form says "in the unit AuraPredictor
-  expects").
+- ~~The AuraPredictor repo was not available, so the `/v1/predict/upcoming` contract was
+  unverified~~. Resolved in P19b (above): it now follows the real contract, checked against
+  AuraPredictor's own app.
+- ~~The budget unit is unknown~~. Resolved in P19b: it is US dollars.
 - Credit OCR noise in music-director credits ("Skip Intro", "UP Next") is avoided by preferring
   the TMDB-linked credit; a film without one may still pick a noisy name. It is editable in the
   form.
