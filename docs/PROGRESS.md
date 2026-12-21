@@ -332,11 +332,36 @@ Step 1 of P19 was redone against it, and everything that depended on guesses was
   on all 2,884 scoreable films gives 5,690 person histories, 3,715 of them non-empty, and **0
   mismatches**.
 
+**Live prediction (2026-12-22)**
+- **AuraPredictor set-up** (its repo, nothing committed there):
+  - `uv venv venv --python 3.11 && uv pip install --python venv/bin/python -r requirements.txt`.
+    Its own tests: 184 passed.
+  - `scripts/train_model.py` (read-only on the DB) took 8 s. Test-set median APE 47.3%, log-MAE
+    0.657, n_test 573. Top importances: budget 11.5, primary_language 9.0, gdp 7.0, rating_10
+    6.9, number_of_screens 6.8, release_event_type 4.0.
+  - Training rewrote the tracked `aurapredictor/artifacts/feature_layout.json` (log_mae,
+    model_version 2026-12-22). It is left uncommitted in that repo.
+  - Serve with `AURA_DB_URL=… venv/bin/python scripts/serve_api.py`, taking `AURA_DB_URL` from
+    our `.env`, so there is no `secrets.properties`. `/healthz` returns `modelLoaded: true`. The
+    budget-risk model is not trained.
+- **Satyavan Savitri:** sent from our app (`POST /api/movies/1/predictor/predict`), status ok in
+  33 ms; stored, and shown on the Features tab.
+  - The budget is **an assumption**: US$4.0M, the median of 81 Tamil films since 2023 in
+    `india_movies_data_collection` (middle half US$1.8M–10.7M). The film is not in its data.
+  - Predicted gross by assumed rating:
+
+    | Rating | Gross | Band |
+    |---|---|---|
+    | 4 | US$1.34M | |
+    | **5.2 (ours)** | **US$1.82M** | **US$0.94M–3.51M** |
+    | 6 | US$2.24M | |
+    | 8 | US$4.80M | |
+
+  - AuraPredictor's notes: rating range assumed 1000; Praveen S Vijaay and Sam C S treated as
+    debuts. Both agree with our `*_aura_name` / history features.
+
 **Known issues**
-- **No live prediction has been made.** AuraPredictor has no virtualenv, trained model
-  (`*.cbm` is gitignored) or `config/secrets.properties` on this machine. To get one:
-  1. In its repo, run `scripts/train_model.py`, then `scripts/serve_api.py`.
-  2. Press Send.
+- ~~No live prediction has been made~~. Done 2026-12-22, see "Live prediction" below.
 - The certificate is our indicative band, not a CBFC certificate. The form labels it and lets you
   edit it.
 - `/v1/budget-risk/upcoming` (max / safe budget, OPPORTUNITY / RISK) takes the same inputs and is
