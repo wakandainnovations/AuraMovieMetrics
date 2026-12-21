@@ -26,7 +26,7 @@
 | P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main (`5a76174`) |
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
-| P18 | Social validation | ✅ done | 2026-12-21 | MERGE_HASH |
+| P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
 | P19 | AuraPredictor export + Compare | ⬜ todo | | |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
@@ -252,7 +252,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P18 — Social validation (2026-12-21, MERGE_HASH)
+### P18 — Social validation (2026-12-21, `88d3ae7`)
 
 **Built**
 - Migration `0012_social_validation`:
