@@ -27,7 +27,7 @@
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
 | P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
-| P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source on branch `p19b-aurapredictor-align` |
+| P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source in `fe678f8` |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
 
@@ -267,7 +267,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P19b — AuraPredictor alignment from its source (2026-12-22)
+### P19b — AuraPredictor alignment from its source (2026-12-22, `fe678f8`)
 
 The AuraPredictor repo became available (`/work/space/AuraPredictor/AuraPredictor`, `eab813d`).
 Step 1 of P19 was redone against it, and everything that depended on guesses was fixed.
