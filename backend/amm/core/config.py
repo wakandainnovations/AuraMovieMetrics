@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     aura_db_url: SecretStr | None = None
     amm_db_schema: str = "movie_metrics"
     amm_aura_predictor_secrets: Path = DEFAULT_PREDICTOR_SECRETS
+    # AuraPredictor's API (P19 "Send to AuraPredictor"); None = taxonomy/predictor.yaml base_url
+    aura_predictor_url: str | None = None
 
     anthropic_api_key: SecretStr | None = None
     tmdb_api_read_access_token: SecretStr | None = None

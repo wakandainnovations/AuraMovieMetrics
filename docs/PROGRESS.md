@@ -27,7 +27,7 @@
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
 | P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
-| P19 | AuraPredictor export + Compare | ⬜ todo | | |
+| P19 | AuraPredictor export + Compare | ✅ done | 2026-12-21 | branch `p19-predictor-compare` → main |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
 
@@ -250,8 +250,122 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-21 | P18 tuned weights never edit YAML: an activated `model_versions` row writes `$AMM_DATA_DIR/tuning/active.json`; `scene_scores` / `audience_model` read it and add its hash to their fingerprints only when active | Versioned and reversible; existing fingerprints are unchanged on the baseline |
 | 2026-12-21 | P18 scatter: hover / focus shows the point and click / Enter opens the Screening Room (the prompt says "hover opens") | Navigating away on hover would make the chart unreadable and is not keyboard-equivalent |
 | 2026-12-21 | `.gitignore` `data/` → `/data/` | The bare pattern hid the tracked `backend/amm/ml/data/audioset_labels.csv`; a fresh clone's worker crashed without it |
+| 2026-12-21 | **P19 was built without the AuraPredictor source.** Neither `../AuraPredictor` nor any other copy is on this machine, and its server (:8082) was not running. Feature names and units come from its tables in the shared DB instead: `movie_prediction_features` columns, `factor_definitions` keys, `india_movies_data_collection`. The `/v1/predict/upcoming` request field names (camelCase, per PLAN §8) and the response shape are configuration in `predictor.yaml` `aura_predictor`. The response parser accepts a list, a `{rating: …}` map, a `data`-nested list or a single prediction | Step 1 of the prompt could not be done as written. When the repo is available, check `aura_predictor.request` / `response` against `api/README.md` and fix the YAML, not the code |
+| 2026-12-21 | `*_hits_last3` / `*_flops_last3` / `*_hit_flop_ratio_last3` reproduce AuraPredictor's values. They count the last 3 prior box-office films (verdict hit / flop; avg counts as neither). The ratio is hits / max(flops, 1), and null when there is neither a hit nor a flop. This was inferred from the value distribution in `movie_prediction_features` (1/2 → 0.5, 3/0 → 3.0, 0/0 → null) | The same names must mean the same numbers. The lead's box-office record is `as_lead` (india_movies); the TMDB acting record is a separate feature (`lead_actor_career_films`) |
+| 2026-12-21 | The feature schema (`taxonomy/predictor.yaml`, v1.0.0) is the single source: features, units, ranges, pre/post availability, source stage, AuraPredictor name, the request mapping and the Compare scorecard rows. docs/FEATURES.md "Predictor features" is generated from it (`amm features doc`; a test fails on drift). The rows go into `predictor_feature_catalog` so the SQL view `predictor_features_flat` is self-describing | One place to change, and documentation that cannot go stale |
+| 2026-12-21 | Migration 0013: `predictor_features` gains `stage_version`, `provenance`, `validation`, `prediction`, `updated_at`. New tables `predictor_scene_features`, `predictor_song_features`, `predictor_feature_catalog`, and the view `predictor_features_flat` (one row per movie × feature, `value_num` / `value_text`, group, availability, unit) | The PLAN's table had only a JSONB. A long view needs no change when the schema adds features |
+| 2026-12-21 | Feature values are not silently clamped. At movie level, a clamp is recorded in `provenance.clamped_from`; at scene and song level there is no clamp, and a schema error is reported. A record that fails validation is still written, with its errors, and the stage logs a warning | Scene intensities turned out to be 0–100, not 0–1. A clamp would have hidden that the schema unit was wrong |
+| 2026-12-21 | `predictor_export` depends on `movie_scorecard` and `social_validation`. Social features are post-release only: `pre_release_only` exports drop them, or blank them in CSV / parquet | PLAN §8: social is never a pre-release feature |
+| 2026-12-21 | `POST …/predictor/predict` always answers 200 with a `status` (ok, unavailable, error, incomplete). Only `ok` results are stored | "Graceful when it doesn't run": the UI shows why, and a failed call never erases the last good band |
+| 2026-12-21 | The features API computes the record on request when `predictor_export` has not run for the current schema version (`stored: false`) | Compare and the Features tab work for every analysed film without a pipeline run |
+| 2026-12-21 | Compare colours: a new 4-slot categorical series palette (`design/series.ts`, DESIGN §3a), validated with the dataviz validator, plus a dash pattern per slot and direct end labels | The design system had no categorical palette. Emotion and status colours carry meaning |
+| 2026-12-21 | `jsonschema` added as a backend dev dependency | The acceptance test validates exports with an independent JSON Schema validator, not only our own checker |
 
 ## Hand-off notes (latest first)
+
+### P19 — AuraPredictor features + Compare (2026-12-21)
+
+**Built**
+- **Feature schema** `taxonomy/predictor.{yaml,py}`, v1.0.0.
+  - Levels: 133 movie features, 24 scene, 21 song.
+  - Movie groups: content, music, star & crew, craft, audience model, social (post-release only).
+  - Validation, a JSON Schema per level, the pre-release filter, and the Markdown generator.
+  - `amm features doc [--check]` regenerates docs/FEATURES.md "Predictor features"; the test
+    fails on drift.
+- **Migration 0013**:
+  - `predictor_features` gains `provenance`, `validation`, `prediction`, `stage_version`,
+    `updated_at`
+  - new `predictor_scene_features`, `predictor_song_features`, `predictor_feature_catalog`
+  - the view `predictor_features_flat`
+- **Services:**
+  - `predictor_features` (gather plus the pure builders)
+  - `predictor_export` (JSON / CSV / parquet, with schema-typed columns)
+  - `aura_predictor` (input mapping, request, tolerant band parser, band choice by our rating,
+    graceful failure)
+  - `compare` (arc resampling, scorecard deltas, feature diff ranked by spread)
+- **Stage** `predictor_export` (cpu, after `movie_scorecard` and `social_validation`). Files go
+  in `<movie>/predictor/`: `features.json` and `{movie,scenes,songs}.{csv,parquet}`.
+- **API** `api/predictor.py` (docs/API.md "Predictor"):
+  - `GET /predictor/schema`, `GET /movies/{id}/features`
+  - `GET|POST /movies/{id}/predictor[/predict]`, `GET /predictor/health`
+  - `GET /compare`
+- **CLI:** `amm features doc|export [--queue]`.
+- **Settings:** `AURA_PREDICTOR_URL` overrides the base URL.
+- **UI:**
+  - **Features tab** `/movies/:id/features`:
+    - schema check and coverage
+    - downloads (JSON, CSV, parquet, scenes, songs; "pre-release only")
+    - **Send to AuraPredictor**: derived inputs with their sources, editable; the user enters the
+      release date and budget; a revenue band table with the band for our rating marked, the
+      reason, and the request sent; a clear "not running" state
+    - the feature table, by group, with search, definitions, units, pre/post badges and source
+      stages
+  - **Compare** `/compare?ids=…`:
+    - picker for 2–4 analysed films, the first is the baseline
+    - overlaid emotional arcs and engagement curves on a 0–100 % story axis (dash-coded, end
+      labels, keyboard crosshair, table view)
+    - scorecard deltas, saying better / worse
+    - song score small multiples
+    - a feature-difference table by group
+  - New design tokens `--series-1…4` (DESIGN §3a).
+
+**Key files**
+- `backend/amm/taxonomy/predictor.{yaml,py}`, `services/{predictor_features,predictor_export,aura_predictor,compare}.py`,
+  `stages/predictor_export.py`, `api/predictor.py`, `db/migrations/versions/0013_predictor_features.py`
+- `frontend/src/features/{predictor,compare}/*`, `lib/api/predictor.ts`, `mocks/predictor.ts`,
+  `design/series.ts`
+
+**Verify**
+- `make test`:
+  - backend: 427 passed, 2 skipped. New: `test_predictor_units.py` (17: schema, last-3 formula,
+    mapping, 4 response shapes, a mock transport for ok / HTTP error / down / no band, Compare
+    helpers, FEATURES.md in sync) and `test_predictor_pipeline.py` (3: stage rows, files, flat
+    view, JSON Schema validation with `jsonschema`, every export format, send ok / down /
+    incomplete, Compare).
+  - frontend: 233 passed (new `compare.test.tsx`, `features.test.tsx`).
+- `make lint` is clean.
+- `uv run amm features export --movie 1` checks a film against the schema;
+  `uv run amm features export --movie 1 --queue` runs the stage.
+- Open `/movies/1/features` and `/compare?ids=1,2`.
+
+**Recorded on real data (Satyavan Savitri, job #11, 2026-12-21)**
+- Job #11 ran only `predictor_export`; every other stage was skipped by fingerprint. No LLM calls.
+- **Validation:** valid against schema 1.0.0. The real export also validates against the
+  published JSON Schema (`jsonschema`, draft 2020-12): 1 movie, 84 scene and 4 song records, 0
+  errors.
+- **Coverage:** 128 of 133 movie features.
+  - Full: content 54/54, music 13/13, craft 10/10, audience 19/19, social 13/13.
+  - Star & crew 19/24. The 5 gaps are the director's box-office record: Praveen S Vijaay has no
+    rows in `india_movies_data_collection`.
+- **Flat view:** 133 rows (116 numeric, 12 text, 5 null).
+- **Values:**
+  - va_rating 5.2, "Mixed"
+  - lead Keerthy Suresh: 11 prior lead films, last 3 = 0 hits / 2 flops, ratio 0.0
+  - music director Sam C S: 18 films, 0 / 3, ratio 0.0
+  - ensemble prior hit rate 0.73
+  - social approval 71.6 (gap +19.6 over predicted), climax 87.4
+- **AuraPredictor inputs:** genre "Drama, Crime", runtime 132, language "tamil", release
+  2026-11-20 (TMDB). With the server down, the predict call returned `unavailable` ("not
+  reachable at http://127.0.0.1:8082 (ConnectError)…"); the UI shows "AuraPredictor is not
+  running".
+- **axe (Playwright, real API):** no violations from P19 pages. The only finding is the shell's
+  existing Jobs button (`label-content-name-mismatch`), not from P19.
+- **Compare** was checked on the mock API with 4 films in both themes. This machine has only one
+  analysed film, so a real comparison waits for a second analysis.
+
+**Deviations / known issues**
+- The AuraPredictor repo was not available (decisions log). **The `/v1/predict/upcoming` field
+  names and response shape are unverified.** The call has been exercised only against mock
+  transports. When the repo or its server is available:
+  1. Read `api/README.md`.
+  2. Adjust `predictor.yaml` `aura_predictor.request` / `response` / `budget_unit`.
+  3. Send one film.
+- The budget unit is unknown (`budget_unit: null`; the form says "in the unit AuraPredictor
+  expects").
+- Credit OCR noise in music-director credits ("Skip Intro", "UP Next") is avoided by preferring
+  the TMDB-linked credit; a film without one may still pick a noisy name. It is editable in the
+  form.
+- `scene_count` (84) includes end-credit scenes, while the scorecard's story stats use 83.
 
 ### P18 — Social validation (2026-12-21, `88d3ae7`)
 

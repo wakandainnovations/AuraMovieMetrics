@@ -69,6 +69,7 @@ def test_builtin_dag_and_profiles_validate() -> None:
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
         "movie_scorecard",  # P17
         "social_link", "social_validation",  # P18
+        "predictor_export",  # P19
     ]  # fmt: skip
     cfg = load_pipeline_config()
     cfg.validate(reg)
@@ -98,6 +99,7 @@ def test_fingerprints_cascade_downstream() -> None:
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
         "movie_scorecard",  # P17
         "social_link", "social_validation",  # P18: downstream of the scorecard
+        "predictor_export",  # P19
     }  # fmt: skip
 
     reg2 = Registry()
@@ -121,7 +123,8 @@ def test_fingerprints_cascade_downstream() -> None:
                     "songs_detect", "song_audio", "song_lyrics", "song_video",
                     "song_scores",  # P15
                     "movie_scorecard",  # P17
-                    "social_link", "social_validation"}  # P18  # fmt: skip
+                    "social_link", "social_validation",  # P18
+                    "predictor_export"}  # P19  # fmt: skip
     assert {n for n in base if base[n] != bumped[n]} == {"audio", "waveform"} | audio_family
 
 
@@ -266,4 +269,5 @@ def test_taxonomy_inputs_refingerprint_only_the_audio_family(
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
         "movie_scorecard",  # P17
         "social_link", "social_validation",  # P18: downstream of the scorecard
+        "predictor_export",  # P19
     }  # fmt: skip

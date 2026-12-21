@@ -1,5 +1,5 @@
 """`amm` command line: serve, worker, analyze, rerun, cancel, jobs, eval-boundaries, benchmark,
-db upgrade, doctor."""
+validate, features, db upgrade, doctor."""
 
 from __future__ import annotations
 
@@ -24,6 +24,11 @@ validate_app = typer.Typer(
     help="Social validation (P18): link posts, tune weights, report.", no_args_is_help=True
 )
 app.add_typer(validate_app, name="validate")
+features_app = typer.Typer(
+    help="AuraPredictor features (P19): export, regenerate docs/FEATURES.md, send.",
+    no_args_is_help=True,
+)
+app.add_typer(features_app, name="features")
 console = Console()
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -404,6 +409,78 @@ def validate_report(
                     f"  {lv['level']}.{lv['metric']} ({lv['predictor']}): n={stt.get('n')} "
                     f"rho={stt.get('spearman')} tau={stt.get('kendall')} {stt.get('note') or ''}"
                 )
+
+
+@features_app.command("doc")
+def features_doc(
+    check: bool = typer.Option(False, "--check", help="Fail when docs/FEATURES.md is stale."),
+) -> None:
+    """Regenerate the "Predictor features" section of docs/FEATURES.md from predictor.yaml."""
+    from amm.taxonomy.predictor import load_predictor, splice_markdown
+
+    path = BACKEND_DIR.parent / "docs" / "FEATURES.md"
+    old = path.read_text() if path.is_file() else "# Features and data sources\n"
+    new = splice_markdown(old, load_predictor())
+    if check:
+        if new != old:
+            console.print("[red]✗[/] docs/FEATURES.md is stale: run `amm features doc`")
+            raise typer.Exit(1)
+        console.print("[green]✓[/] docs/FEATURES.md is up to date")
+        return
+    path.write_text(new)
+    console.print(f"[green]✓[/] wrote {path}")
+
+
+@features_app.command("export")
+def features_export(
+    movie: int = typer.Option(..., "--movie", help="Movie id."),
+    queue: bool = typer.Option(False, "--queue", help="Queue the predictor_export stage instead."),
+) -> None:
+    """Build and validate one film's features now (no job), or queue the stage with --queue."""
+    from amm.core.db import session_scope
+    from amm.core.storage import movie_dir
+    from amm.db.models import Movie
+    from amm.services import predictor_features as pf
+    from amm.stages.predictor_export import validation_report
+    from amm.taxonomy.predictor import load_predictor
+
+    with session_scope() as s:
+        m = s.get(Movie, movie)
+        if m is None:
+            console.print(f"[red]✗[/] movie {movie} not found")
+            raise typer.Exit(2)
+        if queue:
+            from amm.pipeline import default_registry
+            from amm.services import movies as svc
+
+            try:
+                job = svc.rerun_stage(s, default_registry(), m, "predictor_export")
+            except (svc.SubmitError, svc.ConflictError) as exc:
+                console.print(f"[red]✗[/] {exc}")
+                raise typer.Exit(2) from None
+            console.print(f"[green]✓[/] job #{job.id} queued: {', '.join(job.params['stages'])}")
+            return
+        schema = load_predictor()
+        inp = pf.gather(s, movie, movie_dir(get_settings().amm_data_dir, movie))
+    feats, _ = pf.movie_features(inp, schema)
+    rep = validation_report(
+        schema, feats, pf.scene_features(inp, schema), pf.song_features(inp, schema)
+    )
+    cov = rep["coverage"]
+    t = Table(title=f"{inp.title}: features v{schema.version}")
+    for col in ("group", "filled", "total"):
+        t.add_column(col)
+    for g, c in cov["by_group"].items():
+        t.add_row(g, str(c["filled"]), str(c["total"]))
+    console.print(t)
+    errs = rep["errors"] + rep["scene_errors"] + rep["song_errors"]
+    if errs:
+        for e in errs[:20]:
+            console.print(f"[red]✗[/] {e}")
+        raise typer.Exit(1)
+    console.print(
+        f"[green]✓[/] valid against schema {schema.version} ({cov['filled']}/{cov['total']} filled)"
+    )
 
 
 @db_app.command("upgrade")

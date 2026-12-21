@@ -16,6 +16,9 @@ PIPELINE_TABLES = {
     "benchmarks",  # P14: analysed movies marked as references (hit / average / flop)
     "social_posts",  # P18: snapshots of the read-only social posts a movie's links use
     "model_versions",  # P18: tuned-weight versions (proposed / active / retired)
+    "predictor_scene_features",  # P19: scene-level AuraPredictor features
+    "predictor_song_features",  # P19: song-level AuraPredictor features
+    "predictor_feature_catalog",  # P19: predictor.yaml as rows, joined by the flat view
 }
 
 

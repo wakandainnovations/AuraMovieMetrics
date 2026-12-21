@@ -9,16 +9,6 @@ import { useMovie, useMovieTitle } from '@/lib/api';
 
 /* Route skeletons for every page in PLAN.md §9. Each names the prompt that builds it. */
 
-export const ComparePage = () => (
-  <PlannedPage
-    eyebrow="Compare"
-    title="Compare movies"
-    description="Overlay emotional arcs and feature deltas across two or more movies."
-    prompt="P19"
-    layout="compare"
-  />
-);
-
 export const StudioPage = () => (
   <PlannedPage
     eyebrow="Director Studio"
