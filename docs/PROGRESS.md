@@ -287,18 +287,65 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 **Verify**
 - `make test`:
-  - backend: everything passes except the pre-existing
-    `test_story_pipeline.py::test_budget_blocks_the_run_and_can_be_raised`, which fails here
-    because there is no `ANTHROPIC_API_KEY`, so `auto` resolves to Ollama at $0. New:
+  - backend: 406 passed, 2 skipped. With `ANTHROPIC_API_KEY` now in `.env`,
+    `test_budget_blocks_the_run_and_can_be_raised` passes too; it failed while `auto` resolved
+    to Ollama at $0. Tests use a fake key (`conftest.py`), so none reaches the API. New:
     `test_social_units.py` (11), `test_social_pipeline.py` (3, on a fixture source schema with
-    a stand-in LLM) and `test_ollama_provider.py` (5). Last run: 405 passed, 1 failed
-    (that one), 2 skipped.
+    a stand-in LLM) and `test_ollama_provider.py` (5).
   - frontend: 226 passed (new `features/validation/validation.test.tsx`).
 - `make lint` is clean.
 - `uv run amm validate link --movie <id>`, then `uv run amm validate report --movie <id>`; open
   `/validation?movie=<id>`.
 
-**Recorded on real data (Satyavan Savitri, full analysis + AuraSocialMediaService)**
+**Recorded on real data with Claude (Satyavan Savitri, job #7, 2026-12-21)**
+- After `ANTHROPIC_API_KEY` was added, `amm rerun --movie 1 --stage refine_scenes --downstream`
+  re-ran every LLM stage on Claude Sonnet 5.5. That included translate, which now uses Claude
+  (it logged no LLM calls on the first run).
+  - **Spend:** $4.01 of the $10 budget, no errors.
+    - translate: 84 calls, $1.26
+    - scene_understanding: 82 calls, $2.24
+    - roles: $0.16
+    - movie_synthesis: $0.19
+    - refine_scenes: 7 calls, $0.09
+    - song_lyrics: 4 calls, $0.07
+  - **Analysis changes:**
+    - 83 scenes (2 splits)
+    - scorecard 5.0/10 "Mixed", arc "Man in a hole"
+    - logline: "A young advocate who postpones her arranged marriage to practise law … defend
+      her husband in a murder trial …"
+- **Links:** 2,589 in all. Movie 2,183, aspect 208, segment 129, song 58, scene 11. The LLM had
+  nothing ambiguous to decide.
+- **Songs:** unchanged.
+  - Song 2 "Sakkarai Penne": 52 links. Buzz 79.4 against predicted 56.2.
+  - Song 3 "Koodinge": 6 links. Approval 70.8 against 55.3; buzz 20.6 against 51.1.
+  - Songs 1 and 4: unlinked. Claude, like the local model, would not name the songs.
+- **Top scenes:** Claude's scene locations make the matches precise.
+  - S4, "forest stage setting for the Savitri-Yama play", the B&W prologue: the "Black & White
+    Savithri Sequence" (cosine 0.403).
+  - "Courtroom scenes":
+    - S26 (courthouse entrance, inside song 2): 4 links, approval 76.3 against predicted 34.7
+      (the biggest scene miss)
+    - S46 (courtroom): 3 links
+    - S58 (rain, then courtroom): 2 links
+  - S78, a flashback montage: 1 B&W link.
+- **Rank correlation** (`validation_results`, model `baseline`)
+  - scene buzz against memorability: n = 82, Spearman **−0.166**, Kendall **−0.135**. Only 5
+    scenes have posts, so this is mostly ties.
+  - segment approval against segment score: n = 5, Spearman **0.80**, Kendall **0.60** (was 0.30
+    / 0.20 with Ollama)
+- **Film:** approval 71.6, README score 58.6, against a predicted 50.0.
+- **Segments, observed approval against predicted:**
+  - climax 87.4 against 67.2
+  - second half 87.1 against 51.4
+  - interval 84.0 against 59.9
+  - first half 75.0 against 49.0
+  - BGM 66.3 against 50.8
+- **Tuner:** both proposals were `no_gain`.
+  - scene_emotion: leave-one-out mean rho −0.059 → −0.066
+  - audience_stimulus: 0.131 → 0.139, below the gain needed
+  - Nothing was activated.
+
+**Earlier run on Ollama only (jobs #3–#6, before the key was set)**
 - Analysis: job #1 (standard, `ta`) failed at `scene_understanding`. Ollama's default 4,096-token
   context could not hold an image prompt plus the 16,000-token output budget, so the server
   answered HTTP 400, which was reported as "unreachable". Fixed in the provider (`num_ctx` sized
@@ -351,8 +398,10 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 - History rows carry no text, so on this film the post-text matchers (lyric quotes, dialogue,
   names, timestamps) have nothing to read. They are tested on fixture rows. Real links come from
   song videos, their comments and the aspect summaries.
-- Song titles depend on the LLM or credits; with Ollama only, songs stay untitled and link only
-  through lyric-video titles.
+- Song titles depend on credits or the LLM. With no credits, even Claude declines to name this
+  film's songs (title confidence 0.05–0.1; the film is newer than its knowledge), so songs link
+  only through lyric-video titles. A possible follow-up is to offer song_lyrics the release's
+  song-video titles as candidates.
 - The MiniLM embedder must be in the Hugging Face cache (`backend: auto` never downloads it);
   without it, TF-IDF linked no scene on this film.
 - Movie-level correlation needs ≥ 3 analysed films with social data; this machine has one.
