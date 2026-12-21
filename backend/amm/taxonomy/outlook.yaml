@@ -1,0 +1,126 @@
+# Rating outlook and improvement plan (P22). Read by amm/taxonomy/outlook.py.
+#
+# 1. `truth`: where a film's real audience rating comes from, best first.
+# 2. `prior` + `provisional`: the IMDb-style estimate before calibration.
+# 3. `calibration`: when and how our virtual-audience (VA) rating is fitted to real ratings.
+# 4. `improvements`: measurable fixes, each with its rating impact.
+# 5. `strengths`, `expectations`: what worked very well; what a film of its genre usually has.
+#
+# Bump `version` when a rule changes meaning: it is part of every stored outlook.
+version: "1.0.0"
+
+truth:
+  # An entered IMDb rating is the target the estimate is calibrated to. AuraPredictor's
+  # rating_10 (Sacnilk / TMDB, "IMDb-grade") and TMDB's vote average stand in when it is missing,
+  # but only with enough votes to mean something.
+  sources:
+    - {id: imdb, label: IMDb (entered), min_votes: 0}
+    - {id: aura_rating_10, label: "AuraPredictor rating_10", min_rating_range: 100}
+    - {id: tmdb, label: TMDB vote average, min_votes: 50}
+
+prior:
+  # The base rate: rating_10 of well-voted films in the same language in AuraPredictor's data.
+  min_rating_range: 1000     # vote-count band of the films the base rate uses
+  min_films: 20              # fewer films in the language → all Indian languages
+  fallback: {mean: 6.3, sd: 1.1}
+
+provisional:
+  # Used until a calibration is active. A judgement, not a fit: half a point of IMDb-style
+  # rating per VA point around the middle of our scale, anchored on the base rate.
+  va_center: 6.0
+  slope: 0.5
+
+calibration:
+  min_films: 8               # rated films needed for the affine fit (rating ≈ a + b · VA)
+  min_films_components: 30   # …and for refitting the component weights (ridge, LOO)
+  ridge_films: 4.0           # shrinkage towards `provisional`, in "films' worth" of evidence
+  ridge_components: 3.0      # ridge strength for the component fit (standardised inputs)
+  accept_gain: 0.05          # LOO MAE must beat the base rate and the provisional map by this
+  interval_k: 1.25           # shown interval = ± k · LOO MAE (≈ 80 % for these errors)
+
+improvements:
+  target: 65.0               # a 0-100 component below this is a fix with an impact
+  max_items: 10
+  min_impact: 0.05           # VA points; smaller fixes are not listed
+  weakest_scenes: 3          # scenes cited for an engagement / first-act fix
+  # Component id → title and suggestion. {value}, {target}, {scenes}, {detail} are filled in.
+  components:
+    engagement:
+      title: Raise the overall hold on the audience
+      suggestion: "Mean engagement is {value}/100. The weakest stretches are {scenes}: tighten them, end scenes earlier, or cut beats that repeat information."
+    first_act:
+      title: Open faster
+      suggestion: "The first act scores {value}/100 ({detail}). Bring the inciting incident earlier and trim set-up around {scenes}."
+    interval:
+      title: Sharpen the interval block
+      suggestion: "The interval hook scores {value}/100 ({detail}). End the first half on a clearer reveal or reversal, with the music landing on it."
+    climax:
+      title: Make the climax pay off harder
+      suggestion: "The climax scores {value}/100 ({detail}). Let the final confrontation build longer before the resolution, and give the hero the decisive act."
+    craft:
+      title: Lift the weakest craft area
+      suggestion: "Craft averages {value}/100; the weakest area is {detail}. It is weakest around {scenes}."
+    songs:
+      title: Strengthen or re-place the songs
+      suggestion: "Songs average {value}/100; the weakest is {detail}. Rework it, shorten it, or move it out of a tense stretch."
+    variety:
+      title: Widen the emotional range
+      suggestion: "Emotional variety is {value}/100. {detail}"
+    repeat:
+      title: Give the audience more to come back for
+      suggestion: "Repeat value is {value}/100; the weakest part is {detail}. Quotable lines, a memorable set piece or a catchier song lift it."
+  penalties:
+    drag_share:
+      title: Trim the drag scenes
+      suggestion: "{n} scenes ({minutes} min) are where the audience drifts: {scenes}. Trim each to its plot beat, or cut it."
+    sagging_middle:
+      title: Tighten the sagging middle
+      suggestion: "The stretch {span} runs {minutes} min under the film's median. Cut it down, intercut it with the main thread, or move a payoff into it."
+    second_half_drop:
+      title: Hold the second half
+      suggestion: "Engagement drops after the interval ({detail}). Bring a second-half reveal earlier, or trim the slowest stretch near {scenes}."
+
+strengths:
+  good_at: 70.0              # a component at or above this is "worked very well"
+  max_items: 8
+  peaks: 3                   # top engagement peaks listed
+
+# What a film of a genre usually has. Kinds: `type` = a scene type (taxonomy/scene_types.yaml) with
+# confidence ≥ min_confidence in at least `min` scenes; `metric` = a scorecard metric (dotted path in
+# `metrics`) at least `min`; `segment` = a key segment of that kind (story.key_segments, any
+# confidence); `role` = a character with that story role (story.yaml story_roles). `alt` lists
+# other checks that also satisfy it. `all` applies to every film.
+expectations:
+  min_confidence: 0.5
+  genres:
+    all:
+      - {kind: type, id: opening, min: 1, label: A clear opening hook, why: "The first scenes set the promise of the film."}
+      - {kind: type, id: climax, min: 1, alt: [{kind: segment, id: climax}], label: A climax, why: "The story needs a decisive confrontation or resolution."}
+      - {kind: type, id: interval_block, min: 1, alt: [{kind: segment, id: interval_block}], label: An interval block, why: "Indian theatrical films are cut for an interval; the first half should end on a hook."}
+      - {kind: metric, id: whistle_moments, min: 2, label: Crowd moments, why: "Moments the audience cheers or claps are what people retell."}
+    action:
+      - {kind: type, id: hero_intro, min: 1, alt: [{kind: segment, id: hero_intro}], label: A hero introduction, why: "Action films build the hero up before testing them."}
+      - {kind: type, id: fight, min: 2, label: Set-piece fights, why: "The genre promises physical confrontation."}
+      - {kind: type, id: villain_intro, min: 1, alt: [{kind: segment, id: villain_intro}], label: A villain introduction, why: "A strong antagonist makes the hero's win matter."}
+    thriller:
+      - {kind: type, id: twist_reveal, min: 1, label: A twist or reveal, why: "Thrillers trade on information withheld and revealed."}
+      - {kind: type, id: villain_intro, min: 1, alt: [{kind: role, id: villain}], label: A defined antagonist, why: "The threat needs a face or a clear source."}
+      - {kind: type, id: pre_interval_bang, min: 1, alt: [{kind: segment, id: pre_interval_bang}], label: A pre-interval bang, why: "A reversal before the interval keeps the audience in their seats."}
+    drama:
+      - {kind: type, id: emotional_breakdown, min: 1, label: An emotional breaking point, why: "Drama earns its climax through a character breaking or confronting."}
+      - {kind: type, id: family_sentiment, min: 1, label: Relationship stakes, why: "Family or relationship scenes ground the drama."}
+    comedy:
+      - {kind: type, id: comedy_track, min: 3, label: A running comedy track, why: "Comedy needs recurring bits, not one scene."}
+      - {kind: metric, id: stats.comedy_minutes, min: 15, label: Enough comedy time, why: "Less than ~15 minutes of comedy reads as a drama with jokes."}
+    romance:
+      - {kind: type, id: romance, min: 3, label: A romance track, why: "The relationship has to develop on screen."}
+      - {kind: type, id: song, min: 2, label: Songs, why: "Romance in Indian cinema is carried by songs."}
+    family:
+      - {kind: type, id: family_sentiment, min: 2, label: Family sentiment, why: "The genre is built on family scenes."}
+      - {kind: type, id: comedy_track, min: 1, label: Lighter moments, why: "Family films balance sentiment with humour."}
+    horror:
+      - {kind: type, id: twist_reveal, min: 1, label: A reveal, why: "Horror pays off what it withholds."}
+    mythological:
+      - {kind: type, id: hero_buildup, min: 1, label: Elevation of the central figure, why: "Mythological films build their hero as larger than life."}
+    social_message:
+      - {kind: type, id: emotional_breakdown, min: 1, label: An emotional core, why: "A message lands through a character's cost, not a speech."}

@@ -462,6 +462,24 @@ class MovieScorecard(Base, TimestampMixin):
     __table_args__ = (UniqueConstraint("movie_id", "version"),)
 
 
+class RatingTruth(Base, TimestampMixin):
+    """A film's real audience rating (P22), entered by a user: the target the rating outlook is
+    calibrated to. AuraPredictor's rating_10 and TMDB's vote average are read live instead."""
+
+    __tablename__ = "rating_truths"
+
+    movie_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="CASCADE"), primary_key=True
+    )
+    imdb_rating: Mapped[float | None] = mapped_column(Float)
+    imdb_votes: Mapped[int | None] = mapped_column(Integer)
+    imdb_id: Mapped[str | None] = mapped_column(String(16))
+    note: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class PredictorFeatures(Base, TimestampMixin):
     """One movie's AuraPredictor features for one schema version (P19 `predictor_export`):
     `features` is the flat record (taxonomy/predictor.yaml), `provenance` its source stage and

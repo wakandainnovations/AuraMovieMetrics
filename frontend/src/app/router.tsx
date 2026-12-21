@@ -17,6 +17,7 @@ import { HealthPage } from '@/pages/HealthPage';
 import { ComparePage } from '@/features/compare/compare-page';
 import { validateCompareSearch } from '@/features/compare/search';
 import { FeaturesPage } from '@/features/predictor/features-page';
+import { OutlookPage } from '@/features/outlook/outlook-page';
 import { MovieLayout, NotFoundPage, SettingsPage, StudioPage } from '@/pages/planned-pages';
 import { CastCrewPage } from '@/features/credits/cast-page';
 import { ReportPage } from '@/features/report/report-page';
@@ -92,6 +93,7 @@ export const routeTree = rootRoute.addChildren([
       staticData: { crumb: 'Screening Room' },
     }),
     movieChild('/report', 'Report', ReportPage),
+    movieChild('/outlook', 'Outlook', OutlookPage),
     createRoute({
       getParentRoute: () => movieRoute,
       path: '/scenes',

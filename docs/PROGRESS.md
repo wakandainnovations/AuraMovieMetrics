@@ -28,6 +28,7 @@
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
 | P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
 | P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source in `fe678f8` |
+| P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (see hand-off) |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
 
@@ -264,8 +265,48 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-22 | Feature schema **1.1.0**. `aura:` now names only what AuraPredictor's code uses: `movie_prediction_features` columns, model features (`dataset.py`) or request fields. The `factor_definitions` keys were dropped: no AuraPredictor code reads that table. New features: `*_aura_name` (its spelling, or null), `*_movie_count`, `supporting_actors_aura`, `supporting_actors_known`, `production_companies`, `track_record_as_of`. `lead_actor_prior_hit_rate` / `director_prior_hit_rate` / `ensemble_avg_prior_hit_rate` stay as **our** verdict-based measures, without AuraPredictor names | A shared name has to mean a shared definition |
 | 2026-12-22 | Names are sent in AuraPredictor's spelling: by TMDB id in `actors_data_collection`, then exact, then letters only, against its people columns. A person it does not have is sent as credited, and the UI says it will treat them as unknown | AuraPredictor matches names exactly; a misspelt star scores as an unknown |
 | 2026-12-22 | `/v1/predict/upcoming` uses its real contract: `budget` (> 0, **US dollars**, as `india_movies_data_collection` stores money) and `runtime` are required; `cbfcRating` (our indicative band → U / UA / A, labelled an estimate), `productionCompany` (TMDB) and `ratings` are sent. **`ratings` = its defaults 4 / 6 / 8 plus our virtual-audience rating**, so AuraPredictor scores our rating itself instead of us picking the nearest band. The response is `predictions[{rating, revenue, low, high}]`, `notes`, `modelVersion`; health is `/healthz`; a 503 (untrained model) is `unavailable`. The shape-guessing parser was removed | Verified by sending our real request through AuraPredictor's own FastAPI app (`UpcomingMovieRequest` / `UpcomingMovieResponse`, model stubbed): every field reached its handler under the right name |
+| 2026-12-22 | **P22 Rating outlook** (outside PLAN.md; asked for directly): an IMDb-style audience rating = the language **base rate** (median-ish mean of AuraPredictor `rating_10` for films with ≥ 1000 votes; Tamil 6.82 over 170 films) + a mapping of our virtual-audience rating. Until a calibration is active the mapping is **provisional** (outlook.yaml: 0.5 point per VA point around 6.0) and labelled so, with an interval as wide as the base rate's own error (± 1.25 × MAE) | The VA rating is on its own scale (5.2 for a film whose language median is 7.0). A number that claims calibration it does not have would mislead |
+| 2026-12-22 | Ground truth, best first: an **entered IMDb rating** (new table `rating_truths`, migration 0014), then AuraPredictor `rating_10` (vote band ≥ 100), then TMDB vote average (≥ 50 votes). `rating_10` is TMDB / Sacnilk, not strictly IMDb | No IMDb API or dataset is used (no external call); the user enters IMDb ratings, the others are read-only fallbacks |
+| 2026-12-22 | Calibration is a `model_versions` kind `audience_rating`, fitted by `amm rating calibrate`: affine on the VA rating (≥ 8 rated films, shrunk towards the provisional map with 4 films' weight) and ridge over the 8 components + 3 penalties (≥ 30 films). It is proposed only as "improves" when its leave-one-out MAE beats both the base rate and the provisional map by 0.05; activation is explicit. The P18 tuner ignores this kind (its list and activate are restricted to its own kinds) | Few films: a fit must prove itself out of sample before it replaces a judgement |
+| 2026-12-22 | Improvements are **counterfactuals of the scorecard's own rating formula** (one component raised to 65, or one penalty removed), mapped through the same estimate, so each fix's gain is in IMDb-style points and sums are honest (the "potential" is computed jointly, not added). Evidence scenes and timecodes per fix; texts in outlook.yaml. "Missing" is a genre checklist (outlook.yaml `expectations`) against scene types, key segments, story roles and scorecard metrics | Explainable, no new LLM call, and every number traces to the scorecard |
 
 ## Hand-off notes (latest first)
+
+### P22 — Rating outlook: IMDb-style rating, what worked, what is missing, what to fix (2026-12-22)
+
+Asked for directly (not in PLAN.md): predict an IMDb-style overall rating from what the pipeline
+measures, and say what worked very well, what is missing and what can be improved.
+
+**Built**
+- `taxonomy/outlook.yaml` + `outlook.py` (validated): truth sources, base rate, provisional map,
+  calibration rules, improvement texts, strength thresholds, genre expectations.
+- `services/rating_outlook.py`: base rates by language, real-rating candidates, the estimate
+  (provisional / calibrated), calibration (affine / components, leave-one-out), counterfactual
+  improvements, strengths, the genre checklist, and `candidates` (films to analyse next).
+- Migration 0014 `rating_truths`; API `GET /api/movies/{id}/outlook`,
+  `PUT …/outlook/truth`, `GET|POST /api/outlook/calibration`, `…/{vid}/activate`, `…/rollback`,
+  `GET /api/outlook/candidates`; CLI `amm rating show|truth|calibrate|activate|rollback|candidates`.
+- UI: new **Outlook** movie tab (after Report): the rating card, ranked fixes with gains and
+  Screening Room links, strengths + critic notes, the genre checklist, weak spots, calibration
+  progress with a real-rating form and the films to analyse next.
+
+**Verify**: `make test` (backend 440 passed, 2 skipped, incl. 14 new; frontend 235 passed incl. 2 new), `make lint`;
+`uv run amm rating show --movie 1`; open `/movies/1/outlook`.
+
+**Recorded on movie 1 (Satyavan Savitri)**
+- VA 5.2 (Mixed) → **6.4 / 10, likely 5.2–7.6, provisional**; above 35 % of 170 well-voted Tamil
+  films (base rate 6.82, middle half 6.1–7.7). No usable real rating (TMDB 8.0 from 1 vote).
+- Fixes: trim the 10 drag scenes (+0.22), tighten the 26:22–33:01 sag (+0.20), overall engagement
+  (+0.11), open faster (+0.08), repeat value / memorable scenes (+0.08), song 4 (+0.03); all at
+  once ≈ 7.2.
+- Worked: emotional variety 74, climax payoff 72, performance 87 and pacing 81 craft, 3 peaks.
+- Missing (thriller): a pre-interval bang. Antagonist found via the villain role (hidden villain),
+  interval via the key segment.
+
+**Known issues / next**
+- Uncalibrated until ≥ 8 analysed films have real ratings (30 for component weights). Only one
+  film is analysed. `amm rating candidates` lists well-voted Tamil films across rating bands.
+- Genre expectations and the 0.5 provisional slope are judgements to revisit after calibration.
 
 ### P19b — AuraPredictor alignment from its source (2026-12-22, `fe678f8`)
 

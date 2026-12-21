@@ -26,6 +26,7 @@ import { mockShotDetail, mockVisualSummary } from './visual';
 import { mockCosts, mockEstimate, mockStory } from './story';
 import { reportHandlers } from './report';
 import { validationHandlers } from './validation';
+import { outlookHandlers } from './outlook';
 import { predictorHandlers } from './predictor';
 import { mockSongs } from './songs';
 import {
@@ -937,6 +938,7 @@ export function createHandlers(db: MockDb) {
     ),
     ...validationHandlers(() => db.movies),
     ...predictorHandlers(() => db.movies),
+    ...outlookHandlers(() => db.movies),
     http.get('/api/movies', async ({ request }) => {
       await delay(db.latencyMs);
       tick(db);
