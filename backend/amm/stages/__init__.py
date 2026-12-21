@@ -45,6 +45,8 @@ must be registered before it, so keep this order):
         audience_model ─────────────────────────────────────────────────── song_scores ┘
 
     scene_scores + song_scores ─ movie_scorecard                                   (P17)
+    movie_scorecard ─ social_link ─ social_validation                              (P18)
+    movie_scorecard + social_validation ─ predictor_export                         (P19)
 """
 
 # isort: off
@@ -94,5 +96,6 @@ from amm.stages import song_video  # noqa: F401
 from amm.stages import song_scores  # noqa: F401
 from amm.stages import movie_scorecard  # noqa: F401
 from amm.stages import social  # noqa: F401
+from amm.stages import predictor_export  # noqa: F401
 
 # isort: on

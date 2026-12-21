@@ -17,3 +17,4 @@ export * from './songs';
 export * from './screening';
 export * from './report';
 export * from './validation';
+export * from './predictor';

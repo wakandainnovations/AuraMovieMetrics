@@ -913,3 +913,80 @@ Each level is `{level, metric, observed, predictor, points, stats, calibration, 
 - `activate` → `models`. It returns 409 for an `insufficient` proposal and retires the kind's
   previous active version.
 - `rollback`: body `{kind}` → `models`, back to the YAML weights.
+
+## Predictor (P19)
+
+AuraPredictor features (schema in `backend/amm/taxonomy/predictor.yaml`, documented feature by
+feature in docs/FEATURES.md), "Send to AuraPredictor", and Compare. Code: `amm/api/predictor.py`.
+
+### GET /api/predictor/schema?level=movie|scene|song&format=summary|jsonschema
+- `summary` (default): `{version, hash, groups: {id: {label, description}}, levels: {movie|scene|song:
+  [{key, group, type, unit, range, values, avail (pre|post), source, aura, definition}]}}`.
+- `jsonschema`: a draft 2020-12 JSON Schema for one record of `level` (every key required, null
+  allowed, `additionalProperties: false`, ranges as `minimum` / `maximum`, `x-availability`,
+  `x-unit`, `x-group`, `x-source-stage`, `x-aurapredictor`).
+
+### GET /api/movies/{id}/features?format=json|csv|parquet&level=movie|scene|song&pre_release_only=false
+- JSON, movie level: `{schema_version, schema_hash, movie_id, title, computed_at, pre_release_only,
+  post_release_keys, stored, features, provenance: {key: {source, rationale?, clamped_from?}},
+  validation: {valid, errors, scene_errors, song_errors, coverage: {filled, total, by_group}},
+  scenes, songs, prediction}`.
+- `stored: false`: `predictor_export` has not run for this schema version, so the record was
+  computed on request (same code).
+- CSV and parquet: one level per file, as an attachment (`movie-<id>-<features|scenes|songs>[-pre]-v<version>.<ext>`).
+  The leading columns are `movie_id, movie_title, schema_version`, then the schema keys in order.
+  Lists are JSON in CSV and `list<string>` in parquet. Parquet metadata: `amm_schema_version`,
+  `amm_level`.
+- `pre_release_only`: JSON drops the post-release keys. CSV and parquet keep the columns blank, so
+  files stay concatenable.
+- 404 for an unknown movie.
+
+### GET /api/movies/{id}/predictor
+`{movie_id, inputs, sources, missing, user_keys, rating, verdict, request_fields, endpoint,
+budget_unit, last}`.
+
+- `inputs`: `title, genre, lead_actor, supporting_actors, director, music_director, runtime_min,
+  language, release_date, budget`, derived from the features and TMDB.
+- `sources`: where each input came from.
+- `missing`: required inputs that are still empty.
+- `request_fields`: the request body field → input mapping (predictor.yaml `aura_predictor.request`).
+- `last`: the last successful prediction, or null.
+
+### POST /api/movies/{id}/predictor/predict
+Body `{release_date?: "YYYY-MM-DD", budget?: number ≥ 0, overrides?: {input: value}}`. The user's
+values win over the derived ones. It is 422 for a bad date, a negative budget or an unknown input.
+
+It always answers 200, with
+`{status, message, url, request, rating, bands, chosen, why, sources, elapsed_ms?, http_status?}`:
+
+- `status`:
+  - `ok`
+  - `unavailable`: AuraPredictor is down, unreachable or timed out
+  - `error`: AuraPredictor returned an HTTP error, a non-JSON body, or no band
+  - `incomplete`: `missing` lists what to fill in, and nothing is sent
+- `bands`: `[{rating, rating_lo, rating_hi, revenue, low, high, tier, currency}]`, sorted by rating.
+  They are parsed from any of the response shapes listed in predictor.yaml `aura_predictor.response`.
+- `chosen`: the index of the band our virtual-audience rating falls in (else the nearest), and
+  `why` says which.
+- Only an `ok` result is stored, in `predictor_features.prediction`. It survives stage re-runs.
+
+The server is `AURA_PREDICTOR_URL`, else predictor.yaml `base_url` (`http://127.0.0.1:8082`).
+
+### GET /api/predictor/health
+`{reachable, url, status | error}`.
+
+### GET /api/compare?ids=1,2[,3,4]
+`{schema_version, movies, arcs, scorecard, songs, features, groups}`. The first id is the baseline
+for every delta.
+
+- `movies`: `[{id, title, year, poster_url, ready, rating, verdict, arc_shape, runtime_min}]`.
+- `arcs`: `{x: [0…1] (101 points), series: [{movie_id, engagement, fortune}]}`. Each series is
+  resampled onto the share of the story span. It is null when the film has no scorecard.
+- `scorecard`: `[{key, label, unit, better: up|down, values, deltas}]`. The rows are in
+  predictor.yaml `compare.scorecard`.
+- `songs`: `[{movie_id, songs: [{idx, title, start_s, duration_s, song_type, presentation, overall,
+  audio_score, lyrics_score, video_score, placement_score, virality}]}]`.
+- `features`: every movie feature, `{key, group, type, unit, avail, definition, values, deltas,
+  spread}`. `spread` is (max − min) / the schema range, or 0 / 1 for categories. Rows are sorted
+  by spread, largest first.
+- Errors: 422 unless there are 2–4 integer ids; 404 for an unknown movie.

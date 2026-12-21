@@ -14,13 +14,10 @@ import { SongsPage } from '@/features/songs/songs-page';
 import { LibraryPage } from '@/features/library/library-page';
 import { validateLibrarySearch } from '@/features/library/search';
 import { HealthPage } from '@/pages/HealthPage';
-import {
-  ComparePage,
-  MovieLayout,
-  NotFoundPage,
-  SettingsPage,
-  StudioPage,
-} from '@/pages/planned-pages';
+import { ComparePage } from '@/features/compare/compare-page';
+import { validateCompareSearch } from '@/features/compare/search';
+import { FeaturesPage } from '@/features/predictor/features-page';
+import { MovieLayout, NotFoundPage, SettingsPage, StudioPage } from '@/pages/planned-pages';
 import { CastCrewPage } from '@/features/credits/cast-page';
 import { ReportPage } from '@/features/report/report-page';
 import { validateScenesSearch } from '@/features/scenes/scene-filters';
@@ -104,6 +101,7 @@ export const routeTree = rootRoute.addChildren([
     }),
     movieChild('/songs', 'Songs', SongsPage),
     movieChild('/cast', 'Cast & Crew', CastCrewPage),
+    movieChild('/features', 'Features', FeaturesPage),
     createRoute({
       getParentRoute: () => movieRoute,
       path: '/analysis',
@@ -112,7 +110,13 @@ export const routeTree = rootRoute.addChildren([
       staticData: { crumb: 'Analysis' },
     }),
   ]),
-  route('/compare', 'Compare', ComparePage),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/compare',
+    component: ComparePage,
+    validateSearch: validateCompareSearch,
+    staticData: { crumb: 'Compare' },
+  }),
   route('/studio', 'Director Studio', StudioPage),
   createRoute({
     getParentRoute: () => rootRoute,

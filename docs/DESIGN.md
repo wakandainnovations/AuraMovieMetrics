@@ -114,6 +114,26 @@ family and are never used to tell families apart.
 CSS: `rgb(var(--emo-<family>))`, Tailwind `bg-emo-joy`, `text-emo-fear/80`. JS (charts, canvas):
 `emotionColor(family, theme)` with `useTheme()`.
 
+## 3a. Comparison series (P19)
+
+Films compared side by side (Compare page) use a fixed 4-slot categorical palette
+(`src/design/series.ts`, CSS `--series-1…4`, Tailwind `series-1…4`). It is the dataviz reference
+palette's first four slots, in order: blue, orange, aqua, yellow.
+
+- **Fixed slots.** A film keeps its slot when another is added or removed. Slots are never cycled,
+  and a fifth film is not allowed.
+- **Validated** with the dataviz validator, adjacent pairs, for overlaid lines and side-by-side bars:
+  - light on `#FFFFFF`: CVD and normal-vision gates pass
+  - dark on `#13131A`: every gate passes
+- **Second cue.** In light mode, orange, aqua and yellow sit below 3:1 on white. So every series
+  also has a **dash pattern** (solid, dashed, dotted, dash-dot), a **direct label** at the line end,
+  a legend and a table view. Colour is never the only cue.
+- **Not interchangeable with other palettes.** These colours never stand in for emotion families
+  or status. A reordered set (blue, orange, aqua, magenta) failed the CVD gate (deutan ΔE 0.4),
+  which is why yellow stays in slot 4 even though it sits near the UI accent.
+- **Better / worse deltas** in the comparison tables use `ok` / `bad` text, always with an arrow
+  icon and the word "better" or "worse".
+
 ## 3b. Audio palettes (P06)
 
 Source: `src/design/audio.ts`. The ids, labels and order come from `backend/amm/taxonomy/audio.yaml`

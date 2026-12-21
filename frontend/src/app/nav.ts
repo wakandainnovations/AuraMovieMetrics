@@ -69,5 +69,6 @@ export const MOVIE_TABS = [
   { to: '/movies/$movieId/scenes', label: 'Scenes' },
   { to: '/movies/$movieId/songs', label: 'Songs' },
   { to: '/movies/$movieId/cast', label: 'Cast & Crew' },
+  { to: '/movies/$movieId/features', label: 'Features' },
   { to: '/movies/$movieId/analysis', label: 'Analysis' },
 ] as const;

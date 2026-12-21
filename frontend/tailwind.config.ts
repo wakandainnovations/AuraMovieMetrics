@@ -2,6 +2,7 @@ import type { Config } from 'tailwindcss';
 import plugin from 'tailwindcss/plugin';
 
 import { EMOTION_FAMILIES } from './src/design/emotions';
+import { SERIES } from './src/design/series';
 import {
   COLOR_TOKENS,
   MOTION,
@@ -22,6 +23,7 @@ function themeVars(theme: 'dark' | 'light'): Record<string, string> {
   const vars: Record<string, string> = {};
   for (const [k, v] of Object.entries(COLOR_TOKENS[theme])) vars[`--${k}`] = hexToChannels(v);
   for (const f of EMOTION_FAMILIES) vars[`--emo-${f.id}`] = hexToChannels(f.color[theme]);
+  for (const c of SERIES) vars[`--series-${c.id}`] = hexToChannels(c[theme]);
   for (const [k, v] of Object.entries(SHADOWS[theme])) vars[`--shadow-${k}`] = v;
   return vars;
 }
@@ -47,6 +49,7 @@ export default {
       colors: {
         ...Object.fromEntries(colorKeys.map((k) => [k, rgbVar(k)])),
         emo: Object.fromEntries(EMOTION_FAMILIES.map((f) => [f.id, rgbVar(`emo-${f.id}`)])),
+        series: Object.fromEntries(SERIES.map((c) => [String(c.id), rgbVar(`series-${c.id}`)])),
       },
       fontFamily: {
         sans: ['"Inter Variable"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],

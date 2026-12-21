@@ -463,14 +463,69 @@ class MovieScorecard(Base, TimestampMixin):
 
 
 class PredictorFeatures(Base, TimestampMixin):
+    """One movie's AuraPredictor features for one schema version (P19 `predictor_export`):
+    `features` is the flat record (taxonomy/predictor.yaml), `provenance` its source stage and
+    rationale per key, `validation` the schema check, `prediction` the last AuraPredictor call.
+    The view `predictor_features_flat` has one row per movie and feature."""
+
     __tablename__ = "predictor_features"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     movie_id: Mapped[int] = _movie_fk()
     schema_version: Mapped[str] = mapped_column(String(32))
     features: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    stage_version: Mapped[str | None] = mapped_column(String(32))
+    provenance: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    validation: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    prediction: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
     __table_args__ = (UniqueConstraint("movie_id", "schema_version"),)
+
+
+class PredictorSceneFeatures(Base, TimestampMixin):
+    __tablename__ = "predictor_scene_features"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    schema_version: Mapped[str] = mapped_column(String(32))
+    scene_idx: Mapped[int] = mapped_column(Integer)
+    features: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (UniqueConstraint("movie_id", "schema_version", "scene_idx"),)
+
+
+class PredictorSongFeatures(Base, TimestampMixin):
+    __tablename__ = "predictor_song_features"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = _movie_fk()
+    schema_version: Mapped[str] = mapped_column(String(32))
+    song_idx: Mapped[int] = mapped_column(Integer)
+    features: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+    __table_args__ = (UniqueConstraint("movie_id", "schema_version", "song_idx"),)
+
+
+class PredictorFeatureCatalog(Base):
+    """predictor.yaml as rows, per schema version: what each feature in the flat view means."""
+
+    __tablename__ = "predictor_feature_catalog"
+
+    schema_version: Mapped[str] = mapped_column(String(32), primary_key=True)
+    level: Mapped[str] = mapped_column(String(8), primary_key=True)
+    key: Mapped[str] = mapped_column(String(96), primary_key=True)
+    feature_group: Mapped[str] = mapped_column(String(32))
+    type: Mapped[str] = mapped_column(String(16))
+    unit: Mapped[str | None] = mapped_column(Text)
+    range_min: Mapped[float | None] = mapped_column(Float)
+    range_max: Mapped[float | None] = mapped_column(Float)
+    availability: Mapped[str] = mapped_column(String(8))
+    source_stage: Mapped[str] = mapped_column(String(48))
+    aura_name: Mapped[str | None] = mapped_column(String(96))
+    definition: Mapped[str] = mapped_column(Text)
 
 
 class SocialPost(Base, TimestampMixin):
