@@ -20,12 +20,13 @@ import {
   NotFoundPage,
   SettingsPage,
   StudioPage,
-  ValidationPage,
 } from '@/pages/planned-pages';
 import { CastCrewPage } from '@/features/credits/cast-page';
 import { ReportPage } from '@/features/report/report-page';
 import { validateScenesSearch } from '@/features/scenes/scene-filters';
 import { ScenesPage } from '@/features/scenes/scenes-explorer';
+import { validateValidationSearch } from '@/features/validation/search';
+import { ValidationPage } from '@/features/validation/validation-page';
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -113,7 +114,13 @@ export const routeTree = rootRoute.addChildren([
   ]),
   route('/compare', 'Compare', ComparePage),
   route('/studio', 'Director Studio', StudioPage),
-  route('/validation', 'Validation', ValidationPage),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/validation',
+    component: ValidationPage,
+    validateSearch: validateValidationSearch,
+    staticData: { crumb: 'Validation' },
+  }),
   settingsRoute,
   route('/settings/health', 'System health', HealthPage),
   createRoute({

@@ -60,16 +60,27 @@ class SceneScoresStage(Stage):
 
     @classmethod
     def fingerprint_inputs(cls) -> dict[str, str]:
+        from amm.services.tuning import active_hash
         from amm.taxonomy.audience import audience_hash, rubrics_hash
 
-        return {"audience": audience_hash(), "rubrics": rubrics_hash()}
+        out = {"audience": audience_hash(), "rubrics": rubrics_hash()}
+        tuned = active_hash("scene_emotion")
+        if tuned != "baseline":  # only when a tuned version is active (keeps old fingerprints)
+            out["tuning"] = tuned
+        return out
 
     def run(self, ctx: StageContext) -> dict[str, Any]:
         from amm.services.series import read_series, series_relpath
         from amm.taxonomy.audience import load_audience, load_rubrics
 
         cfg: SceneScoresConfig = ctx.config
+        from amm.services.tuning import active_weights
+
         tax, rubrics = load_audience(), load_rubrics()
+        tuned = active_weights("scene_emotion")  # P18 tuner: an activated version wins
+        if tuned:
+            w = {k: float(tuned.get(k, v)) for k, v in tax.scores.emotion.items()}
+            tax = tax.model_copy(update={"scores": tax.scores.model_copy(update={"emotion": w})})
         mid = ctx.movie.id
         ctx.progress(0.05, "loading")
         series: dict[str, dict[str, np.ndarray]] = {}

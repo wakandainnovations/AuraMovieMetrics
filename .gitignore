@@ -6,7 +6,7 @@
 secrets.properties
 
 # --- Data, media, model caches (never commit) ---
-data/
+/data/
 amm-data/
 /backend/data/
 *.mp4

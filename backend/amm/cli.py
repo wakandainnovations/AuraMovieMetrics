@@ -20,6 +20,10 @@ bench_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(bench_app, name="benchmark")
+validate_app = typer.Typer(
+    help="Social validation (P18): link posts, tune weights, report.", no_args_is_help=True
+)
+app.add_typer(validate_app, name="validate")
 console = Console()
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -310,6 +314,96 @@ def benchmark_list() -> None:
                       b["source"], "—" if rbr is None else f"{rbr:.2f}",
                       "yes" if b["scored"] else "no")  # fmt: skip
     console.print(table if items else "no benchmarks (amm benchmark add --movie <id>)")
+
+
+@validate_app.command("link")
+def validate_link(movie: int = typer.Option(..., "--movie", help="Movie id.")) -> None:
+    """Re-read AuraSocialMediaService and re-link + re-validate one film (queues a job)."""
+    from amm.core.db import session_scope
+    from amm.db.models import Movie
+    from amm.pipeline import default_registry
+    from amm.services import movies as svc
+
+    with session_scope() as s:
+        m = s.get(Movie, movie)
+        if m is None:
+            console.print(f"[red]✗[/] movie {movie} not found")
+            raise typer.Exit(2)
+        try:
+            job = svc.rerun_stage(s, default_registry(), m, "social_link", downstream=True)
+        except (svc.SubmitError, svc.ConflictError) as exc:
+            console.print(f"[red]✗[/] {exc}")
+            raise typer.Exit(2) from None
+        console.print(f"[green]✓[/] job #{job.id} queued: {', '.join(job.params['stages'])}")
+
+
+@validate_app.command("tune")
+def validate_tune(
+    kind: list[str] = typer.Option(
+        None, "--kind", help="scene_emotion and/or audience_stimulus (default both)."
+    ),
+    note: str = typer.Option(None, "--note"),
+    activate: bool = typer.Option(False, "--activate", help="Activate proposals that improve."),
+) -> None:
+    """Fit weight proposals on validation + annotation data and print the before/after report."""
+    from amm.core.config import get_settings
+    from amm.core.db import session_scope
+    from amm.services import tuning_run as tr
+
+    st = get_settings()
+    with session_scope() as s:
+        rows = tr.run(s, st, tuple(kind or tr.KINDS), note)
+        for r in rows:
+            rep = r.report or {}
+            console.print(f"[bold]{r.version}[/] ({r.n_samples} samples): {rep.get('status')}")
+            console.print(f"  {rep.get('rationale')}")
+            for k, ch in (rep.get("changes") or {}).items():
+                console.print(f"  {k}: {ch['from']} → {ch['to']}")
+            if activate and rep.get("status") == "improves":
+                tr.activate(s, st, r.id)
+                console.print("  [green]✓[/] activated: re-run scene_scores / audience_model")
+
+
+@validate_app.command("report")
+def validate_report(
+    movie: int = typer.Option(None, "--movie", help="Movie id (default all)."),
+) -> None:
+    """Print rank correlations per level (and across films)."""
+    import json
+
+    from sqlalchemy import select
+
+    from amm.core.config import get_settings
+    from amm.core.db import session_scope
+    from amm.core.storage import movie_dir
+    from amm.db.models import Movie
+    from amm.stages.social import VALIDATION_JSON
+
+    st = get_settings()
+    with session_scope() as s:
+        q = select(Movie).order_by(Movie.id)
+        if movie is not None:
+            q = q.where(Movie.id == movie)
+        for m in s.scalars(q):
+            p = movie_dir(st.amm_data_dir, m.id) / VALIDATION_JSON
+            if not p.is_file():
+                continue
+            doc = json.loads(p.read_text())
+            if not doc.get("available"):
+                console.print(f"#{m.id} {m.title}: no social data")
+                continue
+            f = (doc.get("reception") or {}).get("movie:film") or {}
+            sent = f.get("sentiment") or {}
+            console.print(
+                f"[bold]#{m.id} {m.title}[/]: {(f.get('volume') or {}).get('posts')} posts, "
+                f"approval {sent.get('approval_raw')}, README score {sent.get('readme_score')}"
+            )
+            for lv in doc.get("levels") or []:
+                stt = lv.get("stats") or {}
+                console.print(
+                    f"  {lv['level']}.{lv['metric']} ({lv['predictor']}): n={stt.get('n')} "
+                    f"rho={stt.get('spearman')} tau={stt.get('kendall')} {stt.get('note') or ''}"
+                )
 
 
 @db_app.command("upgrade")

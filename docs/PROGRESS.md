@@ -26,7 +26,7 @@
 | P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main (`5a76174`) |
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
-| P18 | Social validation | ⬜ todo | | |
+| P18 | Social validation | 🟡 built; real-film acceptance pending | 2026-12-21 | branch `p18-social-validation` |
 | P19 | AuraPredictor export + Compare | ⬜ todo | | |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
@@ -237,8 +237,88 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-20 | P17 comparables are computed at request time (z-scored scorecard features across rated films, similarity 1/(1+RMS)), not stored | They change whenever another film is scored; it is cheap with a handful of films |
 | 2026-12-20 | P17 PDF export = the browser print dialog with a print stylesheet (`@media print`, `print:` utilities, the page switches to the light theme on `beforeprint`), not a server-side render | No headless browser dependency; the same page, links and charts |
 | 2026-12-20 | P17 certification band is **indicative only** (violence / language / sensuality / disturbing from scene types, audio events, a word list and the audience mix; no gore or nudity detector) | Stated in the rationale so the UI never presents it as a rating |
+| 2026-12-21 | P18 polarity comes from AuraSentimentAnalyser's labels in `mentions` (joined by platform + post id), not the raw tables' `sentiment_category` / `sentiment_score` | The raw columns are a topic label and an unbucketed score (AuraService says the same) |
+| 2026-12-21 | P18 `film_audience_feedback` rows are weighted "feedback posts" (weight = `post_count` − samples already counted) linked by aspect/subject; their sample mentions inherit the targets | The summary table is the only text-level signal for films whose posts are all history rows (text NULL) |
+| 2026-12-21 | P18 song videos match songs by video title (song part before `|`), else by the title phrase in the song's lyrics; all their comments link to the song | Untitled songs (no credits / LLM) still get their lyric videos |
+| 2026-12-21 | P18 the film's own title spellings are removed before character-name matching | "Sathyavan Savithiri" otherwise linked every title mention to the heroine Savithri |
+| 2026-12-21 | P18 comparisons gate on the **count** of posts with a sentiment (`labelled_n` ≥ 3), not the weighted sum | Weighted sums of a few low-confidence links never reached 3 (song 1 of the real film: 52 posts, weight 0.86) |
+| 2026-12-21 | P18 LLM disambiguation uses Haiku 5.5 at `effort: low` (Ollama `gemma4:e2b` fallback), batched 12, cached, ≤ 240 posts and $1 per run; an LLM error keeps the matcher's links instead of failing | Short classification at volume; validation must never block on the LLM |
+| 2026-12-21 | P18 tuned weights never edit YAML: an activated `model_versions` row writes `$AMM_DATA_DIR/tuning/active.json`; `scene_scores` / `audience_model` read it and add its hash to their fingerprints only when active | Versioned and reversible; existing fingerprints are unchanged on the baseline |
+| 2026-12-21 | P18 scatter: hover / focus shows the point and click / Enter opens the Screening Room (the prompt says "hover opens") | Navigating away on hover would make the chart unreadable and is not keyboard-equivalent |
+| 2026-12-21 | `.gitignore` `data/` → `/data/` | The bare pattern hid the tracked `backend/amm/ml/data/audioset_labels.csv`; a fresh clone's worker crashed without it |
 
 ## Hand-off notes (latest first)
+
+### P18 — Social validation (2026-12-21, branch `p18-social-validation`)
+
+**Built**
+- Migration `0012_social_validation`:
+  - `movies.social`
+  - new `social_posts` (snapshots of linked posts)
+  - `social_links` reworked (`post_id`, `target_key`, `evidence`, unique per post and target)
+  - `validation_results` + `target_key` / `label`
+  - new `model_versions`
+- `taxonomy/social.{yaml,py}`: source mapping, match, transliteration folding, weights,
+  multilingual lexicon, link thresholds, reception, comparison levels, tuner.
+- Services:
+  - `social_source` (read-only queries)
+  - `social_text` (folding, fuzzy quotes, timestamps, clause sentiment)
+  - `social_link` (matchers, dedupe, LLM disambiguation)
+  - `social_segments`, `social_reception`, `social_compare`
+  - `tuning` / `tuning_run`
+- Stages `social_link` (io, after `movie_scorecard`) and `social_validation` (cpu).
+- API `api/validation.py` (docs/API.md "Validation"); CLI `amm validate link|tune|report`.
+- Validation page (`/validation?movie=`):
+  - match card with candidates and Refresh
+  - rank-correlation cards
+  - predicted-vs-observed scatter per level (24 px focusable points, tooltip; click / Enter opens
+    the Screening Room; misses ringed and labelled; table view)
+  - misses with sample posts, linked posts per song, top scenes, characters, segments
+  - across-films table and the model version history (propose / activate / roll back)
+- docs/FEATURES.md: the AuraSocialMediaService mapping and every feature.
+
+**Key files**
+- `backend/amm/services/social_*.py`, `services/tuning*.py`, `stages/social.py`,
+  `api/validation.py`, `llm/prompts/social_link.md`, `taxonomy/social.*`
+- `frontend/src/features/validation/*`, `lib/api/validation.ts`, `mocks/validation.ts`
+
+**Verify**
+- `make test`:
+  - backend: everything passes except the pre-existing
+    `test_story_pipeline.py::test_budget_blocks_the_run_and_can_be_raised`, which fails here
+    because there is no `ANTHROPIC_API_KEY`, so `auto` resolves to Ollama at $0. New:
+    `test_social_units.py` (10) and `test_social_pipeline.py` (3, on a fixture source schema with
+    a stand-in LLM).
+  - frontend: 226 passed (new `features/validation/validation.test.tsx`).
+- `make lint` is clean.
+- `uv run amm validate link --movie <id>`, then `uv run amm validate report --movie <id>`; open
+  `/validation?movie=<id>`.
+
+**Recorded on real data (Sathyavan Savithiri, AuraSocialMediaService)**
+- Match: `tracked_releases` 95 / `managed_entities` 9000033 by folded title, confidence 1.0.
+- Corpus: 2,154 rows (1,625 X, 111 Instagram, 418 YouTube comments, 0 Reddit), all history rows
+  (**no text**). 702 analyser labels, 175 Claude rescores, 26 videos, 26 aspect summaries.
+- The linker on the real corpus runs in 1.3 s. Links by method: entity 2,180, aspect 262, song
+  video comments 59, names 40, feedback 26, song videos 4.
+  - The four song videos (Sakkarai Penne, Koodinge, Maayavi, Rippipee) match by title.
+  - The "courtroom scenes" and "Black & White Savithri sequence" summaries link to scenes by
+    description.
+- Film reception: approval 71.7, README score 58.9 (weighted; unweighted label counts give
+  57.4% × 88 / 100 ≈ 50.5).
+- **Pending**: the film's analysis (job #1, profile standard, `ta`) is still running on this
+  machine; audio separation alone is about 5 h. When `movie_scorecard` is done, run
+  `uv run amm validate link --movie 1` and record here:
+  - the linked posts per song, the top scenes
+  - Spearman / Kendall per level
+  
+  Then merge to main.
+
+**Deviations / known issues**
+- History rows carry no text, so on this film the text matchers (lyrics, dialogue, names,
+  descriptions, timestamps) have nothing to read. They are tested on fixture rows.
+- Movie-level correlation needs ≥ 3 analysed films with social data; this machine has one.
+- No TMDB token: characters may be unnamed, so name links fall back to feedback subjects.
+- The scatter opens the Screening Room on click / Enter, not on hover (decisions log).
 
 ### P17 — Movie Report, Scenes Explorer, Cast & Crew (2026-12-20, `3c8cd6e`)
 

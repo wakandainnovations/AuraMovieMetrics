@@ -32,6 +32,11 @@ purposes:
     effort: medium
     max_tokens: 16000
     expected_output: 2500
+  social_link:                # P18: ambiguous post → song / scene / character (batched)
+    model: {claude: claude-haiku-5-5, ollama: gemma4:e2b}
+    effort: low
+    max_tokens: 4000
+    expected_output: 900
 
 pricing:
   # cache_write: 5-minute cache writes cost 1.25 × input

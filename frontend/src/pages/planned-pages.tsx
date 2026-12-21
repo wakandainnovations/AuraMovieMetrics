@@ -29,16 +29,6 @@ export const StudioPage = () => (
   />
 );
 
-export const ValidationPage = () => (
-  <PlannedPage
-    eyebrow="Validation"
-    title="Social validation"
-    description="Predicted vs real reception from AuraSocialMediaService: scatter, rank correlation, biggest misses, linked posts."
-    prompt="P18"
-    layout="validation"
-  />
-);
-
 export const SettingsPage = () => (
   <PlannedPage
     eyebrow="Settings"

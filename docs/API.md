@@ -848,3 +848,68 @@ Scenes Explorer rows: `{movie_id, rows, facets}`.
   - `emotional_range` (face nuances ≥ 3% of readings: counts, entropy, top nuances)
   - `presence` (on-screen share in 160 slices of the film)
   - `credit` (`PersonCard` with track record)
+
+## Validation (P18)
+
+Social validation against AuraSocialMediaService (read-only). Sources, link methods, reception
+and the tuner are documented in docs/FEATURES.md. Thresholds and weights live in
+`taxonomy/social.yaml`.
+
+### GET /api/movies/{id}/social
+The film's match and reception: `{status, match, candidates, manual, linked_at, corpus, links,
+ready, link_stats, videos, film, songs, top_scenes, characters, segments, aspects, lines}`.
+
+- `status`: `not_run`, `none` (no candidate), `candidates` (none confident enough), `unmatched`
+  (cleared by hand) or `linked`.
+- `match` / `candidates`: `{tracked_release_id, managed_entity_id, entity_name, title,
+  original_title, tmdb_id, release_date, language, keywords, context_terms, confidence, method,
+  evidence}`.
+- `corpus`: rows per table, `labelled`, `with_text` (0 when only history rows exist), `videos`,
+  `feedback`, `rescored`.
+- Each reception entry: `{type, key, id, label, start_s, end_s, posts, labelled (count with a
+  sentiment), labelled_weight, weighted, buzz, approval (shrunk), approval_raw, readme_score,
+  pct_positive, counts, emotions, platforms, methods, time, samples}`. `samples` are up to 4
+  linked posts, `{key, platform, kind, posted_at, text, author, permalink, intent, weight,
+  engagement, sentiment, link: {method, confidence, evidence}, data}`.
+- `songs` are in film order and `top_scenes` by weighted volume (top 10).
+
+### GET /api/movies/{id}/social/posts?target=song:12&limit=20&offset=0
+The linked posts of one target, most confident first: `{target, total, offset, items}`.
+`target` is `<type>:<key>` and the type is one of movie, segment, aspect, scene, song,
+character or utterance (422 otherwise).
+
+### PUT /api/movies/{id}/social/match
+Body `{release_id?, entity_id?, clear?}` picks one of `candidates` (422 otherwise) or clears the
+match. The choice is marked `manual` and kept by later runs. Re-link afterwards with `POST
+/api/movies/{id}/rerun {stage: "social_link", downstream: true}` (the page's Refresh, or `amm
+validate link --movie`).
+
+### GET /api/movies/{id}/validation
+`{movie_id, title, ready, model_version, release_date, match, film, levels}`.
+
+Each level is `{level, metric, observed, predictor, points, stats, calibration, misses}`:
+- `points`: `{type, key, id, label, start_s, end_s, predicted, observed, n_posts, rank_pred,
+  rank_obs, miss}`.
+- `stats`: `{n, spearman, spearman_p, spearman_ci90, kendall, kendall_p, pearson, pearson_p}`, or
+  `{n, spearman: null, note}`.
+- `calibration`: `{bins: [{pred, obs, n, pred_range}], slope, intercept, mae}` for approval.
+- `misses`: points with a rank gap ≥ 25, plus `direction` (`over-predicted` /
+  `under-predicted`) and `samples`.
+
+### GET /api/validation
+`{films, across, models}`.
+
+- `films`: one row per film with a match or validation: `{movie_id, title, year, status, entity,
+  ready, posts, approval, readme_score, model_version, levels: {"song.approval": {n, spearman,
+  kendall, note}, …}}`.
+- `across[metric]`: the movie level across films, `{points, stats, calibration}`.
+- `models`: `{active: {kind: version}, baselines, versions: [{id, kind, version, status, weights,
+  baseline, n_samples, note, created_at, activated_at, report}]}`.
+
+### POST /api/validation/tune · POST /api/validation/versions/{vid}/activate · POST /api/validation/rollback
+- `tune`: body `{kinds?: ["scene_emotion", "audience_stimulus"], note?}` → 201 with `models` plus
+  `proposed` (ids). Each version's `report` has `status` (`improves`, `no_gain` or
+  `insufficient`), `rationale`, `gain_loo`, `changes`, `before`, `after` and `movies`.
+- `activate` → `models`. It returns 409 for an `insufficient` proposal and retires the kind's
+  previous active version.
+- `rollback`: body `{kind}` → `models`, back to the YAML weights.
