@@ -942,38 +942,59 @@ feature in docs/FEATURES.md), "Send to AuraPredictor", and Compare. Code: `amm/a
 - 404 for an unknown movie.
 
 ### GET /api/movies/{id}/predictor
-`{movie_id, inputs, sources, missing, user_keys, rating, verdict, request_fields, endpoint,
-budget_unit, last}`.
+`{movie_id, inputs, sources, missing, user_keys, required, ratings, rating_ceiling, rating, verdict,
+request_fields, endpoint, budget_unit, last}`.
 
-- `inputs`: `title, genre, lead_actor, supporting_actors, director, music_director, runtime_min,
-  language, release_date, budget`, derived from the features and TMDB.
-- `sources`: where each input came from.
-- `missing`: required inputs that are still empty.
+- `inputs`: `title, release_date, language, budget, runtime_min, genre, cbfc_rating,
+  production_company, lead_actor, supporting_actors, director, music_director`, derived from the
+  features and TMDB.
+  - People are in AuraPredictor's spelling where its data has them, because it matches names
+    exactly. Otherwise they are as credited, and AuraPredictor treats them as unknown.
+  - `cbfc_rating` is our indicative band mapped to U / UA / A.
+- `sources`: where each input came from, including how a name was matched.
+- `required`: AuraPredictor's required fields (`title, release_date, language, budget,
+  runtime_min`). `missing` lists those that are still empty, or a non-positive budget or runtime.
+- `ratings`: the assumed ratings that will be scored: AuraPredictor's defaults 4, 6 and 8, plus our
+  virtual-audience rating (one decimal).
+- `rating_ceiling`: AuraPredictor scores every rating above it the same (8.05).
+- `budget_unit`: `USD`, the units of `india_movies_data_collection`.
 - `request_fields`: the request body field → input mapping (predictor.yaml `aura_predictor.request`).
 - `last`: the last successful prediction, or null.
 
 ### POST /api/movies/{id}/predictor/predict
-Body `{release_date?: "YYYY-MM-DD", budget?: number ≥ 0, overrides?: {input: value}}`. The user's
-values win over the derived ones. It is 422 for a bad date, a negative budget or an unknown input.
+Body `{release_date?: "YYYY-MM-DD", budget?: number > 0, overrides?: {input: value}}`. The user's
+values win over the derived ones. It is 422 for a bad date, a budget of 0 or less, or an unknown
+input.
+
+It sends AuraPredictor's `POST /v1/predict/upcoming`. The contract is AuraPredictor's
+`aurapredictor/api/README.md`, recorded in `backend/tests/fixtures/aurapredictor/`. The camelCase
+body is `movieName, releaseDate, language, budget, runtime, genre, cbfcRating, productionCompany,
+leadActor, supportingActors (≤ 4), director, musicDirector, ratings`.
 
 It always answers 200, with
-`{status, message, url, request, rating, bands, chosen, why, sources, elapsed_ms?, http_status?}`:
+`{status, message, url, request, rating, bands, chosen, why, notes, model_version, currency,
+sources, elapsed_ms?, http_status?}`:
 
 - `status`:
   - `ok`
-  - `unavailable`: AuraPredictor is down, unreachable or timed out
-  - `error`: AuraPredictor returned an HTTP error, a non-JSON body, or no band
+  - `unavailable`: AuraPredictor is down or timed out, or answered 503 because its model is not
+    trained
+  - `error`: a 422 (its field errors are in `message`), another HTTP error, a non-JSON body, or no
+    predictions
   - `incomplete`: `missing` lists what to fill in, and nothing is sent
-- `bands`: `[{rating, rating_lo, rating_hi, revenue, low, high, tier, currency}]`, sorted by rating.
-  They are parsed from any of the response shapes listed in predictor.yaml `aura_predictor.response`.
-- `chosen`: the index of the band our virtual-audience rating falls in (else the nearest), and
-  `why` says which.
+- `bands`: AuraPredictor's `predictions` as `[{rating, revenue, low, high, currency}]`, sorted by
+  rating. `revenue` is the predicted gross; `low` / `high` are its out-of-sample error band.
+- `chosen`: the index of our own rating, which AuraPredictor scored. `why` says so, and notes the
+  ceiling when our rating is above it.
+- `notes`: AuraPredictor's notes on every value it assumed or approximated. `model_version` is its
+  `modelVersion`.
 - Only an `ok` result is stored, in `predictor_features.prediction`. It survives stage re-runs.
 
 The server is `AURA_PREDICTOR_URL`, else predictor.yaml `base_url` (`http://127.0.0.1:8082`).
 
 ### GET /api/predictor/health
-`{reachable, url, status | error}`.
+`{reachable, url, status, model_loaded}`, from AuraPredictor's `GET /healthz`, or
+`{reachable: false, url, error}`.
 
 ### GET /api/compare?ids=1,2[,3,4]
 `{schema_version, movies, arcs, scorecard, songs, features, groups}`. The first id is the baseline

@@ -45,14 +45,12 @@ export interface FeatureValidation {
   };
 }
 
+/** One of AuraPredictor's `predictions`: gross revenue for an assumed audience rating. */
 export interface RevenueBand {
-  rating: number | [number, number] | null;
-  rating_lo: number | null;
-  rating_hi: number | null;
+  rating: number;
   revenue: number | null;
   low: number | null;
   high: number | null;
-  tier: string | null;
   currency: string | null;
 }
 
@@ -69,6 +67,11 @@ export interface Prediction {
   why?: string | null;
   missing?: string[];
   sources?: Record<string, string>;
+  /** AuraPredictor's notes on every value it had to assume or approximate. */
+  notes?: string[];
+  model_version?: string | null;
+  currency?: string | null;
+  http_status?: number;
 }
 
 export interface FeaturesResponse {
@@ -91,15 +94,17 @@ export interface FeaturesResponse {
 
 export type PredictorInputKey =
   | 'title'
+  | 'release_date'
+  | 'language'
+  | 'budget'
+  | 'runtime_min'
   | 'genre'
+  | 'cbfc_rating'
+  | 'production_company'
   | 'lead_actor'
   | 'supporting_actors'
   | 'director'
-  | 'music_director'
-  | 'runtime_min'
-  | 'language'
-  | 'release_date'
-  | 'budget';
+  | 'music_director';
 
 export interface PredictorInputs {
   movie_id: number;
@@ -112,6 +117,12 @@ export interface PredictorInputs {
   request_fields: Record<string, PredictorInputKey>;
   endpoint: string;
   budget_unit: string | null;
+  /** Inputs AuraPredictor rejects the request without. */
+  required: PredictorInputKey[];
+  /** Assumed ratings that will be scored: the defaults plus ours. */
+  ratings: number[];
+  /** AuraPredictor scores every rating above this the same. */
+  rating_ceiling: number;
   last: Prediction | null;
 }
 

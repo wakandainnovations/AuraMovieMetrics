@@ -62,7 +62,7 @@ const MOVIE: FeatureMeta[] = [
 ]; // prettier-ignore
 
 export const mockPredictorSchema: PredictorSchemaSummary = {
-  version: '1.0.0',
+  version: '1.1.0',
   hash: 'mockhash',
   groups: {
     content: { label: 'Content', description: 'Story shape, structure and audience emotions.' },
@@ -132,6 +132,10 @@ const SCORECARD: [string, string, 'up' | 'down'][] = [
 const delta = (v: FeatureValue, b: FeatureValue) =>
   typeof v === 'number' && typeof b === 'number' ? r1(v - b) : null;
 
+const round1 = (x: number | null) => (x == null ? null : Math.round(x * 10) / 10);
+const mockRatings = (rating: number | null) =>
+  [...new Set([4, 6, 8, ...(rating == null ? [] : [round1(rating) ?? 0])])].sort((a, b) => a - b);
+
 export function predictorHandlers(movies: () => MovieSummary[]) {
   const find = (id: number) => movies().find((m) => m.id === id);
   const notFound = () => HttpResponse.json({ detail: 'movie not found' }, { status: 404 });
@@ -146,7 +150,7 @@ export function predictorHandlers(movies: () => MovieSummary[]) {
       const features = mockFeatureValues(m);
       const filled = Object.values(features).filter((v) => v != null).length;
       const body: FeaturesResponse = {
-        schema_version: '1.0.0', schema_hash: 'mockhash', movie_id: m.id, title: m.title,
+        schema_version: '1.1.0', schema_hash: 'mockhash', movie_id: m.id, title: m.title,
         computed_at: '2026-12-21T10:00:00Z', pre_release_only: false,
         post_release_keys: ['social_approval', 'tmdb_vote_average'], stored: m.status === 'analyzed',
         features,
@@ -155,7 +159,7 @@ export function predictorHandlers(movies: () => MovieSummary[]) {
           climax_payoff: { source: 'movie_scorecard', rationale: 'climax mean 63 (+10 vs median)' },
         },
         validation: {
-          valid: true, schema_version: '1.0.0', errors: [], scene_errors: [], song_errors: [],
+          valid: true, schema_version: '1.1.0', errors: [], scene_errors: [], song_errors: [],
           coverage: { filled, total: MOVIE.length, by_group: {} },
         },
         scenes: [], songs: [], prediction: predictions.get(m.id) ?? null,
@@ -165,19 +169,26 @@ export function predictorHandlers(movies: () => MovieSummary[]) {
     http.get('/api/movies/:id/predictor', ({ params }) => {
       const m = find(Number(params.id));
       if (!m) return notFound();
+      const rating = m.overall_rating;
       const body: PredictorInputs = {
         movie_id: m.id,
         inputs: {
-          title: m.title, genre: 'Action, Drama', lead_actor: `Lead Actor ${m.id}`,
-          supporting_actors: ['Support A', 'Support B'], director: `Director ${m.id}`,
-          music_director: null, runtime_min: m.duration_s ? Math.round(m.duration_s / 60) : null,
-          language: 'telugu', release_date: null, budget: null,
+          title: m.title, release_date: null, language: 'telugu', budget: null,
+          runtime_min: m.duration_s ? Math.round(m.duration_s / 60) : null, genre: 'Action, Drama',
+          cbfc_rating: 'UA', production_company: 'Mock Studios', lead_actor: `Lead Actor ${m.id}`,
+          supporting_actors: ['Support A', 'Support B'], director: `Director ${m.id}`, music_director: null,
         },
-        sources: { genre: 'TMDB genres', lead_actor: 'feature lead_actor_name', director: 'feature director_name' },
-        missing: ['release_date'], user_keys: ['release_date', 'budget'],
-        rating: m.overall_rating, verdict: m.verdict,
-        request_fields: { genre: 'genre', leadActor: 'lead_actor', director: 'director', releaseDate: 'release_date' },
-        endpoint: 'http://127.0.0.1:8082/v1/predict/upcoming', budget_unit: null,
+        sources: {
+          genre: 'TMDB genres', lead_actor: "AuraPredictor's spelling",
+          director: "credited name; not in AuraPredictor's data, so it is unknown there",
+          cbfc_rating: 'our indicative band UA 13+, not a real certificate',
+        },
+        missing: ['release_date', 'budget'], user_keys: ['release_date', 'budget'],
+        rating, verdict: m.verdict,
+        request_fields: { movieName: 'title', releaseDate: 'release_date', language: 'language', budget: 'budget', runtime: 'runtime_min', leadActor: 'lead_actor' },
+        endpoint: 'http://127.0.0.1:8082/v1/predict/upcoming', budget_unit: 'USD',
+        required: ['title', 'release_date', 'language', 'budget', 'runtime_min'],
+        ratings: mockRatings(rating), rating_ceiling: 8.05,
         last: predictions.get(m.id) ?? null,
       }; // prettier-ignore
       return HttpResponse.json(body);
@@ -188,36 +199,36 @@ export function predictorHandlers(movies: () => MovieSummary[]) {
       const body = (await request.json()) as { release_date?: string; budget?: number };
       const rating = m.overall_rating;
       const base = {
-        request: { ...body, leadActor: `Lead Actor ${m.id}` },
-        rating,
-        bands: [],
-        chosen: null,
-      };
-      if (!body.release_date)
+        request: { movieName: m.title, releaseDate: body.release_date, budget: body.budget, leadActor: `Lead Actor ${m.id}`, ratings: mockRatings(rating) },
+        rating, bands: [], chosen: null, currency: 'USD',
+      }; // prettier-ignore
+      const missing = [
+        ...(body.release_date ? [] : ['release_date']),
+        ...(body.budget ? [] : ['budget']),
+      ];
+      if (missing.length)
         return HttpResponse.json({
           ...base,
           status: 'incomplete',
-          message: 'fill in release_date first',
-          missing: ['release_date'],
+          message: `fill in ${missing.join(', ')} first`,
+          missing,
         });
       if (!predictorUp)
         return HttpResponse.json({
           ...base,
           status: 'unavailable',
           message:
-            'AuraPredictor is not reachable at http://127.0.0.1:8082 (ConnectError). Start its server and try again.',
+            'AuraPredictor is not reachable at http://127.0.0.1:8082 (ConnectError). Start its server (python scripts/serve_api.py) and try again.',
         });
-      const bands = [4, 5, 6, 7, 8, 9].map((lo) => ({
-        rating: [lo, lo + 1] as [number, number], rating_lo: lo, rating_hi: lo + 1,
-        revenue: lo * 12.5, low: lo * 9, high: lo * 16, tier: lo >= 7 ? 'hit' : lo >= 6 ? 'average' : 'flop', currency: 'INR crore',
+      const budget = body.budget ?? 1;
+      const bands = mockRatings(rating).map((r) => ({
+        rating: r, revenue: budget * r * 0.45, low: budget * r * 0.25, high: budget * r * 0.8, currency: 'USD',
       })); // prettier-ignore
-      const hit = bands.findIndex(
-        (b) => rating != null && rating >= b.rating_lo && rating <= b.rating_hi,
-      );
-      const chosen = rating == null ? null : hit >= 0 ? hit : rating < 4 ? 0 : bands.length - 1;
+      const chosen = rating == null ? null : bands.findIndex((b) => b.rating === round1(rating));
       const p: Prediction = {
-        ...base, status: 'ok', bands, chosen, at: '2026-12-21T10:00:00Z',
-        why: rating == null ? 'no virtual-audience rating yet' : `our virtual-audience rating ${rating.toFixed(1)} falls in the ${bands[chosen ?? 0]?.rating_lo}\u2013${bands[chosen ?? 0]?.rating_hi} band`,
+        ...base, status: 'ok', bands, chosen, at: '2026-12-21T10:00:00Z', model_version: '2026-11-14',
+        notes: ['No --rating-range given -- assumed 1000, typical for a well-received telugu film.'],
+        why: rating == null ? 'no virtual-audience rating yet (run the analysis): default scenarios' : `AuraPredictor scored our virtual-audience rating ${round1(rating)?.toFixed(1)} itself`,
       }; // prettier-ignore
       predictions.set(m.id, p);
       return HttpResponse.json(p);
@@ -242,7 +253,7 @@ export function predictorHandlers(movies: () => MovieSummary[]) {
         };
       };
       const body: CompareResponse = {
-        schema_version: '1.0.0',
+        schema_version: '1.1.0',
         movies: list.map((m) => ({
           id: m.id, title: m.title, year: m.year, poster_url: m.poster_url, ready: m.status === 'analyzed',
           rating: m.overall_rating, verdict: m.verdict, arc_shape: mockFeatureValues(m).arc_shape as string | null,

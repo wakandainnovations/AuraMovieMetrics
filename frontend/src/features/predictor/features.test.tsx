@@ -24,7 +24,7 @@ describe('P19 Features page', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Features' })).toBeInTheDocument();
     const check = await screen.findByRole('region', { name: 'Schema check' });
     expect(within(check).getByText('Valid against the schema')).toBeInTheDocument();
-    expect(within(check).getByText('Schema v1.0.0')).toBeInTheDocument();
+    expect(within(check).getByText('Schema v1.1.0')).toBeInTheDocument();
 
     const dl = screen.getByRole('group', { name: 'Download features' });
     expect(within(dl).getByRole('link', { name: 'CSV' })).toHaveAttribute(
@@ -61,10 +61,16 @@ describe('P19 Features page', () => {
     const bands = await within(form).findByRole('table', {
       name: 'Revenue band per assumed rating',
     });
+    // our rating is scored among AuraPredictor's default 4 / 6 / 8 and marked
+    expect(within(bands).getAllByRole('row')).toHaveLength(5);
     const ours = within(bands).getByText('Our rating').closest('tr');
     expect(ours).toHaveAttribute('aria-current', 'true');
-    expect(ours).toHaveTextContent('8–9');
-    expect(within(form).getByText(/falls in the 8–9 band/)).toBeInTheDocument();
+    expect(within(form).getByText(/scored our virtual-audience rating/)).toBeInTheDocument();
+    expect(within(form).getByText(/Predicted gross at our rating/)).toHaveTextContent('$');
+    expect(
+      within(form).getByRole('heading', { name: "AuraPredictor's notes" }),
+    ).toBeInTheDocument();
+    expect(within(form).getByLabelText('Certificate')).toHaveValue('UA');
   });
 
   it('explains when AuraPredictor is not running', async () => {
@@ -72,6 +78,7 @@ describe('P19 Features page', () => {
     renderApp('/movies/2/features');
     const form = await screen.findByRole('region', { name: 'Send to AuraPredictor' });
     await userEvent.type(within(form).getByLabelText('Release date'), '2027-01-14');
+    await userEvent.type(within(form).getByLabelText(/Budget/), '3500000');
     await userEvent.click(within(form).getByRole('button', { name: 'Send to AuraPredictor' }));
     await waitFor(() =>
       expect(within(form).getByText('AuraPredictor is not running')).toBeInTheDocument(),
