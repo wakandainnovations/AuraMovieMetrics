@@ -6,6 +6,7 @@ import io
 import json
 import urllib.error
 import urllib.request
+from email.message import Message
 from typing import Any
 
 import pytest
@@ -64,8 +65,8 @@ def test_http_refusal_is_an_error_with_the_reason_not_an_outage(
             req.full_url,
             400,
             "Bad Request",
-            {},
-            io.BytesIO(b'{"error":"Failed to tokenize"}'),  # type: ignore[arg-type]
+            Message(),
+            io.BytesIO(b'{"error":"Failed to tokenize"}'),
         )
 
     _stub(monkeypatch, refuse)
