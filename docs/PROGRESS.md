@@ -26,7 +26,7 @@
 | P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main (`5a76174`) |
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
-| P18 | Social validation | 🟡 built; real-film acceptance pending | 2026-12-21 | branch `p18-social-validation` |
+| P18 | Social validation | 🟡 built; real-film acceptance pending | 2026-12-21 | branch `p18-social-validation` (`88171f1`) |
 | P19 | AuraPredictor export + Compare | ⬜ todo | | |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
