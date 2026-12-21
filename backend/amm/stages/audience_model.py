@@ -133,9 +133,14 @@ class AudienceModelStage(Stage):
 
     @classmethod
     def fingerprint_inputs(cls) -> dict[str, str]:
+        from amm.services.tuning import active_hash
         from amm.taxonomy.audience import audience_hash
 
-        return {"audience": audience_hash()}
+        out = {"audience": audience_hash()}
+        tuned = active_hash("audience_stimulus")
+        if tuned != "baseline":  # only when a tuned version is active (keeps old fingerprints)
+            out["tuning"] = tuned
+        return out
 
     def run(self, ctx: StageContext) -> dict[str, Any]:
         from amm.taxonomy.audience import load_audience
@@ -229,8 +234,15 @@ class AudienceModelStage(Stage):
     # -- inputs -------------------------------------------------------------------------------
     @staticmethod
     def _params(cfg: AudienceConfig) -> am.Params:
+        from amm.services.tuning import active_weights
+
         d = cfg.model_dump()
         d["stimulus_weights"] = d.pop("stimulus")
+        tuned = active_weights("audience_stimulus")  # P18 tuner: an activated version wins
+        if tuned:
+            d["stimulus_weights"] = {
+                k: float(tuned.get(k, v)) for k, v in d["stimulus_weights"].items()
+            }
         d.pop("shot_novelty_window_s")
         return am.Params(**d)
 

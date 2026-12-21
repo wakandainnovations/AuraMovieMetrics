@@ -16,3 +16,4 @@ export * from './audience';
 export * from './songs';
 export * from './screening';
 export * from './report';
+export * from './validation';

@@ -65,6 +65,8 @@ pipeline:
     song_video: 3
     song_scores: 1
     movie_scorecard: 1
+    social_link: 2
+    social_validation: 1
 
 stages:
   ingest:
@@ -809,6 +811,12 @@ stages:
   movie_scorecard:
     skip_regions: [end_credits]
     presence_bins: 160        # presence strip resolution per character (Cast & Crew)
+  # --- P18: social validation (taxonomy/social.yaml: sources, linking, reception, comparison) ---
+  social_link:
+    provider: auto            # LLM for ambiguous posts: auto (claude with ANTHROPIC_API_KEY, else ollama) | claude | ollama | fixture | none
+    source_schema: null       # null = social.yaml source.schema (public); tests use a fixture schema
+    disambiguate: true
+  social_validation: {}
 
 profiles:
   fast:

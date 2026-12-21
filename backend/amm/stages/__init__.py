@@ -93,5 +93,6 @@ from amm.stages import song_lyrics  # noqa: F401
 from amm.stages import song_video  # noqa: F401
 from amm.stages import song_scores  # noqa: F401
 from amm.stages import movie_scorecard  # noqa: F401
+from amm.stages import social  # noqa: F401
 
 # isort: on

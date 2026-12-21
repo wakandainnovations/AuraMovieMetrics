@@ -1,0 +1,398 @@
+# Social validation (P18, PLAN.md §7): how AuraSocialMediaService rows are read, how posts are
+# linked to our targets, how reception is measured and how predicted and observed are compared.
+# The source tables are READ ONLY (CLAUDE.md). The column mapping is documented in
+# docs/FEATURES.md "Social sources". Every number here is a heuristic until the tuner refits it.
+version: "1.0.0"
+
+# --------------------------------------------------------------------------------------------
+# Sources (read only). `schema` is where the AuraSocialMediaService tables live; tests point it at
+# a throwaway fixture schema. The `*_all` views are live rows ∪ history rows (history rows keep
+# ids, times, engagement and labels but their text is NULL).
+# --------------------------------------------------------------------------------------------
+source:
+  schema: public
+  window_days_before: 60      # teasers, trailers and songs are released weeks ahead
+  window_days_after: 90
+  max_posts: 50000            # per film, newest first
+  exclude_author_types: [irrelevant]
+  platforms:
+    x:
+      table: x_posts_all
+      kind: post
+      id: id
+      text: [text]
+      time: created_at
+      author: author
+      permalink: permalink
+      language: language
+      intent: content_intent
+      author_type: author_type
+      promo: is_promotional
+      repost: is_retweet
+      engagement: {likes: likes_count, comments: comment_count, shares: shares_count, views: views_count}
+    instagram:
+      table: instagram_posts_all
+      kind: post
+      id: id
+      text: [text]
+      time: timestamp
+      author: author
+      permalink: permalink
+      language: language
+      intent: content_intent
+      author_type: author_type
+      promo: is_promotional
+      engagement: {likes: like_count, comments: comments_count, shares: reshare_count, views: views}
+    reddit:
+      table: reddit_posts_all
+      kind: post
+      id: id
+      text: [title, text]
+      time: created_at
+      author: author
+      permalink: permalink
+      language: language
+      intent: content_intent
+      author_type: author_type
+      promo: is_promotional
+      engagement: {likes: score, comments: num_comments}
+    youtube:
+      table: youtube_comments_all
+      kind: comment
+      id: id
+      text: [text]
+      time: published_at
+      author: author
+      permalink: permalink
+      language: language
+      intent: content_intent
+      author_type: author_type
+      promo: is_promotional
+      video_id: video_id
+      video_title: video_title
+      engagement: {likes: likes_count, comments: reply_count}
+  videos:
+    table: youtube_videos
+    id: id
+    video_id: video_id
+    title: title
+    channel: channel_title
+    time: published_at
+    permalink: permalink
+    engagement: {views: view_count, likes: like_count, comments: comment_count}
+  # AuraSentimentAnalyser's per-post labels (POSITIVE / NEUTRAL / NEGATIVE + a 0-100 positivity
+  # score) and review aspect live in `mentions`, joined to a film by `mention_entities`.
+  mentions: {table: mentions_all, entities: mention_entities_all}
+  mention_platforms: {X: x, INSTAGRAM: instagram, REDDIT: reddit, YOUTUBE: youtube}
+  # A second (Claude) scoring pass with relevance and promo flags, where it exists.
+  rescores: {table: claude_mention_scores}
+  # Aspect summaries of a film's posts (liked / disliked, subject, post and people counts).
+  feedback: {table: film_audience_feedback}
+  releases: {table: tracked_releases}
+  entities: {table: managed_entities}
+  keywords: {table: entity_keywords}
+
+# --------------------------------------------------------------------------------------------
+# Matching our movie to tracked_releases / managed_entities
+# --------------------------------------------------------------------------------------------
+match:
+  tmdb_confidence: 1.0        # same TMDB id
+  title_min: 82.0             # folded-title fuzzy ratio (0-100) a candidate needs…
+  year_tolerance: 1           # …and its release year within this of ours (when we know ours)
+  year_bonus: 0.1
+  year_penalty: 0.25
+  auto_accept: 0.8            # a candidate at or above this confidence is linked automatically
+  # words dropped from file-derived titles before matching
+  title_noise: [movie, film, full, hd, uhd, 4k, 1080p, 720p, 480p, tamil, telugu, hindi, malayalam,
+                kannada, web, dl, rip, webrip, bluray, hdrip, x264, x265, hevc, aac, esubs, proper, uncut]
+
+# Transliteration-aware folding for Indian names and lyrics written in Latin script: the same word
+# is spelled many ways ("Sathyavan Savithiri" = "Satyavan Savitri"). Native scripts are first
+# romanised (ISO 15919), then these rules apply in order to the lower-cased text.
+fold:
+  strip_diacritics: true
+  collapse_repeats: true      # "kannaa" → "kana" after vowel folding, "sakkarai" → "sakarai"
+  rules:
+    - [zh, l]
+    - [th, t]
+    - [dh, d]
+    - [kh, k]
+    - [gh, g]
+    - [bh, b]
+    - [ph, p]
+    # Tamil script does not mark voicing: one letter is written d or t, g or k, b or p in
+    # English ("Koodinge" = கூடிங்கே "kūṭiṅkē"), so voiced stops fold to their unvoiced pair.
+    - [d, t]
+    - [g, k]
+    - [b, p]
+    - [ch, c]
+    - [c, s]
+    - [jh, j]
+    - [sh, s]
+    - [w, v]
+    - [z, s]
+    - [ee, i]
+    - [ii, i]
+    - [oo, u]
+    - [uu, u]
+    - [aa, a]
+    - [ou, u]
+    - [ai, ay]
+    - [ey, ay]
+    - [q, k]
+    - [x, ks]
+  # word-final vowels drop ("savitri" = "savithiri" = "savitri"): applied per word after rules
+  drop_final_vowels: true
+  # an i/y between two consonants drops ("savithiri", "savitri" → "savtr"), words > 4 letters
+  drop_inner_i: true
+
+# --------------------------------------------------------------------------------------------
+# Post weights: how much a post counts towards reception
+# --------------------------------------------------------------------------------------------
+weights:
+  intent:                     # content_intent → weight (unknown intents use `default`)
+    organic_opinion: 1.0
+    news_press_coverage: 0.4
+    trade_box_office_update: 0.3
+    fan_amplified_promo: 0.3
+    official_promo: 0.0
+  default: 0.7
+  promo: 0.3                  # × this when the row (or the Claude rescoring pass) flags promotion
+  repost: 0.2                 # × this for a retweet / repost
+  rescored_irrelevant: 0.0    # the Claude pass says it is not about the film
+  # engagement weight = min(cap, 1 + log1p(Σ coeff · count)) (likes, comments, shares, views)
+  engagement: {likes: 1.0, comments: 2.0, shares: 3.0, views: 0.001, cap: 8.0}
+
+# --------------------------------------------------------------------------------------------
+# Sentiment
+# --------------------------------------------------------------------------------------------
+sentiment:
+  # Per post: AuraSentimentAnalyser's label (via `mentions`) when present, else the lexicon below
+  # on the post's text, else unknown. Polarity is −1..1: POSITIVE = score/100, NEGATIVE =
+  # −(1 − score/100), NEUTRAL 0.
+  labels: {POSITIVE: 1, NEUTRAL: 0, NEGATIVE: -1}
+  analyser_confidence: 0.9
+  lexicon_confidence: 0.5
+  lexicon_min_hits: 1
+  # The film score from the AuraSocialMediaService README:
+  #   Score = (Percentage Positive) × (Average Positive Score) / 100
+  # For a target, `approval` is the weighted mean polarity on 0-100, shrunk towards the film's
+  # own approval with `shrink_k` pseudo-posts, so a target with 2 posts is not called 100.
+  shrink_k: 5.0
+  # Lexicon (lower case; Latin words match whole words after folding, others as substrings).
+  positive: [good, great, super, superb, excellent, awesome, amazing, brilliant, best, fantastic,
+             wonderful, outstanding, masterpiece, mass, semma, sema, vera level, veralevel, theri,
+             mariyadhai, kalakkal, kalakal, gethu, blockbuster, hit, superhit, loved, love, liked,
+             enjoyed, engaging, gripping, thrilling, powerful, fresh, worth, must watch,
+             mustwatch, goosebumps, chills, peak, fire, lit, beautiful, neat, solid, sharp,
+             impressive, praised, career best, nailed, killed it, rocked, bang, banger, cult,
+             classic, adipoli, keka, kirrak, bagundi, accha, zabardast, jhakaas, shandaar, bombat,
+             "🔥", "❤️", "😍", "👏", "💯", "🙌", "🥰", "👌", "🤩", "நல்ல", "அருமை", "சூப்பர்", "செம்ம",
+             "மாஸ்", "மிக அருமை", "బాగుంది", "సూపర్", "बढ़िया", "शानदार"]
+  negative: [bad, worst, boring, bore, bored, mokka, mokkai, dull, slow, lag, lagging, drag,
+             dragging, waste, wasted, flop, disaster, poor, average, mediocre, predictable,
+             cringe, cringy, irritating, annoying, overrated, loud, artificial, weak, disappointed,
+             disappointing, disappointment, sleep, sleepy, tests patience, headache, avoid,
+             skip, outdated, illogical, nonsense, hate, hated, mess, messy, uneven, tiring,
+             tiresome, kadupu, mokkaiya, bakwas, bekar, boru, waste of time, "👎", "😴", "🥱", "🤮",
+             "😡", "🤦", "மொக்க", "மொக்கை", "போர்", "வேஸ்ட்", "బోర్", "बकवास", "बेकार"]
+  negators: [not, "no", never, nothing, dont, "don't", isnt, "isn't", wasnt, "wasn't", illa, illai,
+             "இல்லை", nahi, "नहीं", ledu]
+  intensifiers: [very, so, too, really, extremely, highly, romba, rombha, semma, "ரொம்ப", bahut]
+
+# Emotion mix of a post's text (families of taxonomy/emotions.yaml; `laughter` counts as joy).
+emotions:
+  joy: [fun, funny, comedy, laugh, laughed, lol, lmao, hilarious, enjoyed, entertaining, "😂", "🤣",
+        "😄", "😁", sirippu, "சிரிப்பு", "காமெடி"]
+  love: [love, lovely, romantic, romance, cute, chemistry, melody, melodious, soulful, "❤️", "😍",
+         "🥰", "💕", kadhal, "காதல்"]
+  sadness: [cry, cried, crying, tears, emotional, heartbreaking, heart breaking, moved, touching,
+            melancholy, pain, painful, "😢", "😭", "🥺", kanneer, "கண்ணீர்"]
+  fear: [scary, scared, horror, creepy, terrifying, spine, "😱", bayam, "பயம்"]
+  anger: [angry, rage, furious, anger, "😡", "🤬", kovam, "கோபம்"]
+  surprise: [twist, twists, shock, shocking, shocked, unexpected, surprise, surprising, surprised,
+             mind blowing, mind-blowing, mindblowing, mind boggling, "😮", "😲", "🤯", "ட்விஸ்ட்"]
+  disgust: [disgusting, cringe, cringy, vulgar, gross, "🤮"]
+  heroism: [mass, goosebumps, whistle, whistles, elevation, hero, heroic, swag, terror, intro,
+            "🔥", "💥", "🦁", theri, "மாஸ்"]
+  tension: [thrilling, thriller, gripping, edge of the seat, edge of seat, intense, tense, suspense,
+            racy, nail biting, nail-biting, courtroom]
+  calm: [calm, peaceful, soothing, pleasant, feel good, feelgood, feel-good, soft]
+  devotion: [divine, devotional, god, goddess, amman, "🙏", "அம்மன்"]
+  boredom: [boring, bore, bored, mokka, mokkai, slow, lag, drag, dragging, sleep, sleepy, "😴", "🥱",
+            tests patience]
+
+# --------------------------------------------------------------------------------------------
+# Linking posts to targets (movie / segment / scene / song / character / utterance)
+# --------------------------------------------------------------------------------------------
+link:
+  movie_confidence: 1.0       # every kept post is about the film (the entity match)
+  min_confidence: 0.45        # links below this are dropped (they are logged as near misses)
+  max_links_per_post: 4       # a post links to at most this many non-movie targets
+  song:
+    title_min: 86.0           # folded partial ratio of a song title in the text / video title
+    lyric_min: 88.0           # …of a lyric line (≥ min_quote_words words) in the text
+    min_quote_words: 3
+    video_title_min: 80.0     # video title ↔ song title or the song's hook / first lines
+    video_lyric_min: 84.0
+    min_title_chars: 5
+  dialogue:
+    min: 90.0                 # folded partial ratio of a quotable line (romanised / English)
+    min_words: 2               # Tamil / Telugu punch lines are often two words…
+    min_chars: 8               # …so a line also needs this many folded letters
+    min_impact: 0.4           # only lines P07 flagged as punch / quotable / whistle-worthy…
+    max_lines: 400            # …the most impactful of them
+  character:
+    name_min: 92.0            # character or actor name in the text (whole words)
+    min_chars: 4
+  timestamp:
+    pattern: '(?<![\d:])(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?![\d:])'
+    max_s: 1200               # longer offsets are not about a song or trailer
+    song_confidence: 0.85
+    trailer_confidence: 0.6
+    trailer_words: [trailer, teaser, glimpse, promo, sneak peek, first look]
+  embedding:
+    backend: auto             # auto (minilm when its weights are cached, else tfidf) | minilm | tfidf
+    model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+    min_cos: {minilm: 0.38, tfidf: 0.22}   # a scene candidate needs this cosine (per backend)…
+    min_z: 1.8                # …and to stand out from the post's similarity to every scene…
+    min_margin: 0.12          # …or (few scenes, where z cannot reach min_z) beat the next by this
+    min_words: 4              # posts shorter than this are not matched by description
+    # scenes viewers do not describe: end-credit title cards, zero-length tail scenes (opening
+    # credits stay: a prologue often plays under them)
+    min_scene_s: 1.0
+    exclude_regions: [end_credits]
+    top_k: 3
+  ambiguous:
+    margin: 0.08              # the top two candidates of one kind are this close…
+    band: [0.45, 0.72]        # …or the best is in this band: ask the LLM (when available)
+  llm:
+    batch_size: 12            # posts per call
+    max_posts: 240            # per run
+    max_usd: 1.0              # per run, on top of the movie's LLM budget
+    accept: 0.6               # an LLM pick at or above this confidence becomes the link
+  # Segment words: a post (or clause) naming a part of the film links to that segment.
+  segments:
+    first_half: ["first half", "1st half", "1st hlf", "first-half", "fh", "muthal paadhi", "முதல் பாதி"]
+    second_half: ["second half", "2nd half", "2nd hlf", "second-half", "sh", "irandaam paadhi", "இரண்டாம் பாதி"]
+    interval: [interval, intermission, "interval block", "interval bang", "interval twist", "இடைவேளை"]
+    climax: [climax, "pre climax", pre-climax, preclimax, ending, "end twist", "last 20 mins", "last 30 mins", "க்ளைமாக்ஸ்"]
+    songs: [songs, song, album, music, musical, lyrics, "பாடல்"]
+    bgm: [bgm, "background score", "bg score", "background music", rr, "re-recording"]
+  # mentions.review_aspect_category → a target (segment key, or `aspect:<key>`)
+  aspect_categories:
+    FIRST_HALF: first_half
+    SECOND_HALF: second_half
+    CLIMAX: climax
+    MUSIC_SONGS: songs
+    ACTING_CAST_PERFORMANCE: "aspect:performance"
+    LEAD_PAIR: "aspect:lead_pair"
+    STORY: "aspect:story"
+    SCREENPLAY: "aspect:screenplay"
+    DIRECTION: "aspect:direction"
+    RUNTIME: "aspect:runtime"
+    VFX: "aspect:vfx"
+  aspect_confidence: 0.8      # the analyser's aspect label as a link
+  # film_audience_feedback.aspect → how its summary links (its sample posts follow it)
+  feedback:
+    first_half: first_half
+    second_half: second_half
+    interval_scene: interval
+    climax: climax
+    music: songs
+    background_score: bgm
+    lead_performance: character
+    supporting_performance: character
+    comedy: character
+    villain_performance: character
+    scene: scene
+    introduction_scene: scene
+    song: song                # the subject names the song ("Kollipraakku"), else the Songs segment
+    dialogues: "aspect:dialogue"
+    story: "aspect:story"
+    screenplay: "aspect:screenplay"
+    direction: "aspect:direction"
+    pacing: "aspect:pacing"
+    visuals: "aspect:visuals"
+    emotion: "aspect:emotion"
+    action: "aspect:action"
+    message: "aspect:message"
+    overall: movie
+    other: movie
+  feedback_confidence: 0.85
+  # Segment spans in the film (scene types from P13 first, else these shares of the story)
+  climax_types: [climax, pre_climax]
+  interval_types: [interval_block, pre_interval_bang]
+  climax_share: 0.18          # fallback: the last 18% of the story
+  interval_window_s: 420      # fallback: scenes ending within 7 min before the interval point
+  # Words added to a scene's description from what P12 measured, so "the black & white sequence"
+  # can find it: mean shot saturation at or under this reads as black and white.
+  visual_cues:
+    bw_saturation_max: 0.07
+    bw_words: "black and white, black & white, b&w, monochrome, colourless"
+
+# --------------------------------------------------------------------------------------------
+# Time profile of a target's posts, by day relative to the release date
+# --------------------------------------------------------------------------------------------
+time_profile:
+  days_before: 30
+  days_after: 30
+  phases:                     # inclusive day ranges (release day = 0)
+    pre_release: [-60, -1]
+    opening_weekend: [0, 3]
+    first_week: [4, 7]
+    later: [8, 90]
+
+# --------------------------------------------------------------------------------------------
+# Predicted vs observed
+# --------------------------------------------------------------------------------------------
+compare:
+  min_posts: 3                # a target needs this many posts with a sentiment to be compared
+  min_targets: 3              # a correlation needs this many targets
+  calibration_bins: 4
+  misses: 6
+  sample_posts: 4             # linked posts shown with each miss
+  # What is compared, per level. `predicted` names a predictor (services/social_compare.py
+  # registry); `observed` is approval (sentiment, 0-100) or buzz (share of weighted volume, %).
+  levels:
+    scene:
+      - {metric: approval, predicted: scene_emotion, observed: approval}
+      - {metric: buzz, predicted: scene_memorability, observed: buzz}
+    song:
+      - {metric: approval, predicted: song_overall, observed: approval}
+      - {metric: buzz, predicted: song_virality, observed: buzz}
+    character:
+      - {metric: approval, predicted: character_performance, observed: approval}
+      - {metric: buzz, predicted: character_presence, observed: buzz}
+    segment:
+      - {metric: approval, predicted: segment_score, observed: approval}
+    movie:
+      - {metric: approval, predicted: movie_rating, observed: approval}
+      - {metric: readme_score, predicted: movie_rating, observed: readme_score}
+  # segment / aspect → the scorecard number it is compared with (services/social_compare.py)
+  segment_predictors:
+    first_half: first_half_engagement
+    second_half: second_half_engagement
+    interval: interval_hook
+    climax: climax_payoff
+    songs: songs_block
+    bgm: craft_sound
+    "aspect:performance": craft_performance
+    "aspect:dialogue": craft_dialogue
+    "aspect:screenplay": craft_pacing
+    "aspect:pacing": craft_pacing
+    "aspect:direction": movie_rating
+
+# --------------------------------------------------------------------------------------------
+# Tuner: refits weights on validation + annotation targets (versioned; never edits this file)
+# --------------------------------------------------------------------------------------------
+tune:
+  min_samples: 6              # targets needed to fit a kind
+  l2: 0.6                     # pull towards the current weights (few samples)
+  max_weight_ratio: 4.0       # a weight may move to at most 4× / ¼ of its current value
+  accept_gain: 0.02           # leave-one-out Spearman must improve by this to be proposed as better
+  annotation_weight: 2.0      # a human rating counts as this many social targets
+  kinds:
+    scene_emotion: {targets: [approval, buzz, rating]}
+    audience_stimulus: {targets: [buzz, approval, rating]}
+    rating: {targets: [approval], min_samples: 5}

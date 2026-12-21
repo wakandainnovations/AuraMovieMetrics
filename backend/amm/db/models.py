@@ -59,6 +59,9 @@ class Movie(Base, TimestampMixin):
     # P13: LLM spend cap (None = models.yaml default) and the story: roles, key segments, synthesis
     llm_budget_usd: Mapped[float | None] = mapped_column(Float)
     story: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P18: the AuraSocialMediaService match (tracked_release / managed_entity ids, method,
+    # confidence, candidates; `manual` when a person picked it)
+    social: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -470,40 +473,128 @@ class PredictorFeatures(Base, TimestampMixin):
     __table_args__ = (UniqueConstraint("movie_id", "schema_version"),)
 
 
+class SocialPost(Base, TimestampMixin):
+    """A snapshot of one read-only AuraSocialMediaService post used for a movie (P18): the text
+    excerpt, engagement, the sentiment and emotion mix we derived, and its reception weight."""
+
+    __tablename__ = "social_posts"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="CASCADE"), nullable=False
+    )
+    source_table: Mapped[str] = mapped_column(String(48))  # x_posts, youtube_comments, …
+    source_post_id: Mapped[str] = mapped_column(String(160))
+    platform: Mapped[str] = mapped_column(String(16))  # x | instagram | reddit | youtube
+    kind: Mapped[str] = mapped_column(String(16))  # post | comment | video | feedback
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    text: Mapped[str | None] = mapped_column(Text)
+    author: Mapped[str | None] = mapped_column(Text)
+    permalink: Mapped[str | None] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(16))
+    intent: Mapped[str | None] = mapped_column(String(32))  # organic_opinion, official_promo…
+    aspect: Mapped[str | None] = mapped_column(String(32))  # mentions.review_aspect_category
+    weight: Mapped[float] = mapped_column(Float, server_default="1")  # reception weight
+    eng_weight: Mapped[float] = mapped_column(Float, server_default="1")  # engagement weight
+    engagement: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    sentiment: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    emotions: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "movie_id",
+            "source_table",
+            "source_post_id",
+            name="uq_social_posts_movie_id_source_table_source_post_id",
+        ),
+        Index("ix_social_posts_movie_posted", "movie_id", "posted_at"),
+    )
+
+
 class SocialLink(Base, TimestampMixin):
-    """Links a post in a read-only AuraSocialMediaService table to one of our targets."""
+    """Links a post in a read-only AuraSocialMediaService table to one of our targets.
+    `target_key` is the target id as text, or a segment key (first_half, climax, songs…)."""
 
     __tablename__ = "social_links"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     movie_id: Mapped[int] = _movie_fk()
+    post_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("social_posts.id", ondelete="CASCADE")
+    )
     source_table: Mapped[str] = mapped_column(String(48))  # x_posts, youtube_comments, …
-    source_post_id: Mapped[str] = mapped_column(String(128))
-    target_type: Mapped[str] = mapped_column(String(16))  # movie|scene|song|character|utterance
+    source_post_id: Mapped[str] = mapped_column(String(160))
+    # movie | segment | scene | song | character | utterance
+    target_type: Mapped[str] = mapped_column(String(16))
     target_id: Mapped[int | None] = mapped_column(BigInteger)
+    target_key: Mapped[str | None] = mapped_column(String(64))
     link_method: Mapped[str | None] = mapped_column(String(32))
     confidence: Mapped[float] = mapped_column(Float)
-    sentiment: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    sentiment: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # link-level
+    evidence: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
 
     __table_args__ = (
-        UniqueConstraint("source_table", "source_post_id", "target_type", "target_id"),
+        UniqueConstraint(
+            "movie_id",
+            "source_table",
+            "source_post_id",
+            "target_type",
+            "target_key",
+            name="uq_social_links_post_target",
+        ),
         Index("ix_social_links_target", "movie_id", "target_type", "target_id"),
+        Index("ix_social_links_post", "post_id"),
     )
 
 
 class ValidationResult(Base, TimestampMixin):
+    """Predicted vs observed for one target and metric (P18 `social_validation`)."""
+
     __tablename__ = "validation_results"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     movie_id: Mapped[int] = _movie_fk()
     target_type: Mapped[str] = mapped_column(String(16))
     target_id: Mapped[int | None] = mapped_column(BigInteger)
+    target_key: Mapped[str | None] = mapped_column(String(64))
+    label: Mapped[str | None] = mapped_column(Text)
     metric: Mapped[str] = mapped_column(String(64))
     predicted: Mapped[float | None] = mapped_column(Float)
     observed: Mapped[float | None] = mapped_column(Float)
     n_posts: Mapped[int] = mapped_column(Integer, server_default="0")
     details: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     model_version: Mapped[str | None] = mapped_column(String(32))
+
+    __table_args__ = (
+        Index("ix_validation_results_movie_target", "movie_id", "target_type", "metric"),
+    )
+
+
+class ModelVersion(Base, TimestampMixin):
+    """A version of the tuned weights (P18 tuner): proposed → active → retired. `baseline` holds
+    the YAML values at fit time and `report` the before/after metrics."""
+
+    __tablename__ = "model_versions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    version: Mapped[str] = mapped_column(String(48))
+    status: Mapped[str] = mapped_column(String(16), server_default="proposed")
+    weights: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    baseline: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    report: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    n_samples: Mapped[int] = mapped_column(Integer, server_default="0")
+    note: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (UniqueConstraint("version", name="uq_model_versions_version"),)
 
 
 class Annotation(Base, TimestampMixin):

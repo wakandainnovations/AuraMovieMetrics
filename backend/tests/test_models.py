@@ -14,6 +14,8 @@ PIPELINE_TABLES = {
     "regions",  # P05: opening/end credits and title card spans (used by P08)
     "audio_segments",  # P06: per-frame audio class runs (speech / singing / music / ...)
     "benchmarks",  # P14: analysed movies marked as references (hit / average / flop)
+    "social_posts",  # P18: snapshots of the read-only social posts a movie's links use
+    "model_versions",  # P18: tuned-weight versions (proposed / active / retired)
 }
 
 
