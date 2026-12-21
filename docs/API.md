@@ -1011,3 +1011,32 @@ for every delta.
   spread}`. `spread` is (max − min) / the schema range, or 0 / 1 for categories. Rows are sorted
   by spread, largest first.
 - Errors: 422 unless there are 2–4 integer ids; 404 for an unknown movie.
+
+## Outlook (P22)
+
+An IMDb-style audience rating for a film and what to change to raise it
+(`backend/amm/services/rating_outlook.py`, rules in `taxonomy/outlook.yaml`).
+
+### GET /api/movies/{id}/outlook
+Computed on request. `estimate` {value, low, high, status provisional|calibrated, model_version,
+va_rating, base_rate, percentile, why, vs_truth?} (null with `why` when the scorecard has not run);
+`truth` {best, candidates[]} (imdb entered › AuraPredictor rating_10 › TMDB, each `usable` or not);
+`readiness` {rated_films, needed, still_needed, calibration}; `strengths[]`; `improvements[]`
+{rank, id, kind component|penalty, title, area, current, target, suggestion, moments[],
+impact_va, impact_rating}; `potential`; `expectations` {genre, items[], missing[]};
+`critic` {what_worked, what_didnt}.
+
+### PUT /api/movies/{id}/outlook/truth
+Body `{imdb_rating: 1–10 | null, imdb_votes?, imdb_id? (tt…), note?}`; null clears it. Returns the
+outlook. 422 on out-of-range values.
+
+### GET /api/outlook/calibration · POST /api/outlook/calibration
+Status (active version, recent versions, rated films, films needed) · fit a proposed
+`audience_rating` version (`insufficient` below the minimum; `report.status` improves|no_gain).
+
+### POST /api/outlook/calibration/{vid}/activate · POST /api/outlook/calibration/rollback
+409 when the version is `insufficient`. Rollback returns to the provisional mapping.
+
+### GET /api/outlook/candidates?language=tamil&per_band=3
+Released films with ≥ 1000 votes in AuraPredictor's data, the most recent per rating band.
+

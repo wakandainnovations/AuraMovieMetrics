@@ -29,6 +29,11 @@ features_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(features_app, name="features")
+rating_app = typer.Typer(
+    help="Rating outlook (P22): IMDb-style estimate, real ratings, calibration, films to run.",
+    no_args_is_help=True,
+)
+app.add_typer(rating_app, name="rating")
 console = Console()
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -565,3 +570,131 @@ def doctor() -> None:
 
 if __name__ == "__main__":
     app()
+
+
+@rating_app.command("show")
+def rating_show(movie: int = typer.Option(..., "--movie", help="Movie id.")) -> None:
+    """The film's IMDb-style estimate, top fixes and missing genre elements."""
+    from amm.core.db import session_scope
+    from amm.services import rating_outlook as ro
+
+    with session_scope() as s:
+        try:
+            o = ro.outlook(s, movie)
+        except LookupError:
+            console.print(f"[red]✗[/] movie {movie} not found")
+            raise typer.Exit(2) from None
+    est = o.get("estimate")
+    if est is None:
+        console.print(f"[yellow]no estimate:[/] {o.get('why')}")
+        return
+    console.print(
+        f"[bold]{est['value']}[/] / 10 ({est['low']}-{est['high']}, {est['status']}); "
+        f"virtual-audience {est['va_rating']}"
+    )
+    console.print(f"  {est['why']}")
+    t = o["truth"]["best"]
+    console.print(
+        f"  real rating: {t['value']} ({t['label']})" if t else "  real rating: none usable"
+    )
+    for x in o["improvements"]:
+        console.print(f"  {x['rank']:>2}. +{x['impact_rating']:.2f}  {x['title']}")
+    for x in (o.get("expectations") or {}).get("missing", []):
+        console.print(f"  missing: {x['label']} ({x['genre']})")
+    r = o["readiness"]
+    console.print(f"  calibration: {r['rated_films']} rated film(s), needs {r['needed']}")
+
+
+@rating_app.command("truth")
+def rating_truth(
+    movie: int = typer.Option(..., "--movie", help="Movie id."),
+    imdb: float | None = typer.Option(None, "--imdb", help="IMDb rating 1-10; omit to clear."),
+    votes: int | None = typer.Option(None, "--votes", help="IMDb vote count."),
+    imdb_id: str | None = typer.Option(None, "--imdb-id", help="tt…"),
+) -> None:
+    """Record (or clear) a film's real IMDb rating, the calibration target."""
+    from amm.core.db import session_scope
+    from amm.db.models import Movie, RatingTruth
+
+    if imdb is not None and not 1.0 <= imdb <= 10.0:
+        console.print("[red]✗[/] --imdb must be between 1 and 10")
+        raise typer.Exit(2)
+    with session_scope() as s:
+        if s.get(Movie, movie) is None:
+            console.print(f"[red]✗[/] movie {movie} not found")
+            raise typer.Exit(2)
+        rt = s.get(RatingTruth, movie)
+        if imdb is None:
+            if rt is not None:
+                s.delete(rt)
+            console.print(f"[green]✓[/] cleared movie {movie}'s IMDb rating")
+            return
+        if rt is None:
+            rt = RatingTruth(movie_id=movie)
+            s.add(rt)
+        rt.imdb_rating, rt.imdb_votes, rt.imdb_id = round(imdb, 1), votes, imdb_id
+    console.print(
+        f"[green]✓[/] movie {movie}: IMDb {imdb}" + (f" ({votes} votes)" if votes else "")
+    )
+
+
+@rating_app.command("calibrate")
+def rating_calibrate(
+    activate: bool = typer.Option(False, "--activate", help="Activate it if it improves."),
+) -> None:
+    """Fit the IMDb-style mapping on every film with a real rating (a proposed version)."""
+    from amm.core.db import session_scope
+    from amm.services import rating_outlook as ro
+
+    with session_scope() as s:
+        mv = ro.calibrate(s, note="cli")
+        rep = mv.report
+        console.print(f"#{mv.id} {mv.version}: {rep.get('status')}: {rep.get('why')}")
+        for k, v in (rep.get("loo_mae") or {}).items():
+            console.print(f"  leave-one-out MAE {k}: {v}")
+        if activate and rep.get("status") == "improves":
+            ro.activate(s, mv.id)
+            console.print(f"[green]✓[/] activated #{mv.id}")
+
+
+@rating_app.command("activate")
+def rating_activate(version: int = typer.Argument(..., help="Model version id.")) -> None:
+    from amm.core.db import session_scope
+    from amm.services import rating_outlook as ro
+
+    with session_scope() as s:
+        try:
+            mv = ro.activate(s, version)
+        except ValueError as exc:
+            console.print(f"[red]✗[/] {exc}")
+            raise typer.Exit(2) from None
+        console.print(f"[green]✓[/] {mv.version} is active")
+
+
+@rating_app.command("rollback")
+def rating_rollback() -> None:
+    """Back to the provisional mapping."""
+    from amm.core.db import session_scope
+    from amm.services import rating_outlook as ro
+
+    with session_scope() as s:
+        ro.rollback(s)
+    console.print("[green]✓[/] no active calibration: the provisional mapping is used")
+
+
+@rating_app.command("candidates")
+def rating_candidates(
+    language: str | None = typer.Option("tamil", "--language", help="'' for every language."),
+    per_band: int = typer.Option(3, "--per-band"),
+) -> None:
+    """Well-voted released films across rating bands: what to analyse next for calibration."""
+    from amm.core.db import session_scope
+    from amm.services import rating_outlook as ro
+
+    with session_scope() as s:
+        rows = ro.candidates(s, language or None, per_band=per_band)
+    for r in rows:
+        console.print(
+            f"{r['band']:>9}  {r['rating_10']:>4}  {r['release_date']}  {r['movie_name']}  "
+            f"({r['language']}, votes {r['rating_range']}+, {r['box_office'] or '?'})"
+        )

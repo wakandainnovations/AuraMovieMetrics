@@ -11,6 +11,7 @@ from amm.api import (
     jobs,
     llm,
     movies,
+    outlook,
     predictor,
     report,
     scenes,
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
     app.include_router(report.router, prefix="/api")
     app.include_router(validation.router, prefix="/api")
     app.include_router(predictor.router, prefix="/api")
+    app.include_router(outlook.router, prefix="/api")
     return app
 
 

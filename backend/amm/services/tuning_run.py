@@ -187,7 +187,7 @@ def run(
 
 def activate(session: Session, settings: Settings, version_id: int) -> ModelVersion:
     mv = session.get(ModelVersion, version_id)
-    if mv is None:
+    if mv is None or mv.kind not in KINDS:  # audience_rating (P22) has its own activate
         raise KeyError(version_id)
     for other in session.scalars(
         select(ModelVersion).where(ModelVersion.kind == mv.kind, ModelVersion.status == "active")
@@ -213,7 +213,9 @@ def rollback(session: Session, settings: Settings, kind: str) -> None:
 def versions(session: Session, settings: Settings) -> dict[str, Any]:
     rows = list(
         session.scalars(
-            select(ModelVersion).order_by(ModelVersion.created_at.desc(), ModelVersion.id.desc())
+            select(ModelVersion)
+            .where(ModelVersion.kind.in_(KINDS))
+            .order_by(ModelVersion.created_at.desc(), ModelVersion.id.desc())
         )
     )
     active = tu.active_doc(settings.amm_data_dir)

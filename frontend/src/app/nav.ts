@@ -66,6 +66,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 export const MOVIE_TABS = [
   { to: '/movies/$movieId/screening', label: 'Screening Room' },
   { to: '/movies/$movieId/report', label: 'Report' },
+  { to: '/movies/$movieId/outlook', label: 'Outlook' },
   { to: '/movies/$movieId/scenes', label: 'Scenes' },
   { to: '/movies/$movieId/songs', label: 'Songs' },
   { to: '/movies/$movieId/cast', label: 'Cast & Crew' },
