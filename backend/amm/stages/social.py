@@ -202,6 +202,7 @@ def load_film(ctx: StageContext, tax: Any, release: date | None) -> Any:
                     location=r.location,
                     visual=vis,
                     lines=lines_by_scene.get(r.id, [])[:8],
+                    region=r.region,
                 )
             )
         songs: list[sl.SongT] = []

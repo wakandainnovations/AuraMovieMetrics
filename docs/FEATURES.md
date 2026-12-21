@@ -28,6 +28,8 @@ Example: *Satyavan Savitri* (file title "Satyavan_Savitri_Movie") matches `track
 "Sathyavan Savithiri" (tmdb 1540824, released 2026-11-20) and `managed_entities` 9000033 by
 folded title at confidence 1.0. "Sathyavan Savithiri", "Satyavan Savitri" and சத்தியவான்
 சாவித்திரி all fold to `satyavan savtr`.
+Voiced stops fold to their unvoiced pair (d→t, g→k, b→p), because Tamil script does not mark
+voicing: the video title "Koodinge" and the lyric கூடிங்கே "kūṭiṅkē" both fold to `kutnk`.
 
 ### Posts
 
@@ -92,7 +94,7 @@ post+target keeps its most confident link; the other methods and their evidence 
 | `song_title` / `lyric_quote` | song | Folded fuzzy match of the song's title, or of a lyric line ≥ 3 words (romanised, original or English) |
 | `dialogue_quote` | utterance + scene | A quotable line (impact ≥ 0.4, ≥ 2 words and ≥ 8 folded letters) |
 | `name` | character | Character name, actor or aliases (credits, TMDB person), after removing the film's own title ("Sathyavan Savithiri" names the film, not Savithri) |
-| `description` | scene | Embedding similarity of the post to scene documents (summary, types, location, visual cues such as "black and white" from P12 saturation ≤ 0.07, a few lines). MiniLM if cached, else char TF-IDF. Needs cos ≥ 0.38 / 0.22 and to stand out (z ≥ 1.8 or a 0.12 margin) |
+| `description` | scene | Embedding similarity of the post to scene documents (summary, types, location, visual cues such as "black and white" from P12 saturation ≤ 0.07, a few lines). MiniLM if cached, else char TF-IDF. Needs cos ≥ 0.38 / 0.22 and to stand out (z ≥ 1.8 or a 0.12 margin). End-credit scenes and scenes under 1 s are not candidates (`exclude_regions`, `min_scene_s`) |
 | `feedback` / `feedback_sample` | per aspect | Summary rows by `aspect` (table below) and their sample mentions |
 | `llm` | song / scene / character | Ambiguous posts (two close candidates, or the best in the 0.45–0.72 band) are batched to the LLM (`prompts/social_link.md`, Haiku `effort: low`, or Ollama). Answers are cached on disk, capped at 240 posts and $1 per run within the movie budget, and accepted at ≥ 0.6 |
 

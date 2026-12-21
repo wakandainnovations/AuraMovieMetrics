@@ -292,6 +292,7 @@ class SceneT:
     location: str | None = None
     visual: list[str] = field(default_factory=list)  # cue words ("black and white", "night")
     lines: list[str] = field(default_factory=list)  # a few English lines
+    region: str | None = None  # opening_credits / end_credits / None
 
     @property
     def label(self) -> str:
@@ -828,9 +829,14 @@ def _description_links(
         and p.kind != "video"
         and (p.kind == "feedback" or len(st.words(p.text)) >= e.min_words)
     ]
-    if not cands or len(film.scenes) < 3 or embedder is None:
+    scenes = [
+        s
+        for s in film.scenes
+        if s.end - s.start >= e.min_scene_s and s.region not in e.exclude_regions
+    ]
+    if not cands or len(scenes) < 3 or embedder is None:
         return {}
-    docs = [s.doc() for s in film.scenes]
+    docs = [s.doc() for s in scenes]
     if isinstance(embedder, TfidfEmbedder):
         embedder.fit(docs + [p.text for p in cands])
     D = embedder.embed(docs)
@@ -848,7 +854,7 @@ def _description_links(
             nxt = float(row[order[rank + 1]]) if rank + 1 < len(order) else 0.0
             if cos < min_cos or (z < e.min_z and cos - nxt < e.min_margin):
                 continue
-            sc = film.scenes[int(j)]
+            sc = scenes[int(j)]
             conf = (
                 0.45 + 0.4 * (cos - min_cos) / max(1e-9, 1 - min_cos) + 0.03 * max(0, z - e.min_z)
             )

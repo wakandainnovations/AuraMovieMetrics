@@ -35,6 +35,9 @@ def test_fold_spellings_and_scripts_agree() -> None:
     assert fold("Sathyavan Savithiri") == fold("Satyavan Savitri") == fold("சத்தியவான் சாவித்திரி")
     assert fold("Mysskin") == fold("Myshkin")
     assert fold("Sakkarai Penne") == fold("Sakarai Pennae")
+    # Tamil script does not mark voicing: an English title's d/g/b meet the lyric's t/k/p
+    assert fold("Koodinge") == fold("கூடிங்கே") == fold("kūṭiṅkē")
+    assert fold("Koodinge") != fold("Maayavi")
 
 
 def _pol(text: str) -> float:
@@ -416,3 +419,21 @@ def test_active_overlay_round_trip(tmp_path: Path) -> None:
     assert h != "baseline"
     tu.write_active("scene_emotion", None, None, tmp_path)
     assert tu.active_hash("scene_emotion", tmp_path) == "baseline"
+
+
+def test_description_skips_end_credit_cards_and_empty_scenes() -> None:
+    """A short B&W end-credit card (and a zero-length tail scene) would out-score the real B&W
+    sequence on TF-IDF; neither is something viewers describe."""
+    from dataclasses import replace
+
+    f = film()
+    card = sl.SceneT(
+        14, 4, 4500, 4530, None, [], None, ["black and white, monochrome"], region="end_credits"
+    )
+    tail = sl.SceneT(15, 5, 4530, 4530, None, [], None, ["black and white, monochrome"])
+    f = replace(f, scenes=[*f.scenes, card, tail])
+    posts = sl.prepare_posts([raw(7, "the black and white flashback was beautiful")], TAX)
+    out = sl._description_links(posts, f, TAX, sl.TfidfEmbedder(TAX))
+    keys = {lk.target_key for lk in out.get(posts[0].key, [])}
+    assert "12" in keys
+    assert not keys & {"14", "15"}

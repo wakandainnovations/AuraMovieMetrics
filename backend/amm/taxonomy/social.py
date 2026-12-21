@@ -236,6 +236,8 @@ class EmbeddingLink(_S):
     min_margin: float = Field(ge=0)
     min_words: int = Field(ge=1)
     top_k: int = Field(ge=1)
+    min_scene_s: float = Field(default=1.0, ge=0)
+    exclude_regions: list[str] = Field(default_factory=list)
 
 
 class Ambiguous(_S):

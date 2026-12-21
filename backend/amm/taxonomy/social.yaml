@@ -120,6 +120,11 @@ fold:
     - [gh, g]
     - [bh, b]
     - [ph, p]
+    # Tamil script does not mark voicing: one letter is written d or t, g or k, b or p in
+    # English ("Koodinge" = கூடிங்கே "kūṭiṅkē"), so voiced stops fold to their unvoiced pair.
+    - [d, t]
+    - [g, k]
+    - [b, p]
     - [ch, c]
     - [c, s]
     - [jh, j]
@@ -253,6 +258,10 @@ link:
     min_z: 1.8                # …and to stand out from the post's similarity to every scene…
     min_margin: 0.12          # …or (few scenes, where z cannot reach min_z) beat the next by this
     min_words: 4              # posts shorter than this are not matched by description
+    # scenes viewers do not describe: end-credit title cards, zero-length tail scenes (opening
+    # credits stay: a prologue often plays under them)
+    min_scene_s: 1.0
+    exclude_regions: [end_credits]
     top_k: 3
   ambiguous:
     margin: 0.08              # the top two candidates of one kind are this close…

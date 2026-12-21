@@ -26,7 +26,7 @@
 | P15 | Songs module | ✅ done | 2026-12-19 | branch `p15-songs` → main (`5a76174`) |
 | P16 | Screening Room v2 | ✅ done | 2026-12-20 | branch `p16-screening-room-v2` → main (`8ce7fc4`) |
 | P17 | Movie Report + explorer pages | ✅ done | 2026-12-20 | branch `p17-movie-report` → main (`3c8cd6e`) |
-| P18 | Social validation | 🟡 built; real-film acceptance pending | 2026-12-21 | branch `p18-social-validation` (`88171f1`) |
+| P18 | Social validation | ✅ done | 2026-12-21 | MERGE_HASH |
 | P19 | AuraPredictor export + Compare | ⬜ todo | | |
 | P20 | Director Studio | ⬜ todo | | |
 | P21 | Hardening & polish | ⬜ todo | | |
@@ -243,13 +243,16 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-21 | P18 the film's own title spellings are removed before character-name matching | "Sathyavan Savithiri" otherwise linked every title mention to the heroine Savithri |
 | 2026-12-21 | P18 comparisons gate on the **count** of posts with a sentiment (`labelled_n` ≥ 3), not the weighted sum | Weighted sums of a few low-confidence links never reached 3 (song 1 of the real film: 52 posts, weight 0.86) |
 | 2026-12-21 | P18 LLM disambiguation uses Haiku 5.5 at `effort: low` (Ollama `gemma4:e2b` fallback), batched 12, cached, ≤ 240 posts and $1 per run; an LLM error keeps the matcher's links instead of failing | Short classification at volume; validation must never block on the LLM |
+| 2026-12-21 | P18 voiced stops fold to unvoiced (d→t, g→k, b→p) in `fold.rules` | Tamil script does not mark voicing: "Koodinge" = கூடிங்கே "kūṭiṅkē"; without it the real film's second lyric video found no song |
+| 2026-12-21 | P18 description matching skips end-credit scenes and scenes under 1 s (`embedding.exclude_regions`, `min_scene_s`); opening credits stay | A B&W end-credit card and a zero-length tail scene out-scored the real B&W prologue on TF-IDF |
+| 2026-12-21 | Ollama requests set `num_ctx` to the estimated prompt + output budget (cap `ollama_max_ctx`, 32,768) | The server default (4,096) refused image prompts with a 16k output budget (HTTP 400 "Failed to tokenize prompt") |
 | 2026-12-21 | P18 tuned weights never edit YAML: an activated `model_versions` row writes `$AMM_DATA_DIR/tuning/active.json`; `scene_scores` / `audience_model` read it and add its hash to their fingerprints only when active | Versioned and reversible; existing fingerprints are unchanged on the baseline |
 | 2026-12-21 | P18 scatter: hover / focus shows the point and click / Enter opens the Screening Room (the prompt says "hover opens") | Navigating away on hover would make the chart unreadable and is not keyboard-equivalent |
 | 2026-12-21 | `.gitignore` `data/` → `/data/` | The bare pattern hid the tracked `backend/amm/ml/data/audioset_labels.csv`; a fresh clone's worker crashed without it |
 
 ## Hand-off notes (latest first)
 
-### P18 — Social validation (2026-12-21, branch `p18-social-validation`)
+### P18 — Social validation (2026-12-21, MERGE_HASH)
 
 **Built**
 - Migration `0012_social_validation`:
@@ -287,35 +290,71 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
   - backend: everything passes except the pre-existing
     `test_story_pipeline.py::test_budget_blocks_the_run_and_can_be_raised`, which fails here
     because there is no `ANTHROPIC_API_KEY`, so `auto` resolves to Ollama at $0. New:
-    `test_social_units.py` (10) and `test_social_pipeline.py` (3, on a fixture source schema with
-    a stand-in LLM).
+    `test_social_units.py` (11), `test_social_pipeline.py` (3, on a fixture source schema with
+    a stand-in LLM) and `test_ollama_provider.py` (5). Last run: 405 passed, 1 failed
+    (that one), 2 skipped.
   - frontend: 226 passed (new `features/validation/validation.test.tsx`).
 - `make lint` is clean.
 - `uv run amm validate link --movie <id>`, then `uv run amm validate report --movie <id>`; open
   `/validation?movie=<id>`.
 
-**Recorded on real data (Sathyavan Savithiri, AuraSocialMediaService)**
-- Match: `tracked_releases` 95 / `managed_entities` 9000033 by folded title, confidence 1.0.
-- Corpus: 2,154 rows (1,625 X, 111 Instagram, 418 YouTube comments, 0 Reddit), all history rows
-  (**no text**). 702 analyser labels, 175 Claude rescores, 26 videos, 26 aspect summaries.
-- The linker on the real corpus runs in 1.3 s. Links by method: entity 2,180, aspect 262, song
-  video comments 59, names 40, feedback 26, song videos 4.
-  - The four song videos (Sakkarai Penne, Koodinge, Maayavi, Rippipee) match by title.
-  - The "courtroom scenes" and "Black & White Savithri sequence" summaries link to scenes by
-    description.
-- Film reception: approval 71.7, README score 58.9 (weighted; unweighted label counts give
-  57.4% × 88 / 100 ≈ 50.5).
-- **Pending**: the film's analysis (job #1, profile standard, `ta`) is still running on this
-  machine; audio separation alone is about 5 h. When `movie_scorecard` is done, run
-  `uv run amm validate link --movie 1` and record here:
-  - the linked posts per song, the top scenes
-  - Spearman / Kendall per level
-  
-  Then merge to main.
+**Recorded on real data (Satyavan Savitri, full analysis + AuraSocialMediaService)**
+- Analysis: job #1 (standard, `ta`) failed at `scene_understanding`. Ollama's default 4,096-token
+  context could not hold an image prompt plus the 16,000-token output budget, so the server
+  answered HTTP 400, which was reported as "unreachable". Fixed in the provider (`num_ctx` sized
+  per request, cap `ollama_max_ctx`; HTTP refusals carry Ollama's reason). Re-run as job #3:
+  every remaining stage done (80 scenes via `gemma4:e2b`, 4 songs, scorecard 4.9/10 "Uneven").
+- Match: `tracked_releases` 95 "Sathyavan Savithiri" / `managed_entities` 9000033 by folded
+  title, confidence 1.0.
+- Corpus: 2,206 posts, all history rows (**no text**), 702 analyser labels; 26 videos; 26
+  `film_audience_feedback` aspect summaries.
+- Links (job #6): 2,586 in all. Movie 2,183, aspect 208, segment 129, song 58, scene 8. The LLM
+  had nothing ambiguous to decide (0 calls, $0).
+- **Linked posts per song**
+  - **Song 2 "Sakkarai Penne"** (37:51–40:59): 52 links. That is its lyric video, matched
+    because the lyrics contain "Sakkarai Penne" (score 96), plus 51 video comments at
+    confidence 0.83. Observed buzz 79.4 against predicted virality 57.0. Approval is not
+    reported, because fewer than 3 of the posts carry a sentiment label.
+  - **Song 3 "Koodinge"** (1:02:43–1:04:11): 6 links, the lyric video and 5 comments. The
+    lyrics open with கூடிங்கே "kūṭiṅkē". This only matched after the voicing fold (decisions
+    log). Approval 70.8 against predicted 58.0; buzz 20.6 against predicted 53.6.
+  - **Songs 1 and 4** are unlinked. The local LLM could not name any song (title confidence
+    0.1–0.2), and the titles of the other song videos (Rippipee, Maayavi, Rise of Savithiri,
+    Sakkarai Pilla) do not occur in the partial lyrics (31–66% coverage).
+- **Top scenes** (from the aspect summaries, scored with the multilingual MiniLM embedder)
+  - **S74**, courtroom climax (2:07:37): 4 links. Approval 76.6 against predicted 32.3, the
+    film's biggest scene miss. Buzz 53.3 against 52.9.
+  - **S14**, courtroom (16:31): 3 links. Buzz 46.7 against 51.6.
+  - **S1**, the black-and-white opening: 1 link, "Black & White Savithri Sequence"
+    (cosine 0.393, z 2.8).
+- **Rank correlation** (`validation_results`, model version `baseline`)
+  - scene buzz against memorability: n = 80, Spearman **0.215**, Kendall **0.178**
+  - segment approval against segment score: n = 5, Spearman **0.30**, Kendall **0.20**
+  - Song, character and movie levels have fewer than 3 targets with posts, so no correlation
+    is reported for them.
+- **Film:** approval 71.6 and README score 58.6 (`validation_results`), against a
+  predicted rating of 49.0 (4.9/10).
+- **Segments, observed approval against predicted:**
+  - climax 87.4 against 47.6
+  - second half 87.1 against 53.9
+  - interval 84.0 against 20.7
+  - first half 75.0 against 51.0
+  - BGM 66.3 against 46.4
+
+  Viewers liked the film more than the virtual audience predicted.
+- **Tuner** (`amm validate tune`): both proposals were `no_gain`, so nothing was activated.
+  - scene_emotion: leave-one-out mean rho 0.102 → 0.071
+  - audience_stimulus: −0.040 → −0.036
+  - One film's sparse links are not enough to move the weights.
 
 **Deviations / known issues**
-- History rows carry no text, so on this film the text matchers (lyrics, dialogue, names,
-  descriptions, timestamps) have nothing to read. They are tested on fixture rows.
+- History rows carry no text, so on this film the post-text matchers (lyric quotes, dialogue,
+  names, timestamps) have nothing to read. They are tested on fixture rows. Real links come from
+  song videos, their comments and the aspect summaries.
+- Song titles depend on the LLM or credits; with Ollama only, songs stay untitled and link only
+  through lyric-video titles.
+- The MiniLM embedder must be in the Hugging Face cache (`backend: auto` never downloads it);
+  without it, TF-IDF linked no scene on this film.
 - Movie-level correlation needs ≥ 3 analysed films with social data; this machine has one.
 - No TMDB token: characters may be unnamed, so name links fall back to feedback subjects.
 - The scatter opens the Screening Room on click / Enter, not on hover (decisions log).
