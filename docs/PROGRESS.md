@@ -287,7 +287,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P23b — Keep text signals past the source's 28-day text deletion (2026-12-22)
+### P23b — Keep text signals past the source's 28-day text deletion (2026-12-22, `b51b3e7`)
 
 **Why**: AuraSocialMediaService deletes post text after 28 days and keeps labels and metadata. Verified on the real tables: X and Reddit have no text older than 28 days (YouTube 4 rows); ~75% of post rows were already text-less. Each persona build recomputed its text signals from the source, so every monthly version only saw the last 28 days of text and could not accumulate.
 
