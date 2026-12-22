@@ -10,5 +10,5 @@ rubric scores. Each criterion reads one **scene signal** (`amm/services/scene_si
 
 The rubric score is the weighted mean over the criteria whose signal is available (coverage is
 reported). Targets are **heuristic** (`benchmark.source: heuristic`) until the benchmark library
-(P14 scaffold, `amm benchmark`) has enough hits/flops to learn them (P18/P20).
+(P14 scaffold, `amm benchmark`) has enough hits/flops to learn them (P18/P27).
 Bump a file's `version` when you change it; the set's hash is part of `scene_scores`' fingerprint.

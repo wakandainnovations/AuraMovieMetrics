@@ -31,13 +31,13 @@ progress → build → test → update PROGRESS.md → commit).
 | P17 | Movie Report, Scenes Explorer, Cast & Crew, Songs pages | P14, P15 |
 | P18 | Social validation against AuraSocialMediaService | P14, P15 |
 | P19 | AuraPredictor feature export + Compare page | P17 |
-| P20 | Director Studio (clips, rubrics, benchmarks, A/B takes) | P14, P15, P19 |
 | P22 | Rating outlook (built 2026-12-22 from a direct request; no prompt text) | P14, P19 |
 | P23 | Audience personas: data, traits, monthly rebuild | P18, P22 |
 | P24 | Film archetypes + freshness (the "overdue type" effect) | P13, P23 |
 | P25 | Persona rating: pick a persona, get its rating | P22, P23, P24 |
 | P26 | Persona track record: monthly forward checks | P25 |
-| P21 | Hardening: full-film E2E run, performance, polish, docs | all |
+| P27 | Director Studio (clips, rubrics, benchmarks, A/B takes) | P14, P15, P19 |
+| P28 | Hardening: full-film E2E run, performance, polish, docs | all |
 
 ---
 
@@ -485,7 +485,7 @@ CLAUDE.md first. Implement docs/PLAN.md §6.
    its type(s), memorability, drag flag and skippable probability, novelty vs benchmark
    (embedding distance), each with a short rationale and its contributing inputs.
 4. Benchmark library scaffold: a table + CLI to mark analyzed movies as references (hit/average/
-   flop from AuraPredictor data) so rubric targets can be learned later (P18/P20).
+   flop from AuraPredictor data) so rubric targets can be learned later (P18/P27).
 5. UI: the engagement curve track with reaction markers (icons), a score ring on the Current
    Scene card (animates as scenes change), an expandable "Why this score" breakdown, and "👍 / ✏️"
    feedback on each score (annotations).
@@ -635,34 +635,6 @@ Session Protocol in CLAUDE.md first. Implement docs/PLAN.md §8.
 
 Acceptance: a feature export for an analyzed film validates against the schema; AuraPredictor
 call works when its server runs (graceful when it doesn't). Tests + PROGRESS.md + commit.
-```
-
----
-
-## P20 — Director Studio
-
-```
-Build prompt P20 (Director Studio) for AuraMovieMetrics. Follow the Session Protocol in CLAUDE.md
-first.
-
-1. Clip mode pipeline: analyze a single take/scene/song/BGM/audio-only file quickly (the "fast"
-   profile, reusing the stages; skip movie-wide stages; identity uses a project cast list or the
-   faces the user tags).
-2. Project concept: a director's project (in-production movie) groups clips with a declared
-   scene type, intended emotion, and cast; clips can be versions/takes of the same scene.
-3. Rubric scoring vs the benchmark library: for the declared scene type, compare to the
-   reference scenes from hit films (P14 benchmark), showing percentile per criterion and the
-   closest reference scenes (playable side by side).
-4. Actionable feedback via the LLM: "BGM drop lands 1.2 s after the reveal; benchmarks land within
-   0.3 s", "the punch line is masked by music (intelligibility 0.41)", "the low-angle share is
-   low for a hero intro". Each item is tied to a timecode.
-5. A/B takes: compare 2+ takes side by side (synced players, metric deltas, a recommended take
-   with reasons). Also audio-only mode for hero/villain intro BGM and songs (audio + lyrics
-   scoring).
-6. Director Studio UI: drop zone/path input, project sidebar, clip cards, results view, and A/B view.
-
-Acceptance: analyze a 2–4 minute clip in a few minutes with rubric feedback; an A/B comparison of
-two clips works. Tests + PROGRESS.md + commit.
 ```
 
 ---
@@ -1102,10 +1074,38 @@ Tests + PROGRESS.md + commit.
 
 ---
 
-## P21 — Hardening & Polish
+## P27 — Director Studio
 
 ```
-Build prompt P21 (Hardening) for AuraMovieMetrics. Follow the Session Protocol in CLAUDE.md first.
+Build prompt P27 (Director Studio) for AuraMovieMetrics. Follow the Session Protocol in CLAUDE.md
+first.
+
+1. Clip mode pipeline: analyze a single take/scene/song/BGM/audio-only file quickly (the "fast"
+   profile, reusing the stages; skip movie-wide stages; identity uses a project cast list or the
+   faces the user tags).
+2. Project concept: a director's project (in-production movie) groups clips with a declared
+   scene type, intended emotion, and cast; clips can be versions/takes of the same scene.
+3. Rubric scoring vs the benchmark library: for the declared scene type, compare to the
+   reference scenes from hit films (P14 benchmark), showing percentile per criterion and the
+   closest reference scenes (playable side by side).
+4. Actionable feedback via the LLM: "BGM drop lands 1.2 s after the reveal; benchmarks land within
+   0.3 s", "the punch line is masked by music (intelligibility 0.41)", "the low-angle share is
+   low for a hero intro". Each item is tied to a timecode.
+5. A/B takes: compare 2+ takes side by side (synced players, metric deltas, a recommended take
+   with reasons). Also audio-only mode for hero/villain intro BGM and songs (audio + lyrics
+   scoring).
+6. Director Studio UI: drop zone/path input, project sidebar, clip cards, results view, and A/B view.
+
+Acceptance: analyze a 2–4 minute clip in a few minutes with rubric feedback; an A/B comparison of
+two clips works. Tests + PROGRESS.md + commit.
+```
+
+---
+
+## P28 — Hardening & Polish
+
+```
+Build prompt P28 (Hardening) for AuraMovieMetrics. Follow the Session Protocol in CLAUDE.md first.
 
 1. Full end-to-end run on 2–3 complete films (different languages); record per-stage runtime,
    memory, disk, LLM cost, and accuracy spot-checks in PROGRESS.md; tune profiles to meet the

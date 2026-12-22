@@ -14,7 +14,7 @@ export const StudioPage = () => (
     eyebrow="Director Studio"
     title="Director Studio"
     description="Drop a clip, song or BGM, pick a scene type and get a rubric score against the benchmark library. Compare takes A/B."
-    prompt="P20"
+    prompt="P27"
     layout="studio"
   />
 );
@@ -24,7 +24,7 @@ export const SettingsPage = () => (
     eyebrow="Settings"
     title="Settings"
     description="Data directory, models, LLM provider and keys (never echoed), profiles and the cost dashboard."
-    prompt="P21"
+    prompt="P28"
     layout="settings"
   >
     <div className="mt-8 grid gap-4 sm:grid-cols-2">
