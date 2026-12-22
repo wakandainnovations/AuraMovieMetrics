@@ -751,7 +751,11 @@ def persona_rebuild(
     except ValueError:
         console.print(f"[red]✗[/] --as-of must be YYYY-MM-DD, got {as_of!r}")
         raise typer.Exit(2) from None
-    kw: dict[str, object] = {"tag_provider": None, "profile_provider": None} if no_llm else {}
+    kw: dict[str, object] = (
+        {"tag_provider": None, "profile_provider": None, "archetype_provider": None}
+        if no_llm
+        else {}
+    )
 
     def progress(frac: float, msg: str) -> None:
         console.print(f"  [dim]{frac:4.0%}[/] {msg}")
@@ -952,3 +956,173 @@ def persona_capture(
         f"LLM tags: {t.get('tagged_now', 0)} new, {t.get('cached', 0)} cached, "
         f"${t.get('cost_usd', 0)}"
     )
+
+
+# --------------------------------------------------------------------------------------------
+# Film archetypes and freshness (P24)
+# --------------------------------------------------------------------------------------------
+archetypes_app = typer.Typer(
+    help="Film archetypes and freshness (P24): tagging, overrides, validation.",
+    no_args_is_help=True,
+)
+app.add_typer(archetypes_app, name="archetypes")
+
+
+@archetypes_app.command("tag")
+def archetypes_tag(
+    movie: int | None = typer.Option(
+        None, "--movie", help="Tag one analysed film from its synthesis (default: the history)."
+    ),
+    limit: int | None = typer.Option(None, "--limit", help="At most this many new films."),
+    retag: str | None = typer.Option(
+        None, "--retag", help="Film keys to ask about again, comma-separated."
+    ),
+    force: bool = typer.Option(False, "--force", help="With --movie: ignore the cached tag."),
+) -> None:
+    """Tag films with archetypes. Cached per film and taxonomy version: a second run is free."""
+    import logging
+
+    from amm.core.db import _session_factory
+    from amm.services import archetype_tags as at
+    from amm.services import persona_freshness as pf
+    from amm.services import personas as ps
+    from amm.services.persona_llm import resolve_provider
+    from amm.taxonomy.archetypes import load_archetypes
+    from amm.taxonomy.personas import load_personas
+
+    configure_logging(get_settings())
+    for name in ("httpx", "httpx2"):  # one line per request: thousands here
+        logging.getLogger(name).setLevel(logging.WARNING)
+    sf, tax, atax = _session_factory(), load_personas(), load_archetypes()
+    if movie is not None:
+        prov = resolve_provider(tax, "movie_archetypes")
+        if prov is None:
+            console.print("[red]✗[/] no LLM provider is configured")
+            raise typer.Exit(1)
+        try:
+            res = at.tag_movie(sf, movie, atax, prov, force=force)
+        except ValueError as exc:
+            console.print(f"[red]✗[/] {exc}")
+            raise typer.Exit(2) from None
+        console.print(f"[bold]movie {movie}[/]: {res['status']}, ${res['cost_usd']:.4f}")
+        for t in res["archetypes"]:
+            console.print(
+                f"  {atax.label(t['id'])} {t['weight']:.0%} "
+                f"(confidence {t['confidence']:.2f}): {t['reason']}"
+            )
+        return
+
+    def progress(frac: float, msg: str) -> None:
+        console.print(f"  [dim]{frac:4.0%}[/] {msg}")
+
+    h = pf.load(
+        sf,
+        tax,
+        ps.today(),
+        tag=True,
+        limit=limit,
+        retag=[x.strip() for x in (retag or "").split(",") if x.strip()],
+        progress=progress,
+        atax=atax,
+    )
+    t = h.stats["tagging"]
+    console.print(
+        f"[green]✓[/] {t.get('films', 0)} films: {t.get('cached', 0)} cached, "
+        f"{t.get('tagged_now', 0)} tagged now ({t.get('empty', 0)} fit no archetype), "
+        f"{t.get('untagged', 0)} untagged, {t.get('calls', 0)} calls, "
+        f"${t.get('cost_usd', 0):.4f} ({t.get('model')})"
+    )
+    for e in t.get("errors", []):
+        console.print(f"  [yellow]![/] {e}")
+    if t.get("errors"):
+        raise typer.Exit(1)
+
+
+@archetypes_app.command("override")
+def archetypes_override(
+    film: str = typer.Argument(..., help="Film key (tt…) or movie:<id>."),
+    set_: str | None = typer.Option(
+        None, "--set", help="id:weight,id:weight (weights are normalised). Empty = none fit."
+    ),
+    clear: bool = typer.Option(False, "--clear", help="Go back to the automatic tag."),
+    note: str | None = typer.Option(None, "--note", help="Why."),
+) -> None:
+    """Correct a film's archetypes by hand. Overrides win over every tag and survive re-tags."""
+    from amm.core.db import session_scope
+    from amm.services import archetype_tags as at
+    from amm.taxonomy.archetypes import load_archetypes
+
+    if clear == (set_ is not None):
+        console.print("[red]✗[/] give either --set or --clear")
+        raise typer.Exit(2)
+    try:
+        tags = None
+        if set_ is not None:
+            tags = []
+            for part in filter(None, (x.strip() for x in set_.split(","))):
+                aid, _, w = part.partition(":")
+                tags.append({"id": aid.strip(), "weight": float(w or 1)})
+        mid = int(film.split(":", 1)[1]) if film.startswith("movie:") else None
+        with session_scope() as s:
+            row = at.set_override(s, film, tags, load_archetypes(), note=note, movie_id=mid)
+            out = [f"{t['id']} {t['weight']:.0%}" for t in row.archetypes] if row else None
+    except ValueError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(2) from None
+    console.print(
+        f"[green]✓[/] {film}: " + ("override cleared" if out is None else ", ".join(out) or "none")
+    )
+
+
+@archetypes_app.command("validate")
+def archetypes_validate(
+    persona: str | None = typer.Option(None, "--persona", help="One persona (default: all)."),
+    top: int = typer.Option(5, "--top", help="Image-break rows per persona."),
+) -> None:
+    """Does freshness predict ratings and hits? Validation, spot checks and image breaks, computed
+    now from the tagged history (nothing is stored)."""
+    from amm.core.db import _session_factory
+    from amm.services import persona_freshness as pf
+    from amm.services import personas as ps
+    from amm.services.freshness import freshness_trait
+    from amm.services.image_break import image_break_trait
+    from amm.taxonomy.archetypes import load_archetypes
+    from amm.taxonomy.personas import load_personas
+
+    tax, atax = load_personas(), load_archetypes()
+    h = pf.load(_session_factory(), tax, ps.today(), atax=atax)
+    t = Table("persona", "target", "n", "effect", "95% CI", "adjusted", "weight", "verdict")
+    rest = []
+    for p in ps.targets(tax, persona):
+        tr = freshness_trait(h, p, tax, atax, ps.today())
+        for tgt, v in tr["validation"].items():
+            ok = v["status"] == "ok"
+            t.add_row(
+                p.id,
+                tgt,
+                str(v["n"]),
+                f"{v['effect']:+.3f}" if ok else "-",
+                f"{v['ci_low']:+.3f} to {v['ci_high']:+.3f}" if ok else "-",
+                f"{v['adjusted_effect']:+.3f}" if ok else "-",
+                f"{v['weight']:.3f}",
+                v["reason"],
+            )
+        rest += [f"[bold]{p.label}[/]: {tr['note']}"]
+        for c in tr["spot_checks"]:
+            if c["status"] != "ok":
+                rest.append(f"  {c['title']}: {c['status']}")
+                continue
+            arch = "; ".join(
+                f"{a['label']} {a['weight']:.0%} ({a['status']}, index {a['index']}, last hit "
+                f"{(a['last_hit'] or {}).get('title')}, {a['gap_months']} mo)"
+                for a in c["archetypes"]
+            )
+            rest.append(
+                f"  {c['title']} ({c['release']}): freshness {c['index']}, "
+                f"overdue={c['overdue']}. {arch}"
+            )
+        ib = image_break_trait(h, p, atax)
+        rest += [f"  image break: {r['rationale']}" for r in ib["rows"][:top]]
+    console.print(t)
+    for line in rest:
+        console.print(line)

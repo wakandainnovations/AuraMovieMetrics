@@ -1096,6 +1096,8 @@ genuine_opinion_posts, rating_base, hit_rate, top_like, top_hero, summary}`. `di
   `rating_bombing {rule, films}`; each with its evidence and example posts.
 - `coverage`: films, rated films, candidate / genuine opinion / fan posts, films with posts,
   posts per sub-audience, fan-war and burst drops, exclusions, language weights, LLM tagger use.
+- `freshness`, `image_break` (P24; absent in versions built before it): see "Archetypes and
+  freshness" below.
 - `profile`: `{method: llm | template, summary, loves, punishes}`; each claim `{text, cites}`
   names the trait keys it rests on.
 
@@ -1120,3 +1122,41 @@ A worker must run for jobs to execute.
 CLI: `amm persona rebuild [--persona tamil] [--as-of YYYY-MM-DD] [--force] [--no-llm]`,
 `amm persona list`, `amm persona show <id> [--version] [--segment]`, `amm persona diff <id>`,
 `amm persona schedule`, `amm persona capture [--no-llm]`.
+
+
+## Archetypes and freshness (P24)
+
+What kind of film the audience would call it, finer than genre (`taxonomy/archetypes.yaml`: 26
+archetypes, the freshness curve, the validation rules and the image-break settings).
+
+### GET /api/movies/{id}/archetypes
+`{movie_id, taxonomy_version, status (tagged | override | not_tagged), archetypes, automatic, note,
+model, tagged_at, why, options, max_archetypes, freshness}`. `archetypes`: up to 3 `{id, label,
+weight (sums to 1), confidence, reason, used}`; `used: false` = too unsure to count for freshness.
+`automatic` is the LLM's answer, kept beside a manual one. `options` are the choices for an
+override. `freshness`: per persona with a P24 version `{persona, label, version, as_of, active,
+archetypes: [{id, label, status, index, rationale}]}`; `active: false` = information only.
+
+### PUT /api/movies/{id}/archetypes
+Body `{archetypes: [{id, weight}] | null, note?}`. Weights are normalised; `[]` = none fits; `null`
+goes back to the automatic tag. An override wins over every tag, survives a re-tag and is used by
+the next persona build. Returns the GET body. 422 for an unknown or repeated archetype, or over 3.
+
+### GET /api/personas/{id}/freshness?version=2026-12.4
+`{persona, version, available, why, freshness, image_break}` (`available: false` for a version
+built before P24).
+- `freshness`: `{status, note, active, weight {rating, hit}, center, rule, history, board,
+  validation, spot_checks}`.
+  - `board` rows, freshest first: `{id, label, status (overdue | saturated | neutral | unproven),
+    index (0..1, null = no hit on record), gap_months, gap_score, saturation, releases_12m,
+    releases_36m, share_12m, usual_share, films, last_hit, by_language?, rationale}`.
+  - `validation` per target: `{status, n, effect (freshness 1 vs 0), ci_low, ci_high,
+    adjusted_effect, credible, weight, reason}`. Not credible = weight 0.
+  - `spot_checks`: named past films scored as of their own release.
+- `image_break`: `{status, rule, leads, leads_with_image, with_data, rows}`; a row `{name, films,
+  usual, rating, hit, outside_films, segments, rationale}`, each effect `{status, n_outside,
+  n_inside, raw_delta, delta (shrunk)}`.
+
+CLI: `amm archetypes tag [--movie ID] [--limit N] [--retag KEYS] [--force]`,
+`amm archetypes override <film> --set id:weight,... | --clear [--note]`,
+`amm archetypes validate [--persona] [--top]`.

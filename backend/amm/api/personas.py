@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from amm.api.deps import get_session
+from amm.db.models import PersonaVersion
 from amm.services import personas as ps
 from amm.taxonomy.personas import Persona, load_personas
 
@@ -32,6 +33,20 @@ def _persona(pid: str) -> Persona:
         return load_personas().persona(pid)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"Persona {pid!r} not found") from None
+
+
+def _version(s: Session, p: Persona, version: str | None) -> PersonaVersion:
+    """The named ready version, or the newest; 404 when there is none."""
+    vs = ps.versions(s, p.id)
+    v = next((x for x in vs if x.version == version), None) if version else (vs[0] if vs else None)
+    if v is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No ready version {version!r} of {p.id}"
+            if version
+            else f"{p.label} has not been built yet",
+        )
+    return v
 
 
 def _card(s: Session, p: Persona) -> dict[str, Any]:
@@ -80,15 +95,7 @@ def get_persona(
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
     p = _persona(persona_id)
-    vs = ps.versions(session, p.id)
-    v = next((x for x in vs if x.version == version), None) if version else (vs[0] if vs else None)
-    if v is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"No ready version {version!r} of {p.id}"
-            if version
-            else f"{p.label} has not been built yet",
-        )
+    v = _version(session, p, version)
     out: dict[str, Any] = {
         "persona": _card(session, p),
         "version": ps.version_summary(v),

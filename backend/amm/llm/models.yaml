@@ -47,6 +47,16 @@ purposes:
     effort: low
     max_tokens: 8000
     expected_output: 900
+  film_archetypes:            # P24: film metadata → archetypes (batched, cached per film + taxonomy)
+    model: {claude: claude-haiku-5-5, ollama: gemma4:e2b}
+    effort: low
+    max_tokens: 8000
+    expected_output: 1800
+  movie_archetypes:           # P24: an analysed film's synthesis → archetypes (one call per film)
+    model: {claude: claude-sonnet-5-5, ollama: gemma4:e2b}
+    effort: low
+    max_tokens: 4000
+    expected_output: 300
 
 pricing:
   # cache_write: 5-minute cache writes cost 1.25 × input

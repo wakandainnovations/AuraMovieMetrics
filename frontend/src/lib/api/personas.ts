@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { FreshnessTrait, ImageBreakTrait } from './archetypes';
 import { getJson, postJson } from './client';
 import { jobKeys } from './movies';
 
@@ -361,6 +362,9 @@ export interface PersonaTraits {
     note?: string;
     [k: string]: unknown;
   };
+  /** P24; absent in versions built before it. */
+  freshness?: FreshnessTrait | undefined;
+  image_break?: ImageBreakTrait | undefined;
   profile: {
     method: 'llm' | 'template';
     summary: string;

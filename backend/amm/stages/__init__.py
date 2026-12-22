@@ -33,7 +33,7 @@ must be registered before it, so keep this order):
     scenes + translate + speaker_identity ─ refine_scenes ─ (characters, visual_tags,   (P13)
         cinematography, emotion_fusion: every per-scene stage reads the refined scenes)
     refine_scenes + characters + emotion_fusion + cinematography + visual_tags + bgm_cues +
-        audio_events ─ scene_understanding ─ roles ─ movie_synthesis
+        audio_events ─ scene_understanding ─ roles ─ movie_synthesis ─ film_archetypes (P24)
 
     emotion_fusion + cinematography + audio_events + audio_features + bgm_cues +     (P14)
         characters + shot_embeddings + roles ─ audience_model ─ scene_scores
@@ -87,6 +87,7 @@ from amm.stages import text_emotion  # noqa: F401
 from amm.stages import emotion_fusion  # noqa: F401
 from amm.stages import pose_energy  # noqa: F401
 from amm.stages import story  # noqa: F401
+from amm.stages import film_archetypes  # noqa: F401
 from amm.stages import audience_model  # noqa: F401
 from amm.stages import scene_scores  # noqa: F401
 from amm.stages import songs_detect  # noqa: F401

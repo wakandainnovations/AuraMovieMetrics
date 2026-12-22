@@ -130,14 +130,20 @@ def _remake(raw: Any) -> bool | None:
 
 
 def load_films(
-    conn: Connection, tax: PersonaTaxonomy, lo: date, hi: date, imdb: dict[tuple[str, int], float]
+    conn: Connection,
+    tax: PersonaTaxonomy,
+    lo: date,
+    hi: date,
+    imdb: dict[tuple[str, int], float],
+    table: str | None = None,
 ) -> list[Film]:
     """Every film released in [lo, hi) (dates are text in this table; parsed as AuraPredictor
-    does). `imdb` maps (normalised title, year) → an entered IMDb rating."""
+    does). `imdb` maps (normalised title, year) → an entered IMDb rating. `table` reads another
+    table with the same columns (P24: the previous-movies table)."""
     src = tax.source
     rows = conn.execute(
         text(
-            f"SELECT {FILM_COLS} FROM {_t(src.schema_, src.films)} "
+            f"SELECT {FILM_COLS} FROM {_t(src.schema_, table or src.films)} "
             "WHERE release_date >= :lo AND release_date < :hi"
         ),
         {"lo": lo.isoformat(), "hi": hi.isoformat()},

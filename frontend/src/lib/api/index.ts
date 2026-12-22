@@ -19,4 +19,5 @@ export * from './report';
 export * from './validation';
 export * from './predictor';
 export * from './outlook';
+export * from './archetypes';
 export * from './personas';

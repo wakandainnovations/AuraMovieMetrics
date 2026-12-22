@@ -65,6 +65,7 @@ def test_builtin_dag_and_profiles_validate() -> None:
         "refine_scenes", "characters", "visual_tags", "cinematography", "facial_emotion",
         "speech_emotion", "text_emotion", "emotion_fusion", "pose_energy",
         "scene_understanding", "roles", "movie_synthesis",  # P13
+        "film_archetypes",  # P24
         "audience_model", "scene_scores",  # P14
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
         "movie_scorecard",  # P17
@@ -95,6 +96,7 @@ def test_fingerprints_cascade_downstream() -> None:
         "facial_emotion", "text_emotion", "emotion_fusion",  # faces; text reads translate
         "visual_tags", "cinematography", "pose_energy",  # scenes / the proxy
         "refine_scenes", "scene_understanding", "roles", "movie_synthesis",  # P13: scenes
+        "film_archetypes",  # P24
         "audience_model", "scene_scores",  # P14: read everything above
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
         "movie_scorecard",  # P17
@@ -119,6 +121,7 @@ def test_fingerprints_cascade_downstream() -> None:
                     "pose_energy",  # song regions
                     "refine_scenes", "scene_understanding", "roles",
                     "movie_synthesis",  # P13
+        "film_archetypes",  # P24
                     "audience_model", "scene_scores",  # P14
                     "songs_detect", "song_audio", "song_lyrics", "song_video",
                     "song_scores",  # P15
@@ -265,6 +268,7 @@ def test_taxonomy_inputs_refingerprint_only_the_audio_family(
         "speech_emotion", "text_emotion", "emotion_fusion",  # lines and music
         "visual_tags", "cinematography", "pose_energy",  # scenes, song regions
         "refine_scenes", "scene_understanding", "roles", "movie_synthesis",  # P13
+        "film_archetypes",  # P24
         "audience_model", "scene_scores",  # P14
         "songs_detect", "song_audio", "song_lyrics", "song_video", "song_scores",  # P15
         "movie_scorecard",  # P17
