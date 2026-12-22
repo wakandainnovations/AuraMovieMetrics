@@ -29,7 +29,7 @@
 | P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
 | P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source in `fe678f8` |
 | P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (`bc22c56`) |
-| P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main |
+| P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main (`fd765fa`) |
 | P24 | Film archetypes + freshness | ⬜ todo | | |
 | P25 | Persona rating (persona selector) | ⬜ todo | | |
 | P26 | Persona track record (monthly forward checks) | ⬜ todo | | |
@@ -286,7 +286,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P23 — Audience personas: data, traits, monthly rebuild (2026-12-22, branch `p23-personas`)
+### P23 — Audience personas: data, traits, monthly rebuild (2026-12-22, `fd765fa`)
 
 **Built**
 - `taxonomy/personas.yaml` (+ `personas.py`, pydantic): 5 enabled personas (South Indian composite, Tamil, Telugu, Kannada, Malayalam), Bollywood / North Indian defined but disabled; 3-year window, monthly cadence, minimum counts, genuine filter, regions, sub-audiences (mass, young urban / critical, family, diaspora), recency half-life 12 months, shrinkage, fan-war / burst / rating-bombing thresholds, themes, LLM caps.
