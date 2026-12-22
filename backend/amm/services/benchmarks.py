@@ -1,5 +1,5 @@
 """Benchmark library (P14 scaffold): analysed movies marked as references so that rubric targets
-and novelty can be learned against hits and flops later (P18/P20).
+and novelty can be learned against hits and flops later (P18/P27).
 
 * `outcome_from_predictor`: the film's box-office result from AuraPredictor's tables (read-only,
   always `public.<table>`): `india_movies_data_collection.hit_flop_avg` (hit / avg / flop) plus

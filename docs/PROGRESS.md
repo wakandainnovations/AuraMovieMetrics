@@ -29,12 +29,12 @@
 | P18 | Social validation | ✅ done | 2026-12-21 | `88d3ae7` |
 | P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source in `fe678f8` |
 | P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (`bc22c56`) |
-| P20 | Director Studio | ⬜ todo | | |
 | P23 | Audience personas: data, traits, monthly rebuild | ⬜ todo | | |
 | P24 | Film archetypes + freshness | ⬜ todo | | |
 | P25 | Persona rating (persona selector) | ⬜ todo | | |
 | P26 | Persona track record (monthly forward checks) | ⬜ todo | | |
-| P21 | Hardening & polish | ⬜ todo | | |
+| P27 | Director Studio (was P20) | ⬜ todo | | |
+| P28 | Hardening & polish (was P21) | ⬜ todo | | |
 
 Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (see notes)
 
@@ -222,7 +222,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-19 | P15 `song_lyrics` transcribes songs P07 left without lyrics (Whisper on the vocals stem); `song_video` poses songs P12 did not cover | Song features should not depend on whether P07/P12 happened to cover the span |
 | 2026-12-19 | P15 song criteria targets and virality weights are **heuristic** (`taxonomy/songs.yaml`, `benchmark.source: heuristic`) until fit to streaming / social data (P18) | No labelled song library yet |
 | 2026-12-19 | Engagement = attention/fatigue dynamics over a stimulus that is a power mean (p=2) of 10 features (arousal, change, star, novelty, music, dialogue, events, spectacle, sound, **feeling**), blended 50/50 with its film-relative rank (`contrast: 0.5`) | The absolute mix was too compressed (p10–p90 ≈ 45–60); emotional scenes scored as dull until a "feeling" feature (P13 induced intensity + valence swing) was added; quiet singing now counts as music |
-| 2026-12-19 | Rubric targets are **heuristic** (`benchmark.source: heuristic, n_films: 0`), one YAML per key type with weighted criteria over named signals (`services/scene_signals.py`, `@signal` registry, `mode: range|up|down`); a missing input makes a criterion `n/a` and lowers `coverage` instead of the score | Learned targets need the benchmark library (P18/P20); explainable now |
+| 2026-12-19 | Rubric targets are **heuristic** (`benchmark.source: heuristic, n_films: 0`), one YAML per key type with weighted criteria over named signals (`services/scene_signals.py`, `@signal` registry, `mode: range|up|down`); a missing input makes a criterion `n/a` and lowers `coverage` instead of the score | Learned targets need the benchmark library (P18/P27); explainable now |
 | 2026-12-19 | Novelty = 1 − nearest cosine of the scene's mean shot embedding against the benchmark library (same type first), after **centring** on the pool mean; falls back to the rest of the film when the library has < 3 refs | Raw SigLIP cosines were > 0.97 everywhere, so novelty was ~0 |
 | 2026-12-19 | Drag flag = overrun of the type's pacing norm with a non-rising curve, **or** "sagging" (drop-risk share ≥ 0.3 and mean below the film median) | Long family/villain build-ups fell under the norm but plainly sag |
 | 2026-12-19 | Benchmarks: a `benchmarks` table (one row per movie) + `amm benchmark add/remove/list`. Labels from AuraPredictor (read-only): `hit_flop_avg` hit/avg/flop → hit/average/flop, else `performance_tier` blockbuster→hit | A shared hit/average/flop vocabulary for later rubric learning |
@@ -272,6 +272,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-22 | **P22 Rating outlook** (outside PLAN.md; asked for directly): an IMDb-style audience rating = the language **base rate** (median-ish mean of AuraPredictor `rating_10` for films with ≥ 1000 votes; Tamil 6.82 over 170 films) + a mapping of our virtual-audience rating. Until a calibration is active the mapping is **provisional** (outlook.yaml: 0.5 point per VA point around 6.0) and labelled so, with an interval as wide as the base rate's own error (± 1.25 × MAE) | The VA rating is on its own scale (5.2 for a film whose language median is 7.0). A number that claims calibration it does not have would mislead |
 | 2026-12-22 | **Personas (P23–P25)** added to PROMPTS.md from a direct request (outside PLAN.md). Only South Indian, Tamil, Telugu, Kannada and Malayalam are enabled; Bollywood and North Indian are defined but disabled. Taste comes mostly from the 3-year rated films. Posts supply hero, crew and genre support, emotions and mood, because collected posts are mostly for films tracked since 2026-11 (about 3 overlap with rated films by title). Freshness ("overdue type") is a hypothesis validated per persona on 2005+ releases, capped, with a saturation penalty, gated by craft and set to 0 where not credible | Posts and ratings cover different films today. Roulette spins are independent, so the effect must be shown on the data, not assumed |
 | 2026-12-22 | Persona prompts extended (P23–P26). Each persona has sub-audiences (mass, young urban, family, diaspora) and predicts rating and hit chance as separate targets. Added: fan-war and review-bombing filters, 12-month recency half-life, supporting cast, cross-language taste, sensitive themes, release clashes, hero image break (P24), hype and disappointment, and similar films (P25). P26 adds frozen forward predictions scored against later outcomes. Age and gender are out of scope: no table records them | The user asked for all suggested additions. Forward checks are the only validation that cannot overfit |
+| 2026-12-22 | **Renumbered:** Director Studio P20 → **P27** and Hardening P21 → **P28**, so the persona prompts P23–P26 run first. Older hand-offs that say "P20"/"P21" as history are left as written; forward references now say P27/P28 | The user asked to work on them after P23–P26; hardening stays last |
 | 2026-12-22 | Ground truth, best first: an **entered IMDb rating** (new table `rating_truths`, migration 0014), then AuraPredictor `rating_10` (vote band ≥ 100), then TMDB vote average (≥ 50 votes). `rating_10` is TMDB / Sacnilk, not strictly IMDb | No IMDb API or dataset is used (no external call); the user enters IMDb ratings, the others are read-only fallbacks |
 | 2026-12-22 | Calibration is a `model_versions` kind `audience_rating`, fitted by `amm rating calibrate`: affine on the VA rating (≥ 8 rated films, shrunk towards the provisional map with 4 films' weight) and ridge over the 8 components + 3 penalties (≥ 30 films). It is proposed only as "improves" when its leave-one-out MAE beats both the base rate and the provisional map by 0.05; activation is explicit. The P18 tuner ignores this kind (its list and activate are restricted to its own kinds) | Few films: a fit must prove itself out of sample before it replaces a judgement |
 | 2026-12-22 | Improvements are **counterfactuals of the scorecard's own rating formula** (one component raised to 65, or one penalty removed), mapped through the same estimate, so each fix's gain is in IMDb-style points and sums are honest (the "potential" is computed jointly, not added). Evidence scenes and timecodes per fix; texts in outlook.yaml. "Missing" is a genre checklist (outlook.yaml `expectations`) against scene types, key segments, story roles and scorecard metrics | Explainable, no new LLM call, and every number traces to the scorecard |
@@ -842,7 +843,7 @@ Step 1 of P19 was redone against it, and everything that depended on guesses was
 **Known issues.**
 - The demo film is 2.6 h, not 3 h. The 3 h case is covered by the existing timeline-lab perf test.
 - The transcript panel renders every line: about 25k DOM nodes on the demo film. It predates P16
-  and is a candidate for virtualisation in P21.
+  and is a candidate for virtualisation in P28.
 - In headless Chrome, the first play after a seek stalls for about 350 ms on main and about
   650 ms here while the demo video starts up.
 - Visual baselines are per platform (darwin).
@@ -964,7 +965,7 @@ Play"). Scores are heuristic until P18 calibration.
     under-rewarded by the arousal-heavy stimulus.
   - No laugh / applause / cringe / boredom markers on Maamannan (a serious drama); thresholds
     are untested on a comedy.
-  - Rubric targets are heuristic until P18/P20 learn them from benchmarks; the library has 2 films.
+  - Rubric targets are heuristic until P18/P27 learn them from benchmarks; the library has 2 films.
   - The rubric label in the quick-stats grid truncates for long names (full name on hover).
   - Browser check on Maamannan (follow-up): the Engagement track shows the curve, 14 reaction
     icons and 3 drop windows. Fixed then: hover used a ±3 s radius (under 1 px at full-film zoom),
@@ -2155,7 +2156,7 @@ Play"). Scores are heuristic until P18 calibration.
   - No GPU-heavy stage exists yet; the slot is exercised by tests only (first real one: P06/P07).
   - In a background browser tab Chrome defers media loading, so automated checks of the player
     need a focused or headless browser.
-  - Bundle-size warning from P02 still stands (P21).
+  - Bundle-size warning from P02 still stands (P28).
 - Metrics recorded (Sintel 1080p, M3 Pro, standard profile): ingest 0.5 s (fast hash of 1.18 GB
   in 16 sampled chunks; peak 77 MB) · proxy 64.8 s = **13.7× realtime** (h264_videotoolbox,
   1688×720, peak 275 MB incl. ffmpeg) · audio 2.0 s (two WAVs, 181 MB) · thumbnails 5.8 s (444
@@ -2216,7 +2217,7 @@ Play"). Scores are heuristic until P18 calibration.
     then turn the mocks off (`VITE_API_MOCKS=off` or remove `enableMocks` in `src/main.tsx`). Also
     add `GET /api/movies/:id` (breadcrumbs currently resolve titles from the cached list).
   - The main JS bundle is 557 kB (179 kB gzip), above Vite's warning threshold; consider
-    route-level code-splitting in P21.
+    route-level code-splitting in P28.
   - Portaled overlays (tooltip/popover/dialog) in `/dev/ui` follow the app theme, not the gallery
     column.
   - TMDB posters are not wired yet (`poster_url` is always null in the mocks) → P08.
