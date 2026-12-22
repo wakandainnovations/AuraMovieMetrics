@@ -49,9 +49,24 @@ class Worker:
         if job_id is None:
             return None
         log.info("worker %s: running job %s", self.worker_id, job_id)
-        status = self.runner.run_job(job_id)
+        status = self._run(job_id)
         log.info("worker %s: job %s → %s", self.worker_id, job_id, status)
         return job_id
+
+    def _run(self, job_id: int) -> str:
+        """Movie jobs go to the stage runner; system jobs (no movie, e.g. the P23 persona
+        rebuild) to their own handler."""
+        from amm.db.models import Job
+        from amm.services import personas
+
+        with self.sf() as s:
+            job = s.get(Job, job_id)
+            kind = job.kind if job else None
+        if kind == personas.JOB_KIND:
+            return personas.run_job(
+                self.sf, job_id, self.worker_id, heartbeat_s=self.pconfig.settings.heartbeat_s
+            )
+        return self.runner.run_job(job_id)
 
     def run_forever(self, *, once: bool = False) -> None:
         log.info(

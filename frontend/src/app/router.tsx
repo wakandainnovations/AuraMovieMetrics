@@ -25,6 +25,9 @@ import { validateScenesSearch } from '@/features/scenes/scene-filters';
 import { ScenesPage } from '@/features/scenes/scenes-explorer';
 import { validateValidationSearch } from '@/features/validation/search';
 import { ValidationPage } from '@/features/validation/validation-page';
+import { PersonaPage } from '@/features/personas/persona-page';
+import { PersonasPage } from '@/features/personas/personas-page';
+import { validatePersonaSearch } from '@/features/personas/search';
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -126,6 +129,19 @@ export const routeTree = rootRoute.addChildren([
     component: ValidationPage,
     validateSearch: validateValidationSearch,
     staticData: { crumb: 'Validation' },
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/personas',
+    component: PersonasPage,
+    staticData: { crumb: 'Personas' },
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/personas/$personaId',
+    component: PersonaPage,
+    validateSearch: validatePersonaSearch,
+    staticData: { crumb: 'Persona' },
   }),
   settingsRoute,
   route('/settings/health', 'System health', HealthPage),

@@ -147,6 +147,21 @@ def retry_job(session: Session, registry: Registry, job: Job) -> Job:
     """New job with the same plan. Stages that already finished are skipped (resume)."""
     if job.status not in ("failed", "cancelled"):
         raise ConflictError(f"Job #{job.id} is {job.status}; only failed or cancelled jobs retry")
+    from amm.services import personas
+
+    if job.kind == personas.JOB_KIND:  # P23 system job: same personas, same date
+        if personas.active_job(session) is not None:
+            raise ConflictError("A persona rebuild is already queued or running")
+        p = job.params or {}
+        from datetime import date
+
+        return personas.queue_job(
+            session,
+            list(p.get("personas") or []),
+            as_of=date.fromisoformat(p["as_of"]) if p.get("as_of") else None,
+            force=bool(p.get("force")),
+            reason=f"retry of job #{job.id}",
+        )
     movie = session.get(Movie, job.movie_id) if job.movie_id else None
     if movie is None:
         raise ConflictError("The movie for this job no longer exists")

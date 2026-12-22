@@ -37,6 +37,16 @@ purposes:
     effort: low
     max_tokens: 4000
     expected_output: 900
+  persona_tags:               # P23: genuine posts → themes, family, emotions (batched, cached per post)
+    model: {claude: claude-haiku-5-5, ollama: gemma4:e2b}
+    effort: low
+    max_tokens: 6000
+    expected_output: 1500
+  persona_profile:            # P23: computed traits → a short cited profile (cached per version)
+    model: {claude: claude-sonnet-5-5, ollama: gemma4:e2b}
+    effort: low
+    max_tokens: 8000
+    expected_output: 900
 
 pricing:
   # cache_write: 5-minute cache writes cost 1.25 × input

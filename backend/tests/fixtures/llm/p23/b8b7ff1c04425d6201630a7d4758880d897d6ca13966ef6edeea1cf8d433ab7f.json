@@ -1,0 +1,13 @@
+{
+ "data": {
+  "summary": "No usable data was computed for this audience. There are no rated films, no opinion posts and no box-office signals, so nothing can be said about what it rewards or punishes. Coverage is effectively empty.",
+  "loves": [],
+  "punishes": []
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 251,
+  "output_tokens": 84,
+  "cost_usd": 0.001413
+ }
+}

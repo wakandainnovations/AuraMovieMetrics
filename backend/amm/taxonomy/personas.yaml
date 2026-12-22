@@ -1,0 +1,348 @@
+# Audience personas (P23): regional audiences built from what they rated well and badly in the
+# last 3 years (AuraPredictor's tables) and what their genuine posts say
+# (AuraSocialMediaService's tables). Read by amm/taxonomy/personas.py. Every source table is READ
+# ONLY. Bump `version` when a rule changes meaning: it is part of every persona version's
+# input hash, so a changed YAML is a new build even in the same month (with --force).
+version: "1.0.0"
+
+# --------------------------------------------------------------------------------------------
+# Sources (read only). `schema` holds both the post and the film tables (`public` in the shared
+# DB); tests point it at a fixture schema. Post tables and their columns come from social.yaml
+# `source.platforms`; the columns below are the extra ones personas read from every post table.
+# --------------------------------------------------------------------------------------------
+source:
+  schema: public
+  films: india_movies_data_collection
+  cast: actors_data_collection
+  post_columns: {region: predicted_region, topic: topic_category, category: sentiment_category}
+  author_id: {x: author_username, youtube: author_channel_id, reddit: author, instagram: author}
+  word_count_min_text: 3        # a post with fewer characters has no usable text
+
+# --------------------------------------------------------------------------------------------
+# Window, cadence and recency
+# --------------------------------------------------------------------------------------------
+window_years: 3                 # films and posts released / posted in the 3 years before the build
+cadence: monthly                # a new version when the newest is from an earlier month
+recency:
+  half_life_months: 12          # a film or post from 12 months ago counts half
+  trend_months: 12              # "trend" = the last 12 months against the earlier part
+
+# --------------------------------------------------------------------------------------------
+# Truth order (P22): an entered IMDb rating, then rating_10 with enough votes, then (hit target
+# only) hit_flop_avg. rating_range is AuraPredictor's vote-count band.
+# --------------------------------------------------------------------------------------------
+truth:
+  min_rating_range: 1000
+  hit_values: {hit: 1.0, avg: 0.5, flop: 0.0}   # hit rate = mean of these; "hit share" counts hits
+
+# --------------------------------------------------------------------------------------------
+# Minimum counts: below them a trait is "not enough data", never a number.
+# --------------------------------------------------------------------------------------------
+min_counts:
+  films: 3                      # films behind a genre / format / clash effect
+  person_films: 2               # films behind a hero's / director's rating and hit rate
+  supporting_films: 2
+  posts: 20                     # opinion posts behind a sentiment trait
+  person_posts: 15
+  supporting_posts: 8
+  theme_posts: 15
+  emotion_posts: 15
+  segment_posts: 40             # a sub-audience needs this many opinion posts to be described
+  cross_language_posts: 20
+  persona_films: 10             # fewer rated films than this: the persona's rating traits are void
+  # "top supported" heroes / crew: billed first or second at least once (heroes), and either
+  # this many films in the window or this many opinion posts
+  top_person_films: 3
+  top_person_posts: 50
+
+# Shrinkage towards 0 (the persona's base rate) for small n: delta × n / (n + k).
+shrinkage:
+  films_k: 5.0
+  posts_k: 30.0
+
+# --------------------------------------------------------------------------------------------
+# The genuine-post filter. Order: drop invalid rows, then fan posts (fandom strength, never
+# opinion), then exclusions, then opinion. Everything else is "other" (counted in coverage only).
+# --------------------------------------------------------------------------------------------
+genuine:
+  drop_categories: [invalid]                      # sentiment_category (a topic label, not polarity)
+  fan_intents: [fan_amplified_promo]
+  fan_author_types: [fan_page]
+  exclude_intents: [official_promo, news_press_coverage, trade_box_office_update,
+                    ticket_merch_marketplace, box_office_commercial, irrelevant]
+  exclude_author_types: [official_studio, media_press, irrelevant, bot_spam]
+  exclude_promotional: true                       # is_promotional rows (after fan posts are taken)
+  opinion_intents: [organic_opinion]
+  opinion_author_types: [general_public]
+
+# predicted_region spellings the classifier produced → the five regions
+regions: [tamil_nadu, andhra_telangana, karnataka, kerala, diaspora_international]
+region_aliases:
+  andhra_telangana: [telangana, andhra_telegana, andhra_teleangana, andhra_telangua, andhra_telegu,
+                     telugu_speaking_south_india, telugu_cinema, telugu_speaking_states,
+                     telugu_speaking_india, telugu_speaking_regions, telugu_belt_andhra_telangana,
+                     telugu_andhra_telangana, telugu_speaking_areas, telugu_nadu,
+                     telugu_belt_south_india, telugu_speech_andhra_telangana, telugu_telangana,
+                     telugu_speaking_region, telugu_films, telugu, tollywood]
+  karnataka: [kannada, kannataka, kannada_films_south_india, kannada_cinema, kannada_nadu,
+              kannada_south_india, kannada_speaking_south_india, kannada_film_industry,
+              kannada_speaking_region, kannada_sandalwood]
+  kerala: [malayalam_speaking_south_india, malayalam_cinema, malayalam_kerala]
+unknown_regions: [unknown, irrelevant]
+
+# --------------------------------------------------------------------------------------------
+# Personas. A composite persona pools its languages, each weighted by language_market_size (its
+# share of the composite, whatever its film / post count); missing sizes → equal weights.
+# --------------------------------------------------------------------------------------------
+# Judgement, not a measurement: approximate shares of South Indian theatrical box office. Edit
+# freely; a changed value is a new input hash.
+language_market_size: {telugu: 0.36, tamil: 0.32, malayalam: 0.17, kannada: 0.15}
+
+personas:
+  - id: south_indian
+    label: South Indian
+    enabled: true
+    composite: [tamil, telugu, kannada, malayalam]
+    languages: [tamil, telugu, kannada, malayalam]
+    regions: [tamil_nadu, andhra_telangana, karnataka, kerala, diaspora_international]
+  - id: tamil
+    label: Tamil
+    enabled: true
+    languages: [tamil]
+    regions: [tamil_nadu, diaspora_international]
+  - id: telugu
+    label: Telugu
+    enabled: true
+    languages: [telugu]
+    regions: [andhra_telangana, diaspora_international]
+  - id: kannada
+    label: Kannada
+    enabled: true
+    languages: [kannada]
+    regions: [karnataka, diaspora_international]
+  - id: malayalam
+    label: Malayalam
+    enabled: true
+    languages: [malayalam]
+    regions: [kerala, diaspora_international]
+  # Defined, disabled until there is test data for them.
+  - id: bollywood
+    label: Bollywood (Hindi)
+    enabled: false
+    languages: [hindi]
+    regions: [diaspora_international]
+  - id: north_indian
+    label: North Indian
+    enabled: false
+    languages: [hindi, punjabi, bhojpuri, marathi, gujarati, bengali]
+    regions: [diaspora_international]
+# A post belongs to a persona when it is about a film in one of its languages and posted from one
+# of its regions, or from an unknown region. Posts from the persona's home regions (not diaspora)
+# about other-language films are its cross-language posts. `diaspora_international` counts only
+# for films in the persona's languages.
+
+# --------------------------------------------------------------------------------------------
+# Sub-audiences: a post belongs to every segment one of whose rules it meets (all conditions of
+# a rule must hold). Conditions: platforms, author_types, regions, topics, min_words, keywords
+# (any; folded whole words), llm_tags (any, from the persona tagger), min_author_fan_share (the
+# author's fan posts ÷ all their posts in the window).
+# --------------------------------------------------------------------------------------------
+segments:
+  - id: mass
+    label: Mass
+    description: YouTube comments and X posts by the general public with a strong fandom pull.
+    min_posts: 40
+    rules:
+      - {platforms: [youtube, x], author_types: [general_public], min_author_fan_share: 0.25}
+      - platforms: [youtube, x]
+        author_types: [general_public]
+        keywords: [mass, whistle, whistles, theri, goosebumps, elevation, bgm, swag, intro,
+                   thalaivar, thalapathy, thala, boss, rebel, ntr, "🔥", "💥"]
+  - id: young_urban
+    label: Young urban / critical
+    description: Reddit, and longer X posts about the story, screenplay, direction and craft.
+    min_posts: 40
+    rules:
+      - {platforms: [reddit]}
+      - {platforms: [x], min_words: 25, topics: [story_screenplay, direction_technical_craft]}
+  - id: family
+    label: Family
+    description: Posts about watching with family or children, festivals and "clean" content.
+    min_posts: 40
+    rules:
+      - {llm_tags: [family]}
+      - keywords: [family, families, kids, children, child, parents, amma, appa, festival, pongal,
+                   sankranti, onam, diwali, deepavali, ugadi, vishu, clean, wholesome,
+                   family audience, family audiences, family entertainer, u certificate]
+  - id: diaspora
+    label: Diaspora
+    description: Posts the classifier places outside India.
+    min_posts: 40
+    rules:
+      - {regions: [diaspora_international]}
+
+# --------------------------------------------------------------------------------------------
+# Linking posts to people: full names of the window's leads, directors, music directors and
+# supporting cast, folded (social.yaml `fold`). Short or ambiguous names need an alias. Aliases
+# are the screen names fans use: alias → the name as AuraPredictor spells it. An alias of ≤ 4
+# letters (NTR, AK, SK) must appear in capitals or as a #tag / @mention. Matching uses the
+# credit-name phonetic key (names.py), not the lyric fold, so an alias that folds onto another
+# name ("Suriya" / "Soori") is left out.
+# --------------------------------------------------------------------------------------------
+people:
+  # a post about a film (its `entity`) also links to these people of that film
+  entity_roles: [lead_1, director, music_director]
+  min_name_chars: 5             # a single-word name shorter than this is never matched alone
+  ambiguous_single_names: [vijay, ravi, arun, kumar, raja, ram, siva, surya, karthi, prabhu,
+                           krishna, mohan, kiran, naveen, nani, sunil, ali, satya, rajesh,
+                           sandy, prasanna, shankar, vimal, arjun, suri, soori, sudha, geetha]
+  aliases:
+    thalapathy: Vijay
+    thalapathy vijay: Vijay
+    tvk vijay: Vijay
+    thalaivar: Rajinikanth
+    superstar rajini: Rajinikanth
+    rajini: Rajinikanth
+    ulaganayagan: Kamal Haasan
+    kamal: Kamal Haasan
+    ak: Ajith Kumar
+    thala ajith: Ajith Kumar
+    ajith: Ajith Kumar
+    sk: Sivakarthikeyan
+    vjs: Vijay Sethupathi
+    makkal selvan: Vijay Sethupathi
+    dhanush: Dhanush
+    prabhas: Prabhas
+    rebel star: Prabhas
+    ntr: N.T. Rama Rao Jr.
+    jr ntr: N.T. Rama Rao Jr.
+    tarak: N.T. Rama Rao Jr.
+    ram charan: Ram Charan
+    mahesh babu: Mahesh Babu
+    ssmb: Mahesh Babu
+    allu arjun: Allu Arjun
+    bunny: Allu Arjun
+    pawan kalyan: Pawan Kalyan
+    pspk: Pawan Kalyan
+    chiranjeevi: Chiranjeevi
+    megastar: Chiranjeevi
+    balayya: Nandamuri Balakrishna
+    nbk: Nandamuri Balakrishna
+    yash: Yash
+    rocking star: Yash
+    darshan: Darshan Thoogudeepa Srinivas
+    dboss: Darshan Thoogudeepa Srinivas
+    d boss: Darshan Thoogudeepa Srinivas
+    challenging star: Darshan Thoogudeepa Srinivas
+    kichcha: Kichcha Sudeep
+    sudeep: Kichcha Sudeep
+    appu: Puneeth Rajkumar
+    shivarajkumar: Shiva Rajkumar
+    rishab shetty: Rishab Shetty
+    mohanlal: Mohanlal
+    lalettan: Mohanlal
+    mammootty: Mammootty
+    mammukka: Mammootty
+    fahadh: Fahadh Faasil
+    fafa: Fahadh Faasil
+    prithviraj: Prithviraj Sukumaran
+    anirudh: Anirudh Ravichander
+    dsp: Devi Sri Prasad
+    thaman: S. Thaman
+    arr: A.R. Rahman
+
+# Supporting cast: billing beyond the five leads (actors_data_collection.role_position). Flags
+# come from the person's whole role history in actors_data_collection.
+supporting:
+  min_billing: 6
+  character_actor: {min_films: 6, min_supporting_share: 0.7}   # mostly billed beyond the leads
+  comedian: {min_films: 4, min_comedy_share: 0.5}              # mostly in Comedy-genre films
+
+# --------------------------------------------------------------------------------------------
+# Fan wars and review bombing (run before any trait). Thresholds are judgements.
+# --------------------------------------------------------------------------------------------
+fan_war:
+  min_fan_posts: 2              # an author is a fan of hero B with this many fan posts for B
+  negative_max_polarity: -0.2   # a post this negative (or labelled NEGATIVE) counts as negative
+  film_level: true              # fandom of a film (its entity) counts too: most rivalry names the film, not the hero
+  max_fandoms: 2                # authors who are fans of more targets than this are promo / aggregator accounts, not rivals
+bursts:
+  window_hours: 6               # near-duplicate posts this close together…
+  min_cluster: 5                # …this many of them…
+  similarity: 0.7               # …word-set Jaccard at least this (after folding)…
+  low_history_max_posts: 3      # …by authors with at most this many posts in all the data…
+  low_history_share: 0.6        # …making up at least this share of the cluster
+  min_words: 3
+rating_bombing:
+  residual: 1.5                 # rating_10 this far below what revenue, hit label and sentiment suggest…
+  vote_band_factor: 10          # …with a vote band ≥ this × the median band of films of its budget tercile
+  weight: 0.3                   # its weight in rating traits (1 = normal)
+  sentiment_slope: 1.5          # rating points per unit of genuine net sentiment (-1..1)
+  min_posts_for_sentiment: 20
+
+# --------------------------------------------------------------------------------------------
+# Traits
+# --------------------------------------------------------------------------------------------
+traits:
+  top_n: 5                      # likes / dislikes shown per target
+  table_rows: 40                # rows kept per person table
+  min_genre_pair_films: 4       # a two-genre combination ("horror-comedy") needs this many films
+  # "where rating and hit disagree": both effects at least this many SDs, with opposite signs
+  disagreement_z: 0.15
+  # hero / crew support index = Σ weight × component (each in SD units, shrunk)
+  support_weights: {rating: 0.35, hit: 0.35, sentiment: 0.3}
+  diff_rating: 0.2              # a rating effect that moved this much is listed in "changed"
+  diff_hit: 0.05
+  diff_support_pct: 10.0        # a support index that moved this many % (of its SD scale)
+  diff_sentiment: 0.1
+  split_min_gap: 0.25           # sub-audiences "split" when net sentiment differs this much
+  examples: 3                   # example posts kept per theme / flag
+  runtime_bands: [[0, 130, short], [130, 160, standard], [160, 999, long]]
+  festival_event_types: [Festival, Holiday]
+  clash: {days: 7, min_budget_usd: 5000000, min_screens: 1500}
+  theme_reward_gap: 0.15        # net sentiment vs the persona's own, to call a theme rewarded / punished
+
+# Sensitive themes. Keywords are the fallback when a post has no LLM tag; `topics` and
+# `certificates` add the post-topic and cbfc_rating evidence.
+themes:
+  - id: politics
+    label: Politics
+    topics: [politics_personal_life_crossover]
+    keywords: [politics, political, party, election, minister, cm, mla, dmk, admk, aiadmk, bjp,
+               tvk, ysrcp, tdp, janasena, congress, vote]
+  - id: religion
+    label: Religion
+    keywords: [religion, religious, hindu, muslim, christian, temple, mosque, church, god,
+               sanatan, mythology, devotional]
+  - id: caste
+    label: Caste
+    keywords: [caste, casteist, dalit, upper caste, oppression, jathi, jaathi]
+  - id: regional_pride
+    label: Regional pride
+    keywords: [pride, our culture, tamil pride, telugu pride, kannada pride, kannadiga, malayali,
+               tamizhan, telugodu, pan india, dubbing, dubbed, imposition, hindi imposition]
+  - id: violence
+    label: Violence
+    certificates: [A]
+    keywords: [violence, violent, gore, gory, bloody, blood, brutal, brutality, rape, killing]
+  - id: vulgarity
+    label: Vulgarity
+    certificates: [A]
+    keywords: [vulgar, vulgarity, double meaning, item song, obscene, cheap, adult, sleazy]
+  - id: family_friendly
+    label: Family-friendliness
+    certificates: [U]
+    keywords: [family, families, kids, children, clean, wholesome, family entertainer,
+               family audience, u certificate]
+
+# --------------------------------------------------------------------------------------------
+# LLM: the post tagger (themes, family, emotions) and the profile writer. Cached; recorded
+# fixtures in tests; the build never fails on an LLM error (keywords stand in, and say so).
+# --------------------------------------------------------------------------------------------
+llm:
+  provider: auto                # auto | claude | ollama | fixture | none
+  tag_batch: 40
+  tag_max_posts: 4000           # per rebuild run, highest-engagement first (the cache keeps the rest)
+  tag_min_chars: 25
+  budget_usd: 3.0               # per rebuild run
+  profile: true

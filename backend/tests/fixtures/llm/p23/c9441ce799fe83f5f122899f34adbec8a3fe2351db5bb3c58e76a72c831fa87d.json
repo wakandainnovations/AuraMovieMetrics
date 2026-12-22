@@ -1,0 +1,48 @@
+{
+ "data": {
+  "answers": [
+   {
+    "post": 1,
+    "themes": [],
+    "family": false,
+    "emotions": [
+     "joy",
+     "heroism"
+    ]
+   },
+   {
+    "post": 2,
+    "themes": [],
+    "family": false,
+    "emotions": [
+     "joy",
+     "heroism"
+    ]
+   },
+   {
+    "post": 3,
+    "themes": [],
+    "family": false,
+    "emotions": [
+     "joy",
+     "heroism"
+    ]
+   },
+   {
+    "post": 4,
+    "themes": [],
+    "family": false,
+    "emotions": [
+     "joy",
+     "heroism"
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-haiku-5-5",
+ "usage": {
+  "input_tokens": 105,
+  "output_tokens": 138,
+  "cost_usd": 8.8e-05
+ }
+}

@@ -67,11 +67,11 @@ export function JobIndicator() {
                       search={{ job: j.id }}
                       className="truncate text-sm font-medium underline-offset-4 hover:underline"
                     >
-                      {j.movie_title ?? `Job #${j.id}`}
+                      {j.movie_title ?? j.label ?? `Job #${j.id}`}
                     </Link>
                   ) : (
                     <p className="truncate text-sm font-medium">
-                      {j.movie_title ?? `Job #${j.id}`}
+                      {j.movie_title ?? j.label ?? `Job #${j.id}`}
                     </p>
                   )}
                   <span className="shrink-0 text-xs text-ink-subtle">

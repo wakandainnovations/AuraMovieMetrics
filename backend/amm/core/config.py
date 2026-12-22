@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     ollama_max_ctx: int = 32768
     amm_llm_provider: Literal["claude", "ollama", "none"] = "claude"
 
+    # P23: queue a persona rebuild on API start-up and then daily when a persona is stale
+    amm_persona_scheduler: bool = True
+
     amm_host: str = "127.0.0.1"
     amm_port: int = 8090
     amm_log_level: str = "INFO"

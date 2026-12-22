@@ -4,3 +4,4 @@ node_modules
 package-lock.json
 e2e/media
 test-results
+src/mocks/persona-traits.json

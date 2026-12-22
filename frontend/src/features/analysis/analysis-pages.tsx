@@ -165,7 +165,9 @@ function JobRail({
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-medium text-ink">
-                      {compact ? (KIND_LABEL[j.kind] ?? j.kind) : (j.movie_title ?? `Job #${j.id}`)}
+                      {compact
+                        ? (KIND_LABEL[j.kind] ?? j.kind)
+                        : (j.movie_title ?? j.label ?? `Job #${j.id}`)}
                     </span>
                     <Badge tone={meta.tone} size="sm">
                       <Icon aria-hidden className={meta.spin ? 'animate-spin' : undefined} />
