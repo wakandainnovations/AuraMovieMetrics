@@ -261,6 +261,11 @@ supporting:
 # --------------------------------------------------------------------------------------------
 # Fan wars and review bombing (run before any trait). Thresholds are judgements.
 # --------------------------------------------------------------------------------------------
+# AuraSocialMediaService deletes post text after 28 days (labels and metadata stay). What we
+# derive from text is captured in persona_post_signals by every build and by a capture job
+# queued when the last capture is older than this (the daily scheduler checks once a day).
+capture:
+  every_hours: 20
 fan_war:
   min_fan_posts: 2              # an author is a fan of hero B with this many fan posts for B
   negative_max_polarity: -0.2   # a post this negative (or labelled NEGATIVE) counts as negative

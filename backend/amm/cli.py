@@ -913,16 +913,42 @@ def persona_diff(
 
 @persona_app.command("schedule")
 def persona_schedule() -> None:
-    """Queue a rebuild job for stale personas now (what the API does daily)."""
+    """Queue what is due now (what the API does daily): a rebuild for stale personas, else a
+    text-signal capture when the last one is older than personas.yaml `capture.every_hours`."""
     from amm.core.db import _session_factory
     from amm.services import personas as ps
 
     res = ps.schedule(_session_factory())
-    if res.get("queued"):
+    if res.get("queued") and res.get("capture"):
+        console.print(f"[green]✓[/] queued text-signal capture job #{res['queued']}")
+    elif res.get("queued"):
         console.print(
             f"[green]✓[/] queued job #{res['queued']} for {[x['persona'] for x in res['stale']]}"
         )
     elif res.get("active_job"):
         console.print(f"[yellow]•[/] job #{res['active_job']} is already queued / running")
     else:
-        console.print("[green]✓[/] every enabled persona is current")
+        console.print(
+            f"[green]✓[/] every enabled persona is current; last capture {res['last_capture']}"
+        )
+
+
+@persona_app.command("capture")
+def persona_capture(
+    no_llm: bool = typer.Option(False, "--no-llm", help="Keyword signals only, no LLM tags."),
+) -> None:
+    """Capture what personas derive from post text (names, keywords, LLM tags, bursts) for every
+    post that still has its text. The source deletes text after 28 days; run at least weekly
+    (the scheduler queues it daily)."""
+    from amm.core.db import _session_factory
+    from amm.services import personas as ps
+
+    res = ps.capture(_session_factory(), tag_provider=None if no_llm else "auto")
+    t = res["llm_tagger"]
+    console.print(
+        f"[green]✓[/] captured {res['saved']} posts with text; "
+        f"{res['from_capture']} text-less posts have captured signals, "
+        f"{res['text_lost_uncaptured']} lost their text before any capture; "
+        f"LLM tags: {t.get('tagged_now', 0)} new, {t.get('cached', 0)} cached, "
+        f"${t.get('cost_usd', 0)}"
+    )

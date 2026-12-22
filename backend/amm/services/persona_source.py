@@ -402,10 +402,16 @@ class Post:
     tags: dict[str, Any] = field(default_factory=dict)
     kw: dict[str, Any] = field(default_factory=dict)  # keyword themes / emotions (fallback)
     flags: list[str] = field(default_factory=list)
+    # names found in the text {name: how}; kept in persona_post_signals past the text's life
+    text_people: dict[str, str] = field(default_factory=dict)
+    stored_words: int | None = None  # word count captured while the text existed
+    from_capture: bool = False  # text gone, text signals read back from persona_post_signals
 
     @property
     def words(self) -> int:
-        return len((self.text or "").split())
+        if self.text:
+            return len(self.text.split())
+        return self.stored_words or 0
 
     def readable_first_key(self) -> tuple[int, int]:
         """Sort key for evidence: posts with text first (archived rows keep only a label)."""

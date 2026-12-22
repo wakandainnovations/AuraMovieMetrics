@@ -62,35 +62,11 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "boredom"
-    ]
-   },
-   {
-    "post": 9,
-    "themes": [],
-    "family": false,
-    "emotions": [
-     "boredom"
-    ]
-   },
-   {
-    "post": 10,
-    "themes": [],
-    "family": false,
-    "emotions": [
-     "boredom"
-    ]
-   },
-   {
-    "post": 11,
-    "themes": [],
-    "family": false,
-    "emotions": [
      "joy"
     ]
    },
    {
-    "post": 12,
+    "post": 9,
     "themes": [],
     "family": false,
     "emotions": [
@@ -101,8 +77,8 @@
  },
  "recorded_from": "claude-haiku-5-5",
  "usage": {
-  "input_tokens": 386,
-  "output_tokens": 722,
-  "cost_usd": 0.000408
+  "input_tokens": 284,
+  "output_tokens": 521,
+  "cost_usd": 0.000297
  }
 }

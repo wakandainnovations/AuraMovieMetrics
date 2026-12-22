@@ -351,6 +351,13 @@ export interface PersonaTraits {
     excluded: number;
     language_weights: Record<string, number>;
     unresolved_aliases?: string[];
+    /** The source deletes post text after 28 days; text signals are captured before that. */
+    text_signals?: {
+      with_text: number;
+      from_capture: number;
+      text_lost_uncaptured: number;
+      saved?: number;
+    };
     note?: string;
     [k: string]: unknown;
   };

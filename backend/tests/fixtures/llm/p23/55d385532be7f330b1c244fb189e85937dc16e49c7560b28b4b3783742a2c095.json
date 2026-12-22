@@ -6,8 +6,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -15,8 +14,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -24,8 +22,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -33,8 +30,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -42,8 +38,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -51,8 +46,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -60,8 +54,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -69,8 +62,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -78,8 +70,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -159,8 +150,7 @@
     "themes": [],
     "family": false,
     "emotions": [
-     "joy",
-     "heroism"
+     "joy"
     ]
    },
    {
@@ -176,7 +166,7 @@
  "recorded_from": "claude-haiku-5-5",
  "usage": {
   "input_tokens": 625,
-  "output_tokens": 1113,
-  "cost_usd": 0.000627
+  "output_tokens": 1145,
+  "cost_usd": 0.000643
  }
 }

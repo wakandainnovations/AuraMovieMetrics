@@ -81,12 +81,24 @@ def keyword_evidence(p: Post, tax: PersonaTaxonomy, soc: SocialTaxonomy) -> None
     """Keyword themes and emotions of a post's text, once (`p.kw`)."""
     low = (p.text or "").lower()
     if not low:
-        p.kw = {"themes": [], "emotions": []}
+        if not p.from_capture:
+            p.kw = {"themes": [], "emotions": [], "rules": []}
         return
     p.kw = {
         "themes": [th.id for th in tax.themes if th.keywords and termset(th.keywords).any(low)],
         "emotions": [fam for fam, terms in soc.emotions.items() if termset(terms).any(low)],
+        # sub-audience rules whose keywords the text has (kept for when the text is gone)
+        "rules": [
+            rule_id(sg.id, i)
+            for sg in tax.segments
+            for i, r in enumerate(sg.rules)
+            if r.keywords and termset(r.keywords).any(low)
+        ],
     }
+
+
+def rule_id(segment: str, i: int) -> str:
+    return f"{segment}:{i}"
 
 
 # --------------------------------------------------------------------------------------------
@@ -317,9 +329,10 @@ def link_posts(data: SourceData, gaz: Gazetteer, tax: PersonaTaxonomy) -> dict[s
                     p.people.add(name)
                     stats["entity_director"] += 1
         if p.text:
-            for name, how in gaz.find(p.text).items():
-                p.people.add(name)
-                stats[how] += 1
+            p.text_people = gaz.find(p.text)
+        for name, how in p.text_people.items():  # from the text, or captured while it existed
+            p.people.add(name)
+            stats[f"captured_{how}" if p.from_capture else how] += 1
     return dict(stats)
 
 
@@ -389,7 +402,7 @@ def author_fan_share(posts: Iterable[Post]) -> dict[str, float]:
     return {a: fan[a] / n for a, n in tot.items() if n}
 
 
-def rule_matches(p: Post, r: Rule, fan_share: dict[str, float]) -> bool:
+def rule_matches(p: Post, r: Rule, fan_share: dict[str, float], rid: str = "") -> bool:
     if r.platforms and p.platform not in r.platforms:
         return False
     if r.author_types and p.author_type not in r.author_types:
@@ -408,7 +421,10 @@ def rule_matches(p: Post, r: Rule, fan_share: dict[str, float]) -> bool:
         return False
     if r.keywords:
         low = (p.text or "").lower()
-        if not low or not termset(r.keywords).any(low):
+        if low:
+            if not termset(r.keywords).any(low):
+                return False
+        elif rid not in p.kw.get("rules", []):  # text gone: the captured rule hits
             return False
     return True
 
@@ -418,7 +434,11 @@ def assign_segments(
 ) -> Counter[str]:
     n: Counter[str] = Counter()
     for p in posts:
-        p.segments = {s.id for s in segments if any(rule_matches(p, r, fan_share) for r in s.rules)}
+        p.segments = {
+            s.id
+            for s in segments
+            if any(rule_matches(p, r, fan_share, rule_id(s.id, i)) for i, r in enumerate(s.rules))
+        }
         for s in p.segments:
             n[s] += 1
     return n
@@ -492,6 +512,19 @@ class Burst:
     direction: int
     posts: list[Post]
     low_history_share: float
+
+    @property
+    def key(self) -> str:
+        return f"{self.target}|{self.direction}|{min(p.at for p in self.posts).isoformat()}"
+
+    def stored(self) -> dict[str, Any]:
+        """What persona_post_signals keeps on each member post."""
+        return {
+            "key": self.key,
+            "target": self.target,
+            "direction": self.direction,
+            "low": round(self.low_history_share, 3),
+        }
 
     def evidence(self, k: int) -> dict[str, Any]:
         ts = [p.at for p in self.posts]

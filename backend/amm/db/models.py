@@ -764,3 +764,26 @@ class PersonaVersion(Base, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("persona_id", "version", name="uq_persona_versions_persona_id"),
     )
+
+
+class PersonaPostSignal(Base):
+    """What a persona build derived from one post's text, captured while the text existed (P23).
+    AuraSocialMediaService deletes post text after 28 days but keeps its labels and metadata, so
+    the text-derived signals are kept here. Never the text itself."""
+
+    __tablename__ = "persona_post_signals"
+
+    uid: Mapped[str] = mapped_column(String(200), primary_key=True)  # platform:post_id
+    platform: Mapped[str] = mapped_column(String(16))
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), index=True)
+    entity: Mapped[str | None] = mapped_column(Text)
+    extractor: Mapped[str] = mapped_column(String(32))  # hash of the rules that made it
+    words: Mapped[int] = mapped_column(Integer, server_default="0")
+    text_polarity: Mapped[float | None] = mapped_column(Float)  # lexicon, when unlabelled
+    people: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # {name: how}
+    kw: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # themes, emotions, rules
+    tags: Mapped[dict[str, Any]] = mapped_column(server_default="{}")  # LLM tags
+    burst: Mapped[dict[str, Any] | None] = mapped_column()  # {key, target, direction, low}
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

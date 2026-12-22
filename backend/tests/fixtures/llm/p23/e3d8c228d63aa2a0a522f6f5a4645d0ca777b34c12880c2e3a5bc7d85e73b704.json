@@ -8,7 +8,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -18,7 +18,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -28,7 +28,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -38,7 +38,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -48,7 +48,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -58,7 +58,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -68,7 +68,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -78,7 +78,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -88,7 +88,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -106,7 +106,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -116,7 +116,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -126,7 +126,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -136,7 +136,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -146,7 +146,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -156,7 +156,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -166,7 +166,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -176,7 +176,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -186,7 +186,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    },
    {
@@ -196,7 +196,7 @@
     ],
     "family": false,
     "emotions": [
-     "boredom"
+     "disgust"
     ]
    }
   ]
@@ -204,7 +204,7 @@
  "recorded_from": "claude-haiku-5-5",
  "usage": {
   "input_tokens": 587,
-  "output_tokens": 850,
-  "cost_usd": 0.000492
+  "output_tokens": 814,
+  "cost_usd": 0.000474
  }
 }

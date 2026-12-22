@@ -1,13 +1,13 @@
 {
  "data": {
-  "summary": "No usable data was computed for this audience. There are zero films, zero rated films and zero genuine opinion posts, so no rating or box-office pattern can be described.",
+  "summary": "No usable data is available for this Kannada audience: zero films, zero rated films and zero genuine opinion posts. No profile of what it rewards or punishes can be drawn, and any reading would be speculation.",
   "loves": [],
   "punishes": []
  },
  "recorded_from": "claude-sonnet-5-5",
  "usage": {
   "input_tokens": 250,
-  "output_tokens": 72,
-  "cost_usd": 0.001291
+  "output_tokens": 87,
+  "cost_usd": 0.001441
  }
 }

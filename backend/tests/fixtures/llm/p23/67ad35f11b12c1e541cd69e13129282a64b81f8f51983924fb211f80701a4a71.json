@@ -1,0 +1,84 @@
+{
+ "data": {
+  "summary": "This audience rates 17 films at a 6.58 mean, and 60% of them are hits. Ratings and box-office results rise together for horror-comedy, U-certificate and festival releases, and fall together for long, action-thriller films. Coverage is thin: the film counts behind each pattern are small (6 to 11), and share_films_with_posts is 0.0 even though 259 opinion posts exist.",
+  "loves": [
+   {
+    "text": "In ratings, horror, comedy and the comedy-horror pairing score about 7.9 against a 6.58 base (+0.72, n=6).",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy",
+     "pair:comedy-horror"
+    ]
+   },
+   {
+    "text": "At the box office, the same horror and comedy films were all hits (100% vs 60%, n=6).",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy",
+     "pair:comedy-horror"
+    ]
+   },
+   {
+    "text": "U-certificate and festival or holiday releases are rewarded in ratings and at the box office (+0.72 rating, +22 pts hit rate, n=6).",
+    "cites": [
+     "certificate:U",
+     "release_timing:festival / holiday"
+    ]
+   },
+   {
+    "text": "Posts that mention family-friendliness are uniformly positive (43 of 43 labelled), and joy and heroism are the most common emotions, both with net +1.00.",
+    "cites": [
+     "theme:family_friendly",
+     "emotion:joy",
+     "emotion:heroism"
+    ]
+   },
+   {
+    "text": "Arulmozhi Varman is the lead with the strongest support (0.51), across 6 films and 82 opinion posts.",
+    "cites": [
+     "lead:Arulmozhi Varman"
+    ]
+   }
+  ],
+  "punishes": [
+   {
+    "text": "In ratings, long runtimes average 5.11 against 6.58 (-0.80, n=6), and none of those films were hits at the box office.",
+    "cites": [
+     "runtime:long"
+    ]
+   },
+   {
+    "text": "Action-thrillers and thrillers are marked down in ratings (-0.80, n=6) and had a 0% hit rate at the box office.",
+    "cites": [
+     "pair:action-thriller",
+     "genre:Thriller"
+    ]
+   },
+   {
+    "text": "Action is rated lower (-0.77, n=7) and has a weaker hit rate (25%).",
+    "cites": [
+     "genre:Action"
+    ]
+   },
+   {
+    "text": "Regular, non-festival releases underperform in ratings (-0.57) and at the box office (34% hit rate, n=11).",
+    "cites": [
+     "release_timing:regular"
+    ]
+   },
+   {
+    "text": "Posts that bring up politics were all negative (20 of 20 labelled), and disgust is a negative emotion (net -1.00).",
+    "cites": [
+     "theme:politics",
+     "emotion:disgust"
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 4511,
+  "output_tokens": 853,
+  "cost_usd": 0.019335
+ }
+}

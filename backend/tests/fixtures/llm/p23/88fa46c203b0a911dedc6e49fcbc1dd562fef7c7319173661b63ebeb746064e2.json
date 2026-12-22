@@ -2,16 +2,6 @@
  "data": {
   "answers": [
    {
-    "post": 1,
-    "themes": [
-     "family_friendly"
-    ],
-    "family": true,
-    "emotions": [
-     "joy"
-    ]
-   },
-   {
     "post": 2,
     "themes": [
      "family_friendly"
@@ -73,6 +63,16 @@
    },
    {
     "post": 8,
+    "themes": [
+     "family_friendly"
+    ],
+    "family": true,
+    "emotions": [
+     "joy"
+    ]
+   },
+   {
+    "post": 20,
     "themes": [],
     "family": false,
     "emotions": [
@@ -180,7 +180,7 @@
     ]
    },
    {
-    "post": 19,
+    "post": 21,
     "themes": [],
     "family": false,
     "emotions": [
@@ -188,7 +188,7 @@
     ]
    },
    {
-    "post": 20,
+    "post": 19,
     "themes": [
      "family_friendly"
     ],
@@ -202,7 +202,7 @@
  "recorded_from": "claude-haiku-5-5",
  "usage": {
   "input_tokens": 697,
-  "output_tokens": 1075,
-  "cost_usd": 0.000615
+  "output_tokens": 1480,
+  "cost_usd": 0.000818
  }
 }

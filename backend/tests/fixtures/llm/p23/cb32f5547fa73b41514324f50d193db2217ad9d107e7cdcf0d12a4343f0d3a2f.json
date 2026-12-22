@@ -1,0 +1,82 @@
+{
+ "data": {
+  "summary": "Across 29 rated films, this audience averages 6.46 with a 47% hit rate and slightly negative net sentiment in posts. Comedy-horror, U-certified, festival-timed releases stand out in both ratings and at the box office, while long thrillers and action titles underperform. Evidence rests on small groups (6 films per pattern) and no films have linked posts, so treat the patterns as tentative.",
+  "loves": [
+   {
+    "text": "Horror and comedy (comedy-horror) lift ratings to a 7.91 mean against 6.46, and all 6 such films were hits at the box office, though n is only 6.",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy",
+     "pair:comedy-horror"
+    ]
+   },
+   {
+    "text": "U-certified films are rated higher (+0.78) and all 6 were hits, and posts about family-friendliness are uniformly positive (43 of 43).",
+    "cites": [
+     "certificate:U",
+     "theme:family_friendly"
+    ]
+   },
+   {
+    "text": "Festival or holiday releases do better both in ratings (+0.78) and at the box office (100% hit rate, n=6).",
+    "cites": [
+     "release_timing:festival / holiday"
+    ]
+   },
+   {
+    "text": "Films led by Arulmozhi Varman earn the strongest support (6 films, rating +0.78, hit rate +29 pts, 82 opinion posts with positive sentiment).",
+    "cites": [
+     "lead:Arulmozhi Varman"
+    ]
+   },
+   {
+    "text": "Conversation is dominated by joy (47% share, strongly positive) and heroism (27%, fully positive).",
+    "cites": [
+     "emotion:joy",
+     "emotion:heroism"
+    ]
+   }
+  ],
+  "punishes": [
+   {
+    "text": "Long-runtime films are rated 0.73 lower and none of the 6 were hits at the box office.",
+    "cites": [
+     "runtime:long"
+    ]
+   },
+   {
+    "text": "Thrillers and action-thrillers are rated lower (5.11 mean, n=6) and had no hits.",
+    "cites": [
+     "genre:Thriller",
+     "pair:action-thriller"
+    ]
+   },
+   {
+    "text": "Action overall is rated 0.43 below base and hits 29% of the time, despite being 13 films, 45% of the set.",
+    "cites": [
+     "genre:Action"
+    ]
+   },
+   {
+    "text": "Regular-timed releases trail in ratings (-0.32) and hit rate (32% vs 47%).",
+    "cites": [
+     "release_timing:regular"
+    ]
+   },
+   {
+    "text": "Posts that bring up politics are all negative (20 of 20), and boredom and disgust show up as negative emotions.",
+    "cites": [
+     "theme:politics",
+     "emotion:boredom",
+     "emotion:disgust"
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 4615,
+  "output_tokens": 829,
+  "cost_usd": 0.017591
+ }
+}

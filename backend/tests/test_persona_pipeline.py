@@ -11,6 +11,7 @@ live API is called."""
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -475,7 +476,14 @@ def psf(sf: sessionmaker[Session]) -> sessionmaker[Session]:
         s.execute(text("ALTER TABLE persona_versions DISABLE TRIGGER persona_versions_immutable"))
         s.execute(text("DELETE FROM persona_versions"))
         s.execute(text("ALTER TABLE persona_versions ENABLE TRIGGER persona_versions_immutable"))
+        s.execute(text("DELETE FROM persona_post_signals"))
     return sf
+
+
+@pytest.fixture(autouse=True)
+def _today(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Builds as of AS_OF count as "today", so they capture text signals."""
+    monkeypatch.setattr(ps, "today", lambda: AS_OF)
 
 
 def _rebuild(
@@ -626,9 +634,92 @@ def test_scheduler_queues_once_and_the_worker_runs_it(
         assert any("Job complete" in m for m in msgs)
         assert len(ps.versions(s, "telugu")) == 1
     res = ps.schedule(psf, AS_OF)
-    assert res["queued"] is None and len(res["fresh"]) == 5  # current this month
+    assert res["queued"] is None and len(res["fresh"]) == 5  # current, and just captured
+    # a day later the text-signal capture is due (the source deletes text after 28 days)
+    with psf.begin() as s:
+        s.execute(text("UPDATE persona_post_signals SET captured_at = now() - interval '2 days'"))
+    due = ps.schedule(psf, AS_OF)
+    assert due["queued"] and due["capture"] is True and due["stale"] == []
+    assert w.run_once() == due["queued"]
+    with psf() as s:
+        job = s.get(Job, due["queued"])
+        assert job is not None and job.status == "done"
+        assert job.params["label"] == "Persona text-signal capture"
+        msgs = [e.message for e in s.scalars(select(JobEvent).where(JobEvent.job_id == job.id))]
+        assert any("captured text signals of" in m for m in msgs)
+    assert ps.schedule(psf, AS_OF)["queued"] is None
     nxt = ps.schedule(psf, date(2027, 1, 3))
     assert nxt["queued"] and {x["persona"] for x in nxt["stale"]} == {p.id for p in tax.enabled}
+
+
+def test_text_deletion_keeps_signals(
+    psf: sessionmaker[Session],
+    tax: PersonaTaxonomy,
+    tmp_path: Path,
+    pg_schema: tuple[str, Engine],
+    src: str,
+) -> None:
+    """The source deletes post text after 28 days. Signals captured while it existed keep the
+    text-derived traits (names, themes, sub-audiences, bursts) identical; without a capture they
+    are lost. The captured rows never hold the text."""
+    _, engine = pg_schema
+
+    def tamil() -> dict[str, Any]:
+        with psf() as s:
+            v = ps.latest(s, "tamil")
+            assert v is not None
+            return dict(v.traits)
+
+    _rebuild(psf, tax, tmp_path, persona="tamil")
+    before = tamil()
+    with psf() as s:
+        rows = s.execute(text("SELECT * FROM persona_post_signals")).mappings().all()
+        cols = set(rows[0].keys())
+    assert "text" not in cols and len(rows) >= 250
+    with psf() as s:  # SQL NULL (not JSON null) unless in a burst
+        assert (
+            s.scalar(text("SELECT count(*) FROM persona_post_signals WHERE burst IS NOT NULL")) == 6
+        )
+    dumped = json.dumps([dict(r) for r in rows], default=str)
+    for phrase in ("outstanding", "screenplay of Thee Pidi", "flop actor", "minister angle"):
+        assert phrase not in dumped  # derived signals only, never the text
+    with engine.begin() as c:  # 28 days later
+        for t in ("x_posts_all", "youtube_comments_all", "reddit_posts_all"):
+            c.execute(text(f'UPDATE "{src}".{t} SET text = NULL'))
+
+    _rebuild(psf, tax, tmp_path, persona="tamil", force=True)
+    after = tamil()
+    cov = after["coverage"]["text_signals"]
+    assert cov["with_text"] == 0 and cov["text_lost_uncaptured"] == 0 and cov["from_capture"] > 250
+
+    def hero(t: dict[str, Any], name: str) -> dict[str, Any]:
+        return next(r for r in t["people"]["heroes"]["rows"] if r["name"] == name)
+
+    for name in ("Arulmozhi Varman", "Karikalan Chola"):
+        for k in ("opinion_posts", "positive", "negative", "rival_fan_negativity", "fandom_posts"):
+            assert hero(after, name)[k] == hero(before, name)[k], (name, k)
+    themes = {t["id"]: (t["posts"], t["verdict"]) for t in before["themes"]}
+    assert {t["id"]: (t["posts"], t["verdict"]) for t in after["themes"]} == themes
+    assert after["coverage"]["posts_per_segment"] == before["coverage"]["posts_per_segment"]
+    assert after["coverage"]["burst_dropped"] == before["coverage"]["burst_dropped"] == 6
+    assert after["flags"]["bursts"]["clusters"] == 1
+    assert after["coverage"]["fan_war_dropped"] == 3
+    assert [e["key"] for e in after["emotions"]] == [e["key"] for e in before["emotions"]]
+
+    # the same deletion without a capture: the text-derived traits are gone
+    with psf.begin() as s:
+        s.execute(text("DELETE FROM persona_post_signals"))
+    _rebuild(psf, tax, tmp_path, persona="tamil", force=True)
+    lost = tamil()
+    assert lost["coverage"]["text_signals"]["text_lost_uncaptured"] > 250
+    assert (
+        hero(lost, "Arulmozhi Varman")["opinion_posts"]
+        < hero(before, "Arulmozhi Varman")["opinion_posts"]
+    )
+    assert (
+        lost["coverage"]["posts_per_segment"]["family"]
+        < before["coverage"]["posts_per_segment"]["family"]
+    )
 
 
 @pytest.fixture

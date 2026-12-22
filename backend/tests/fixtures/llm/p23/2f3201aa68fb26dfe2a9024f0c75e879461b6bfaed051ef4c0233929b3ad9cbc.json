@@ -1,0 +1,48 @@
+{
+ "data": {
+  "summary": "Coverage for this audience is thin: 12 rated films and no genuine opinion posts. Ratings average 6.32 and the hit rate is about 30%, with most releases (two thirds) flopping. Only small genre leanings show up, so treat them as weak signals.",
+  "loves": [
+   {
+    "text": "In ratings, Action is rated slightly above the audience's norm (6.42 vs 6.32, 6 films), a very small edge.",
+    "cites": [
+     "genre:Action"
+    ]
+   },
+   {
+    "text": "At the box office, Action is marginally ahead of the base hit rate (33% vs 30%), too small to be a strong signal.",
+    "cites": [
+     "genre:Action",
+     "base"
+    ]
+   }
+  ],
+  "punishes": [
+   {
+    "text": "In ratings, Drama is scored slightly below the norm (6.22 vs 6.32, 6 films), a very small dip.",
+    "cites": [
+     "genre:Drama"
+    ]
+   },
+   {
+    "text": "At the box office, Drama hits a little less often than the base rate (28% vs 30%), a weak signal on 6 films.",
+    "cites": [
+     "genre:Drama",
+     "base"
+    ]
+   },
+   {
+    "text": "Two thirds of this audience's films flopped, and no opinion posts, themes or emotions are available to explain why.",
+    "cites": [
+     "base",
+     "coverage"
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 1297,
+  "output_tokens": 403,
+  "cost_usd": 0.006695
+ }
+}

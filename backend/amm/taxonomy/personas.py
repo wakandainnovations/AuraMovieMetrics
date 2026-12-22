@@ -159,6 +159,10 @@ class Supporting(_S):
     comedian: RoleFlag
 
 
+class Capture(_S):
+    every_hours: float = Field(gt=0, le=24 * 27)  # must run well inside the 28-day text life
+
+
 class FanWar(_S):
     min_fan_posts: int = Field(ge=1)
     negative_max_polarity: float = Field(le=0)
@@ -251,6 +255,7 @@ class PersonaTaxonomy(_S):
     segments: list[Segment]
     people: People
     supporting: Supporting
+    capture: Capture
     fan_war: FanWar
     bursts: Bursts
     rating_bombing: RatingBombing
