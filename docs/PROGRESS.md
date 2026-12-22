@@ -30,7 +30,7 @@
 | P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source in `fe678f8` |
 | P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (`bc22c56`) |
 | P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main (`fd765fa`) |
-| P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`@@HASH@@`) |
+| P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`458a702`) |
 | P25 | Persona rating (persona selector) | ⬜ todo | | |
 | P26 | Persona track record (monthly forward checks) | ⬜ todo | | |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
@@ -292,7 +292,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P24 — Film archetypes and freshness (2026-12-23, `@@HASH@@`)
+### P24 — Film archetypes and freshness (2026-12-23, `458a702`)
 
 **Built**
 - `taxonomy/archetypes.yaml` (+ `archetypes.py`): 26 archetypes (definition, positive / negative cues, example films), tagging limits, the freshness curve, validation rules, spot checks, image-break settings.
