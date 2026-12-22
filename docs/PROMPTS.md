@@ -32,6 +32,10 @@ progress → build → test → update PROGRESS.md → commit).
 | P18 | Social validation against AuraSocialMediaService | P14, P15 |
 | P19 | AuraPredictor feature export + Compare page | P17 |
 | P20 | Director Studio (clips, rubrics, benchmarks, A/B takes) | P14, P15, P19 |
+| P22 | Rating outlook (built 2026-12-22 from a direct request; no prompt text) | P14, P19 |
+| P23 | Audience personas: data, traits, monthly rebuild | P18, P22 |
+| P24 | Film archetypes + freshness (the "overdue type" effect) | P13, P23 |
+| P25 | Persona rating: pick a persona, get its rating | P22, P23, P24 |
 | P21 | Hardening: full-film E2E run, performance, polish, docs | all |
 
 ---
@@ -658,6 +662,267 @@ first.
 
 Acceptance: analyze a 2–4 minute clip in a few minutes with rubric feedback; an A/B comparison of
 two clips works. Tests + PROGRESS.md + commit.
+```
+
+---
+
+## Audience Personas (P23–P25)
+
+A **persona** is a regional audience, such as Tamil, Telugu or South Indian. It is built from
+two sources:
+
+- what that audience rated well and badly among films released in the **last 3 years**
+  (AuraPredictor's tables)
+- what its genuine posts say (AuraSocialMediaService's tables)
+
+The user picks a persona, and the movie gets the rating *that audience* would likely give.
+Personas are rebuilt every month, because the 3-year window moves. Earlier versions are kept, so
+an old rating can always be explained.
+
+**Enabled now:** South Indian, Tamil, Telugu, Kannada, Malayalam. **Defined but disabled until
+there is test data:** Bollywood (Hindi) and North Indian.
+
+**Data as of 2026-12-22 (all read-only):**
+
+- **Rated films released 2023-12-22 to 2026-12-22** (`india_movies_data_collection`): Tamil 55
+  (39 with ≥ 1000 votes), Telugu 75 (52), Kannada 53 (16) and Malayalam 71 (51).
+  - Every film has its genre, its five lead actors, director, music director and a hit/avg/flop
+    label.
+  - Older films (2005 onward) are in `india_prev_movies_data_collection`. The freshness model in
+    P24 needs that longer history.
+- **Posts:** about 320k across the `*_all` tables (X, YouTube, Reddit, Instagram), 2009–2026,
+  about 140 tracked films.
+  - Posts carry `content_intent`, `author_type`, `sentiment_score`, `topic_category`,
+    `predicted_region` and `language`. There is also `film_audience_feedback`, with aspect,
+    polarity and share.
+- **Coverage gap:** most posts are about films tracked from November 2026 on. Only about 3 of
+  those films match a rated film by title.
+  - So the "likes and dislikes" learned from ratings come mostly from the films.
+  - Posts mainly supply hero, crew and genre support, emotional vocabulary and the current mood.
+  - Each persona reports this coverage instead of hiding it.
+
+**The rule for the freshness idea.** In roulette, a number that has not come up is *not* more
+likely next round: every spin is independent. Film audiences are different, because they have
+memory: they tire of a type that floods the market and reward one that is overdue, as with KGF
+(hero-glorifying mass action), Baahubali (period kingdom epic) and Kanchana (horror-comedy).
+P24 therefore treats freshness as a hypothesis to **measure on 20 years of releases**: it gets a
+bonus, a cap and a saturation penalty, and is switched off for a persona where the history does
+not support it. It never outweighs craft. A fresh idea that is badly made does not get the
+bonus.
+
+---
+
+## P23 — Personas: Data, Traits, Monthly Rebuild
+
+```
+Build prompt P23 (Audience personas: data, traits, monthly rebuild) for AuraMovieMetrics. Follow
+the Session Protocol in CLAUDE.md first. Read "Audience Personas (P23–P25)" in docs/PROMPTS.md,
+the P18 and P22 hand-offs in docs/PROGRESS.md, and services/social_source.py, track_record.py
+and aura_history.py.
+
+1. Persona definitions in backend/amm/taxonomy/personas.yaml (pydantic-validated, versioned):
+   - id, label, `enabled`, the languages (as the lowercase values used in
+     india_movies_data_collection and the post tables), and the post regions (`predicted_region`:
+     tamil_nadu, andhra_telangana, karnataka, kerala, diaspora_international).
+   - Composite personas: South Indian = Tamil + Telugu + Kannada + Malayalam, weighted by
+     `language_market_size` (configurable; equal weights as the fallback). Bollywood and North
+     Indian are defined but `enabled: false`.
+   - The window is 3 years before the build date, and the rebuild cadence is monthly.
+   - Minimum counts: below them a trait is shown as "not enough data", never invented.
+   - The "genuine post" filter:
+     - Opinion posts: content_intent organic_opinion, by general_public.
+     - Fan posts: fan_page and fan_amplified_promo, counted separately as fandom strength,
+       never as opinion.
+     - Excluded: official promo, press, trade, marketplace, irrelevant, bot_spam and
+       is_promotional rows.
+     - Rows with sentiment_category 'invalid' are dropped.
+2. Data layer (READ ONLY, always `public.<table>`, a READ ONLY transaction like social_source):
+   - Films in the window, joined with their ratings. Truth order follows P22: IMDb truths, then
+     rating_10 with ≥ 1000 votes, then hit_flop_avg.
+   - Posts per language or region, linked to films, people and genres.
+     - Link through `entity` ↔ tracked_releases, and through names of actors, directors and
+       music directors in the text. Use the transliteration folding already in
+       social_link / names.
+     - Link a genre through the linked film's genre.
+3. Traits per persona. Each one stores its inputs, n and a short rationale (CLAUDE.md):
+   - Rating base rate and spread for the window; the hit, average and flop shares.
+   - Genre likes and dislikes:
+     - The mean rating and hit rate per genre, relative to the persona's base rate, with
+       shrinkage toward 0 for small n.
+     - Positive and negative post counts and the share per genre.
+     - The genre's release volume in the window, which shows saturation.
+   - Hero support, for every lead actor with films or posts in the window: films, mean rating,
+     hit rate, opinion-post volume, positive and negative counts, net sentiment, fandom-post
+     volume, and the trend (last 12 months against earlier).
+     - The same for directors and music directors.
+   - Emotions and aspects: what this audience talks about and rewards. Use the topic_category
+     mix (cast_performance, story_screenplay, music_songs, direction_technical_craft) and the
+     film_audience_feedback aspects by polarity.
+     - Use emotion words in genuine posts, mapped to our emotions.yaml taxonomy, through
+       recorded LLM fixtures in tests.
+   - Format preferences: runtime, songs, certificate (cbfc_rating), remakes against originals,
+     and release timing (festivals), each relative to the base rate.
+   - A short LLM-written profile: who this audience is, what it loves and what it punishes.
+     - It is generated only from the computed traits, and cites them.
+     - It is cached per persona version.
+   - A coverage report: films, rated films, posts and genuine posts, and the share of films
+     with posts.
+4. Leakage guard: every trait can be computed `before=<date>` (as track_record does), so P25
+   can fit on past films using only what was known before each release.
+5. Versioned, immutable snapshots:
+   - Store each build in persona_versions: id, persona_id, version stamp, window_start and
+     window_end, traits JSON, coverage, the input hashes (personas.yaml and data counts),
+     built_at and status.
+   - Add an Alembic migration.
+   - A rebuild never edits an old version. It records the diff from the previous one (for
+     example: "horror-comedy +0.4", "hero X support down 12%").
+6. Monthly rebuild:
+   - `amm persona rebuild [--persona tamil] [--as-of YYYY-MM-DD]` builds personas.
+   - A scheduler builds every enabled persona when the newest version is older than the
+     cadence. It runs on backend start-up and then daily, as a P03 job, so it shows in the
+     Analysis Monitor and is idempotent.
+   - Also `amm persona list`, `amm persona show <id>` and `amm persona diff <id>`.
+7. API: GET /personas, GET /personas/{id} (the latest version, or ?version=),
+   GET /personas/{id}/versions, POST /personas/{id}/rebuild. Document them in docs/API.md.
+8. UI: a Personas page that lists the persona cards, plus a persona detail page showing:
+   - the profile, and likes and dislikes as two ranked lists with the evidence
+   - the hero, director and music director support tables, which can be sorted
+   - genre trends, emotions and aspects, and coverage
+   - a "changed this month" panel
+   Follow docs/DESIGN.md, and make it keyboard-first with WCAG AA contrast.
+9. Tests:
+   - Use a fixture schema for the post and film tables (social.yaml `source.schema` override),
+     and recorded LLM fixtures.
+   - Cover trait maths, shrinkage, the genuine filter, composite weighting, the `before=`
+     leakage guard, version immutability, the scheduler deciding to rebuild or not, the API and
+     the UI.
+
+Acceptance: `amm persona rebuild` builds the 5 enabled personas on the real DB. PROGRESS
+records, for each one, its top 5 likes and dislikes, its top 5 supported heroes and its
+coverage, and a person checks they are plausible. A second rebuild the same month is a no-op
+unless --force is given. Tests + PROGRESS.md + commit.
+```
+
+---
+
+## P24 — Film Archetypes and Freshness (the "overdue type" effect)
+
+```
+Build prompt P24 (Film archetypes and freshness) for AuraMovieMetrics. Follow the Session
+Protocol in CLAUDE.md first. Read "Audience Personas (P23–P25)" in docs/PROMPTS.md and the P23
+hand-off.
+
+1. Archetype taxonomy in backend/amm/taxonomy/archetypes.yaml.
+   - Archetypes are finer than genre. Examples:
+     - hero-glorifying mass action, period or kingdom epic, mythological
+     - horror-comedy, village or rural drama, gangster saga, investigative thriller
+     - family entertainer, romantic comedy, sports underdog, social-message drama
+     - sci-fi or fantasy, biopic, anthology
+   - Each archetype has a definition, positive and negative cues, and example films.
+   - A film can have up to 3 archetypes, each with a weight.
+2. Tag historical films (2005 to today, enabled persona languages) from
+   india_movies_data_collection and india_prev_movies_data_collection.
+   - Use genre plus TMDB overview and keywords (the existing tmdb service, cached; recorded
+     fixtures in tests), then the LLM layer with the taxonomy.
+   - Store the archetype, its confidence and a one-line reason.
+   - Cache by film and taxonomy version, so a re-run costs nothing.
+   - Record the LLM cost in PROGRESS.
+   - Also provide a manual override, like the other overrides.
+3. Tag analysed films (ours) from the P13 scene understanding and movie synthesis, which is
+   richer than metadata, through the same taxonomy.
+4. Freshness per persona and archetype, as of a date:
+   - Count the months since the last *successful* film of that archetype, and the release count
+     in the last 12 and 36 months (saturation).
+   - The freshness index rises with the gap and is capped.
+   - Saturation lowers it: copies after a hit wear the novelty off.
+   - All curve parameters live in YAML.
+5. Validate on history, which is the core of this prompt:
+   - For each past film, compute freshness from earlier films only.
+   - Test whether it predicts the rating residual (the rating minus the persona's base rate)
+     and the hit rate, per persona. Report the effect size, the CI and n.
+   - If the effect is not credible for a persona, the freshness weight for that persona is set
+     to 0 and the UI says so.
+   - Spot-check the user's examples with the films as of their release: KGF, Baahubali and
+     Kanchana. Record whether the model rated each one "overdue".
+6. Persona traits gain an "Overdue / Saturated" board: archetypes ranked by freshness, each with
+   its last hit, the gap and the recent volume. This goes into the next persona version.
+7. API (GET /personas/{id}/freshness, GET /movies/{id}/archetypes) and UI: the board on the
+   persona page, and the archetype chips on the movie page with their reasons.
+8. Tests cover tagging with fixtures, the freshness maths, the leakage-free validation, and the
+   weight switching off when the effect is not credible.
+
+Acceptance: archetypes are tagged for the enabled languages. PROGRESS records the validation
+table (effect, CI and n per persona) and the three spot-checks. Tests + PROGRESS.md + commit.
+```
+
+---
+
+## P25 — Persona Rating: Select a Persona, Get Its Rating
+
+```
+Build prompt P25 (Persona rating) for AuraMovieMetrics. Follow the Session Protocol in CLAUDE.md
+first. Read "Audience Personas (P23–P25)" in docs/PROMPTS.md and the P22, P23 and P24 hand-offs.
+
+1. The persona rating of a movie (services/persona_rating.py; weights and caps in
+   taxonomy/persona_rating.yaml). It is a sum of explainable terms:
+   - Base: the persona's base rate (P23).
+   - Craft and quality: P22's mapped virtual-audience rating (acting, direction,
+     cinematography, music, engagement, structure). Use P22's calibration when one is active,
+     else its provisional mapping, and label it.
+   - Taste fit: the match to the persona's genre and archetype likes and dislikes, its emotion
+     and aspect preferences against our measured emotion arc and scene mix, and format
+     (runtime, songs, certificate, remake).
+   - Support: hero, director and music director support from the persona's ratings and genuine
+     posts, shrunk for small n.
+   - Buzz: the movie's own pre-release posts for this persona (volume, positive and negative
+     share). It is used only when the release date is in the future, or by passing
+     `before=release`. Post-release posts are used for validation only (PLAN §7).
+   - Freshness: P24's overdue or saturated term for the movie's archetypes, with the
+     persona-specific weight (0 when not validated).
+   - Quality gate: support, buzz and freshness are scaled by a quality factor that comes from
+     the craft term.
+     - A badly made film does not get the full boost for a big hero or a fresh idea.
+     - A well made fresh film gets all of it.
+2. Fit the weights per persona:
+   - The base, taste, support and freshness terms need only metadata, so fit them now on every
+     rated film in the persona's window, with traits computed `before` each release (no
+     leakage). Use leave-one-out MAE against the base rate alone.
+   - Accept a weight set only when it beats the base rate. Otherwise keep the YAML defaults
+     and say so.
+   - The craft term's weight is fitted once enough analysed films have real ratings (P22
+     calibration).
+   - Fits are stored as model_versions (kind persona_rating), with activate and rollback as
+     in P22.
+3. Output for the selected persona:
+   - the rating and its interval, and the percentile within the persona
+   - a breakdown of every term in points, with reasons
+   - what this audience will love, what it will dislike, and what is missing *for this
+     audience*: P22's improvements re-ranked by this persona's preferences
+   - the persona version and the model version it was computed with
+   Store each result with its inputs.
+4. API:
+   - GET /movies/{id}/outlook?persona=<id> (no persona is P22's language default)
+   - GET /movies/{id}/personas, which gives the rating under every enabled persona
+   - GET /personas/{id}/calibration
+5. UI:
+   - A persona selector on the Outlook tab (keyboard-accessible combobox; it remembers the last
+     choice; it defaults to the movie's language persona).
+   - The headline rating and breakdown update for the chosen persona.
+   - A "Across audiences" panel shows the same film under all 5 personas side by side, with
+     the terms that make them differ.
+   - The persona chip links to the persona page (P23).
+   - The Compare page gains a persona option.
+6. Tests cover each term, the quality gate (a high-support, low-craft film is capped), leakage
+   (no post or trait after the release), the fit accept and reject paths, the API and the UI.
+   Use fixtures only.
+
+Acceptance:
+- Satyavan Savitri has a rating under all 5 personas, with readable breakdowns.
+- PROGRESS records the per-persona leave-one-out MAE of the metadata terms against the base
+  rate, on the 3-year films.
+- The Outlook tab switches personas with the keyboard.
+
+Tests + PROGRESS.md + commit.
 ```
 
 ---
