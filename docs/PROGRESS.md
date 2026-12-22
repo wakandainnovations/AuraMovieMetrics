@@ -30,7 +30,7 @@
 | P19 | AuraPredictor export + Compare | ✅ done | 2026-12-22 | `de8d122`; aligned with the AuraPredictor source in `fe678f8` |
 | P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (`bc22c56`) |
 | P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main (`fd765fa`) |
-| P24 | Film archetypes + freshness | ⬜ todo | | |
+| P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`@@HASH@@`) |
 | P25 | Persona rating (persona selector) | ⬜ todo | | |
 | P26 | Persona track record (monthly forward checks) | ⬜ todo | | |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
@@ -285,8 +285,79 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-22 | Genre, person and theme effects are shrunk towards the persona base (`shrinkage.films_k` 5, `posts_k` 30) and ranked by the recency-weighted delta (half-life 12 months); the flat value is stored beside it. `disagreement_z` lowered 0.25 → 0.15 so rating-vs-hit disagreements surface at all | With 40–75 rated films per language an unshrunk mean over 3 films ranks noise first |
 | 2026-12-22 | **Post text lives 28 days at the source** (AuraSocialMediaService deletes it, keeps labels and metadata; verified: no X / Reddit text older than 28 days, 4 YouTube rows). Persona signals derived from text (names linked, keyword themes / emotions, sub-audience keyword-rule hits, LLM tags, word count, lexicon polarity, burst membership) are captured into `persona_post_signals` (migration 0016) by every build as of today and by a **daily capture job**, and read back for text-less posts. The text itself is **not** stored. LLM tag cache keyed by prompt + post id (no longer by text) | Without it every monthly version only saw the last 28 days of text, so personas could not accumulate. A monthly-only capture would miss posts whose text expires mid-month. Not copying the text keeps the source's retention policy |
 | 2026-12-22 | Persona versions **keep their example quotes** (≤ 280 chars, a few per flag / theme) past the source's 28-day text deletion; `persona_post_signals` still never stores text. Same as P18 `social_posts` excerpts (user decision) | Each version stays self-explanatory: its evidence can be read after the source text is gone |
+| 2026-12-23 | **P24 rules were fixed before any outcome was looked at** (archetypes.yaml): freshness is per language market; index = min(1, gap / 36 months) × (1 − 0.5 × saturation); a hit counts only 28 days after its release; a type with no hit on record is "unproven" (no index), not overdue; a film needs ≥ 50% of its weight in proven types to be scored. Credible = the 95% cluster-bootstrap CI (archetype × year × language, 4000 reps) is wholly above 0 **and** the effect stays positive once each type's own earlier record is removed. Weights are separate for rating and hit, capped at 0.6 points / 0.2 hit share, else 0 | Choosing the curve after seeing results would make the validation worthless |
+| 2026-12-23 | Saturation compares a type's share of releases with its **usual share**, not raw counts. Raw 12- and 36-month counts are stored and shown beside it | The source tables hold ~4× more films per year now than in 2005–10, so raw counts would call every type saturated today |
+| 2026-12-23 | Telugu ratings pass the pre-set rule only just (CI +0.009 to +1.480) and are **kept on**, with the note on the board saying it is one of 10 tests. The rule was not tightened afterwards | Same reason: no tuning on results. P25 should treat this bonus as weak evidence |
+| 2026-12-23 | The LLM never sees ratings, revenue or hit labels when tagging, and the prompt forbids using a film's reception. Manual overrides live in `archetype_overrides` and win over the analysis tag, which wins over the metadata tag of the same film (by TMDB id) | Otherwise the tags would leak the outcome that freshness is tested against |
 
 ## Hand-off notes (latest first)
+
+### P24 — Film archetypes and freshness (2026-12-23, `@@HASH@@`)
+
+**Built**
+- `taxonomy/archetypes.yaml` (+ `archetypes.py`): 26 archetypes (definition, positive / negative cues, example films), tagging limits, the freshness curve, validation rules, spot checks, image-break settings.
+- Migration 0017: `film_archetypes` (cache by film + taxonomy version) and `archetype_overrides`.
+- `services/archetype_tags.py`: history from both film tables (read only), TMDB overview + keywords (disk cache), batched Haiku tagging, analysed films from the P13 synthesis (Sonnet), overrides. New pipeline stage `film_archetypes` after `movie_synthesis`.
+- `services/freshness.py` (market state, leakage-free outcomes, validation, board, spot checks), `services/image_break.py` (trait + `for_film`, the hook for P25), `services/persona_freshness.py` (wires both into a build). A persona build first tags at most 400 new films.
+- Persona traits `freshness` and `image_break`; the version diff reports status moves ("Biopic: neutral → overdue").
+- CLI `amm archetypes tag | override | validate`; API `GET/PUT /api/movies/{id}/archetypes`, `GET /api/personas/{id}/freshness` (docs/API.md).
+- UI: persona page board, validation, spot checks and image-break table (`features/personas/freshness-sections.tsx`); archetype chips with reasons and an editor on the movie report (`features/archetypes/`).
+
+**Verify**: `make test`, `make lint`; `uv run amm archetypes validate` (3 s, stores nothing); `uv run amm archetypes tag` (all cached, $0); open `/personas/telugu` and `/movies/1/report`. Re-record LLM fixtures: `AMM_LLM_RECORD=1 uv run pytest tests/test_archetypes_pipeline.py`.
+
+**Tagging, real data**: 4,955 films since 2005 (Tamil 1,511, Malayalam 1,418, Telugu 1,275, Kannada 751); 4,677 have at least one archetype, 278 fit none, 54 more only have tags too unsure to use, so 4,623 count for freshness. 133 had no TMDB overview. **LLM cost: $0.54 in total** (253 Haiku calls $0.530, including a 60-film trial and one restart; 1 Sonnet call $0.005 for movie 1). A re-run made 0 calls. Read by eye, a random 30: one clear miss (*Englishkaran* → sports underdog) and a few debatable ones. Movie 1 (Satyavan Savitri): courtroom drama 60%, suspense thriller 25%, family drama 15%.
+
+**Validation** (freshness from earlier films only; effect = fully fresh vs not fresh; hit effects are hit-rate share):
+
+| Persona | Target | n | Effect | 95% CI | Without the type's own record | Weight |
+|---|---|---|---|---|---|---|
+| South Indian | rating | 513 | +0.127 | −0.343 to +0.593 | +0.206 | 0 |
+| South Indian | hit | 1471 | −0.025 | −0.123 to +0.072 | +0.018 | 0 |
+| Tamil | rating | 159 | −0.123 | −0.960 to +0.620 | 0.000 | 0 |
+| Tamil | hit | 396 | −0.124 | −0.300 to +0.047 | −0.076 | 0 |
+| **Telugu** | **rating** | 177 | **+0.763** | **+0.009 to +1.480** | +0.836 | **0.6** |
+| Telugu | hit | 464 | +0.077 | −0.103 to +0.244 | +0.124 | 0 |
+| Kannada | rating | 57 | −0.378 | −1.954 to +1.211 | −0.369 | 0 |
+| Kannada | hit | 209 | −0.033 | −0.237 to +0.172 | −0.007 | 0 |
+| Malayalam | rating | 120 | −0.053 | −0.871 to +0.759 | +0.022 | 0 |
+| Malayalam | hit | 402 | −0.028 | −0.214 to +0.167 | +0.016 | 0 |
+
+**Read it as: "overdue" does not predict success in general.** The Telugu rating result is fragile. For it: the slope is positive in both halves of the history (+0.42, +1.21) and within years (+1.04), and no single archetype drives it. Against it: the lower bound moves between 0.00 and +0.04 with the bootstrap seed, a 99.5% interval (correcting for 10 tests) includes 0 (about −0.3 to +1.8), only 14 of the 177 films were overdue, and Telugu hit rate shows nothing.
+
+**Spot checks, as of release**
+
+| Film | Freshness | Rated overdue? | Why |
+|---|---|---|---|
+| Kanchana (2011-07-22) | 1.00 | **Yes** | Horror-comedy 100%; last Tamil hit Muni (2007-09), 46 months |
+| Baahubali: The Beginning (2015-07-10) | 0.634 | **No, just under 0.66** | Period epic 60% is overdue on its own (last hit Dhammu, 38 months), but mass action 40% had a hit 3 months before |
+| K.G.F: Chapter 1 (2018-12-20) | 0.421 | **No** | Mass action 60%, last hit Bharjari 15 months before; period epic 40% had no Kannada hit on record (unproven) |
+
+Dhammu is a debatable "period epic" tag; it was left alone rather than corrected after seeing the result.
+
+**5 strongest image breaks** (outside vs inside the hero's usual types; shrunk; ranked with 1 rating point = 50 pts of hit rate)
+
+| Hero | Effect (shrunk) | Unshrunk | Films outside vs inside |
+|---|---|---|---|
+| Sivakarthikeyan | rating +0.80 (hit +11 pts) | +1.81 | 6 vs 3 (hit 9 vs 4) |
+| Darshan Thoogudeepa Srinivas | rating +0.70 (hit +1 pt) | +1.87 | 3 vs 3 (hit 9 vs 7) |
+| Sharwanand | hit −30 pts | −66 pts | 7 vs 3 |
+| Fahadh Faasil | hit +27 pts | +68 pts | 8 vs 2 |
+| Nithiin | hit −26 pts | −48 pts | 4 vs 10 |
+
+All rest on few films: directions to look at, not facts.
+
+**Tests**: `test_archetypes_units.py` (20) and `test_archetypes_pipeline.py` (recorded LLM fixtures, no live calls); frontend `archetypes.test.tsx` (4). Backend 490 passed, 2 skipped; frontend 244 passed; lint clean. Board, image-break table, chips and editor were checked in the running app on real data. Persona versions 2026-12.4 (all 5) carry the new traits.
+
+**Deviations**: the image break uses films back to 2005, not only the 3-year window (few leads have enough films otherwise). It covers the two top-billed leads, so heroines appear too.
+
+**Fixed on the way**: `traits_before()` crashed for a persona with enough films by one actor but too few overall for a base rate; such effects are now "not enough data". P25's backtests would have hit it.
+
+**Known issues**
+- **Sub-audience image breaks are empty for every hero**: no hero has ≥ 20 posts of a sub-audience on both sides, because few rated films have posts. The trait is computed and will fill as P23b captures accumulate.
+- Hit labels exist for only ~850 of ~4,200 films in the previous-movies table, so "last hit" can miss a real hit and overstate a gap.
+- 2026 coverage in the film tables is thin (about 20 Telugu films in the last 12 months), so today's "0 releases in 12 months" is often missing data.
+- The stage path is tested, but movie 1 was tagged with `amm archetypes tag --movie 1`, not by a full pipeline run.
+- `for_film` returns nothing for a hero with no usual type today (e.g. Sivakarthikeyan).
 
 ### P23b — Keep text signals past the source's 28-day text deletion (2026-12-22, `b51b3e7`)
 

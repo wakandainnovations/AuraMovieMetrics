@@ -766,6 +766,49 @@ class PersonaVersion(Base, TimestampMixin):
     )
 
 
+class FilmArchetypes(Base):
+    """One film's archetypes under one taxonomy version (P24): the tagging cache. `film_key` is
+    AuraPredictor's film id for a historical film, `movie:<id>` for a film we analysed."""
+
+    __tablename__ = "film_archetypes"
+
+    film_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    taxonomy_version: Mapped[str] = mapped_column(String(16), primary_key=True)
+    source: Mapped[str] = mapped_column(String(16))  # metadata | analysis
+    movie_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="CASCADE"), index=True
+    )
+    tmdb_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    title: Mapped[str] = mapped_column(Text)
+    release_date: Mapped[date | None] = mapped_column(Date)
+    language: Mapped[str | None] = mapped_column(String(32))
+    # [{id, weight, confidence, reason}], highest weight first; [] = tagged, nothing fits
+    archetypes: Mapped[list[Any]] = mapped_column(server_default="[]")
+    evidence: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    model: Mapped[str | None] = mapped_column(String(64))
+    cost_usd: Mapped[float] = mapped_column(Float, server_default="0")
+    tagged_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ArchetypeOverride(Base):
+    """A person's correction of a film's archetypes (P24). Wins over every tag, in every
+    taxonomy version."""
+
+    __tablename__ = "archetype_overrides"
+
+    film_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    movie_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="CASCADE")
+    )
+    archetypes: Mapped[list[Any]] = mapped_column(server_default="[]")
+    note: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class PersonaPostSignal(Base):
     """What a persona build derived from one post's text, captured while the text existed (P23).
     AuraSocialMediaService deletes post text after 28 days but keeps its labels and metadata, so

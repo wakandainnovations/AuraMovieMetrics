@@ -12,6 +12,7 @@ import {
 } from '@/lib/api';
 
 import { fmt } from './format';
+import { FreshnessSection, ImageBreakSection } from './freshness-sections';
 import { SEGMENT_IDS, type PersonaSearch, type SegmentId } from './search';
 import {
   BaseSection,
@@ -205,7 +206,9 @@ export function PersonaPage() {
       </div>
       {segment === 'all' && (
         <div className="mt-6 flex flex-col gap-6">
+          <FreshnessSection t={t} />
           <PeopleSection t={t} />
+          <ImageBreakSection t={t} />
           <GenresSection t={t} />
         </div>
       )}

@@ -7,6 +7,7 @@ import type {
   PersonaSegmentInfo,
 } from '@/lib/api/personas';
 
+import { FRESHNESS, IMAGE_BREAK } from './archetypes';
 // A Tamil persona build from the backend's own synthetic test fixture
 // (tests/test_persona_pipeline.py: invented films, heroes and posts), so the mock is real
 // output shape without any real data.
@@ -16,7 +17,11 @@ import sample from './persona-traits.json';
  * (the newer with a diff), the others one or none. Rebuild queues a job and 409s while it is
  * active, as the API does. */
 
-const TRAITS = sample as unknown as PersonaTraits;
+const TRAITS: PersonaTraits = {
+  ...(sample as unknown as PersonaTraits),
+  freshness: FRESHNESS,
+  image_break: IMAGE_BREAK,
+};
 
 export const SEGMENTS: PersonaSegmentInfo[] = [
   {
@@ -222,6 +227,8 @@ export function personaHandlers() {
           composite: p.composite,
         },
         version: v.version,
+        // the older version predates freshness
+        ...(v.version === '2026-11' ? { freshness: undefined, image_break: undefined } : {}),
       };
       const segment = url.searchParams.get('segment') ?? 'all';
       return HttpResponse.json({

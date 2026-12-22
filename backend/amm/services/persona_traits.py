@@ -134,8 +134,9 @@ def film_effect(
             "delta": _r(shrink(raw, ne, k)),
             "n_eff": _r(ne, 1),
         }
-    out["status"] = "ok"
     out["delta"] = out["weighted"]["delta"]
+    # enough films in the group, but the persona itself has too few for a base rate
+    out["status"] = "ok" if out["delta"] is not None else NED
     return out
 
 

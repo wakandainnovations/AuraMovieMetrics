@@ -1,0 +1,29 @@
+{
+ "data": {
+  "answers": [
+   {
+    "film": 1,
+    "archetypes": [
+     {
+      "id": "courtroom_drama",
+      "weight": 0.7,
+      "confidence": 0.85,
+      "reason": "Most of the film is the trial, with the potter arguing the case and witnesses turning until the real killer is exposed on the stand."
+     },
+     {
+      "id": "village_rural_drama",
+      "weight": 0.3,
+      "confidence": 0.6,
+      "reason": "A village potter's brother is framed for a landlord's murder, so class power in the village drives the conflict."
+     }
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 186,
+  "output_tokens": 167,
+  "cost_usd": 0.012642
+ }
+}

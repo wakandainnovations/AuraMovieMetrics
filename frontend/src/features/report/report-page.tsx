@@ -33,6 +33,7 @@ import {
   type Scorecard,
   type SegmentCard,
 } from '@/lib/api';
+import { ArchetypeChips } from '@/features/archetypes/archetype-chips';
 import { cn } from '@/lib/cn';
 import { formatRuntime, formatSpan, formatTimecode, languageName } from '@/lib/format';
 
@@ -241,6 +242,7 @@ function Hero({ d }: { d: ReportResponse }) {
               {d.synthesis.logline}
             </p>
           )}
+          <ArchetypeChips movieId={m.id} />
           <div className="flex flex-wrap gap-2 pt-1 print:hidden">
             <Button variant="primary" onClick={printReport}>
               <FileDown /> Export PDF

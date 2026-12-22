@@ -57,6 +57,7 @@ pipeline:
     scene_understanding: 25
     roles: 2
     movie_synthesis: 2
+    film_archetypes: 1
     audience_model: 1
     scene_scores: 1
     songs_detect: 1
@@ -701,6 +702,9 @@ stages:
   movie_synthesis:
     provider: auto
     lines_per_scene: 2        # notable lines quoted per scene
+  # --- P24: audience archetypes from the synthesis (taxonomy/archetypes.yaml) -----------------
+  film_archetypes:
+    provider: auto
   # --- P14: Virtual Audience (taxonomy/audience.yaml: reactions, induced mapping, norms) ------
   audience_model:
     step_s: 1.0

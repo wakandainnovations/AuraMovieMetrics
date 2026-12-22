@@ -193,6 +193,18 @@ class TmdbClient:
             },
         )
 
+    def find_imdb(self, imdb_id: str) -> int | None:
+        """The TMDB movie id of an IMDb title id, or None."""
+        data = self.get(f"/find/{imdb_id}", {"external_source": "imdb_id"})
+        hits = data.get("movie_results") or []
+        return int(hits[0]["id"]) if hits else None
+
+    def movie_brief(self, tmdb_id: int) -> dict[str, Any]:
+        """Details and keywords only (no credits or images): the overview for P24's tagging."""
+        return self.get(
+            f"/movie/{int(tmdb_id)}", {"append_to_response": "keywords", "language": "en-US"}
+        )
+
     def person(self, person_id: int) -> dict[str, Any]:
         return self.get(f"/person/{int(person_id)}", {"language": "en-US"})
 

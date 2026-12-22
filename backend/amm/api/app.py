@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from amm import __version__
 from amm.api import (
+    archetypes,
     credits,
     emotion,
     faces,
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(predictor.router, prefix="/api")
     app.include_router(outlook.router, prefix="/api")
     app.include_router(personas.router, prefix="/api")
+    app.include_router(archetypes.router, prefix="/api")
     return app
 
 

@@ -1,0 +1,67 @@
+{
+ "data": {
+  "answers": [
+   {
+    "film": 1,
+    "archetypes": [
+     {
+      "id": "sports_underdog",
+      "weight": 1,
+      "confidence": 0.85,
+      "reason": "Girls from a fishing hamlet train under a disgraced coach and rise to the state kabaddi final."
+     }
+    ]
+   },
+   {
+    "film": 2,
+    "archetypes": [
+     {
+      "id": "investigative_thriller",
+      "weight": 1,
+      "confidence": 0.85,
+      "reason": "An inspector pieces together clues from drowned bodies to trace a serial killer in the harbour."
+     }
+    ]
+   },
+   {
+    "film": 3,
+    "archetypes": [
+     {
+      "id": "hero_mass_action",
+      "weight": 1,
+      "confidence": 0.8,
+      "reason": "A feared strongman's return and his single-handed defeat of an army of goons built as a hero elevation scene."
+     }
+    ]
+   },
+   {
+    "film": 4,
+    "archetypes": [
+     {
+      "id": "horror_comedy",
+      "weight": 1,
+      "confidence": 0.8,
+      "reason": "A vengeful comic ghost possesses a groom one guest at a time, mixing scares with laughs."
+     }
+    ]
+   },
+   {
+    "film": 5,
+    "archetypes": [
+     {
+      "id": "period_epic",
+      "weight": 1,
+      "confidence": 0.85,
+      "reason": "An 11th-century Chola prince raises a navy and wars over a stolen throne."
+     }
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-haiku-5-5",
+ "usage": {
+  "input_tokens": 507,
+  "output_tokens": 562,
+  "cost_usd": 0.000374
+ }
+}

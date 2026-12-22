@@ -32,11 +32,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from amm.db.models import Job, PersonaPostSignal, PersonaVersion
 from amm.services import persona_capture as cap
+from amm.services import persona_freshness as pf
 from amm.services import persona_signals as sig
+from amm.services.freshness import History
 from amm.services.persona_llm import Tagger, resolve_provider, write_profile
 from amm.services.persona_source import SourceData, imdb_truths, load_all
 from amm.services.persona_traits import build_ctx, compute
 from amm.services.social_source import read_only
+from amm.taxonomy.archetypes import archetypes_hash, load_archetypes
 from amm.taxonomy.personas import Persona, PersonaTaxonomy, load_personas, personas_hash
 from amm.taxonomy.social import SocialTaxonomy, load_social, social_hash
 
@@ -126,6 +129,8 @@ def _index(traits: dict[str, Any]) -> dict[str, dict[str, Any]]:
             }
     for t in traits.get("themes", []):
         out[t["key"]] = {"label": t["label"], "net": t.get("net"), "verdict": t["verdict"]}
+    for a in traits.get("freshness", {}).get("board", []):
+        out[a["key"]] = {"label": a["label"], "verdict": a["status"], "target": "freshness"}
     return out
 
 
@@ -191,7 +196,7 @@ def diff(prev: dict[str, Any] | None, new: dict[str, Any], tax: PersonaTaxonomy)
                 {
                     "key": k,
                     "label": nb["label"],
-                    "target": "theme",
+                    "target": nb.get("target", "theme"),
                     "from": na.get("verdict"),
                     "to": nb["verdict"],
                     "change": None,
@@ -327,7 +332,9 @@ def film_sentiment(data: SourceData) -> dict[str, tuple[float, int]]:
     return {k: (sum(v) / len(v), len(v)) for k, v in by.items()}
 
 
-def persona_traits(prep: Prepared, tax: PersonaTaxonomy, persona: Persona) -> dict[str, Any]:
+def persona_traits(
+    prep: Prepared, tax: PersonaTaxonomy, persona: Persona, history: History
+) -> dict[str, Any]:
     data = prep.data
     pfilms = [
         f
@@ -341,6 +348,7 @@ def persona_traits(prep: Prepared, tax: PersonaTaxonomy, persona: Persona) -> di
     )
     traits["coverage"]["llm_tagger"] = prep.tag_stats
     traits["coverage"]["text_signals"] = prep.capture_stats
+    pf.add_traits(traits, history, tax, persona, data.as_of, [r.post for r in ctx.home])
     return traits
 
 
@@ -354,7 +362,9 @@ def input_hashes(tax: PersonaTaxonomy, data: SourceData) -> dict[str, Any]:
         "personas_yaml": personas_hash(),
         "taxonomy_version": tax.version,
         "social_yaml": social_hash(),
-        "prompts": prompt_fingerprint("persona_tags", "persona_profile"),
+        "archetypes_yaml": archetypes_hash(),
+        "archetypes_version": load_archetypes().version,
+        "prompts": prompt_fingerprint("persona_tags", "persona_profile", "film_archetypes"),
         "data": {
             "films": len(data.films),
             "posts": posts,
@@ -413,6 +423,7 @@ def rebuild(
     tax: PersonaTaxonomy | None = None,
     tag_provider: Any = "auto",
     profile_provider: Any = "auto",
+    archetype_provider: Any = "auto",
     source_engine: Engine | None = None,
     data_dir: Path | None = None,
 ) -> list[BuildResult]:
@@ -458,6 +469,15 @@ def rebuild(
         prep.capture_stats["saved"] = cap.save(
             sf, data.posts, prep.bursts, cap.extractor_hash(tax, soc)
         )
+    history = pf.load(
+        sf,
+        tax,
+        on,
+        source_engine=source_engine,
+        tag=True,
+        provider=archetype_provider,
+        limit=load_archetypes().tagging.max_films_per_build,
+    )
     hashes = input_hashes(tax, data)
     for i, p in enumerate(todo):
         with sf.begin() as s:
@@ -478,7 +498,7 @@ def rebuild(
             prev_v = next((v for v in versions(s, p.id) if v.as_of <= on and v.id != vid), None)
             prev = dict(prev_v.traits, _version=prev_v.version) if prev_v else None
         try:
-            traits = persona_traits(prep, tax, p)
+            traits = persona_traits(prep, tax, p, history)
             traits["profile"] = (
                 write_profile(pp, traits, p.label, ddir / "llm" / "profile", sf)
                 if tax.llm.profile
@@ -556,7 +576,8 @@ def traits_before(
     with read_only(source_engine or sf.kw["bind"]) as conn:
         data = load_all(conn, tax, soc, before, imdb)
     prep = prepare(data, tax, soc, [persona], None, stored=cap.load_stored(sf))
-    return persona_traits(prep, tax, persona)
+    history = pf.load(sf, tax, before, source_engine=source_engine)
+    return persona_traits(prep, tax, persona, history)
 
 
 # --------------------------------------------------------------------------------------------

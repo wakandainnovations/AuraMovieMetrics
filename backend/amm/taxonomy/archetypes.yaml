@@ -1,0 +1,242 @@
+# Film archetypes, freshness and hero image break (P24). Read by amm/taxonomy/archetypes.py.
+# Archetypes are finer than genre: what an audience means by "another one of those films".
+# Bump `version` when an archetype is added, removed or redefined: tags are cached per film and
+# version, so a new version re-tags every film (a few tens of cents); nothing else does.
+version: "1.0.0"
+
+archetypes:
+  - id: hero_mass_action
+    label: Hero-glorifying mass action
+    definition: A star vehicle built on the hero's larger-than-life elevation; fights, punch lines and an entry made for whistles matter more than the plot.
+    positive: [hero entry and elevation scenes, one man against an empire, punch dialogues, star image drives the story, masala mix of songs and fights]
+    negative: [ordinary vulnerable protagonist, action is realistic and sparse, ensemble without a central hero]
+    examples: ["K.G.F: Chapter 1", Pokiri, Theri, Akhanda]
+  - id: period_epic
+    label: Period or kingdom epic
+    definition: Kings, kingdoms, wars or a grand historical / invented past, told at spectacle scale.
+    positive: [royal succession or war, palace and battlefield spectacle, ancient or medieval setting, reincarnated warriors]
+    negative: [any setting after about 1947 however period its look, gods as the main characters, a modern person's life story]
+    examples: ["Baahubali: The Beginning", Magadheera, "Ponniyin Selvan: Part I", Pazhassi Raja]
+  - id: mythological_devotional
+    label: Mythological or devotional
+    definition: Gods, epics, saints or a deity's intervention are the story, not decoration.
+    positive: [gods or puranic characters on screen, saint's life, folk deity possession, faith is rewarded]
+    negative: [a single temple song, myth used only as a metaphor, generic ghosts]
+    examples: [Sri Rama Rajyam, Kantara, HanuMan]
+  - id: horror_comedy
+    label: Horror-comedy
+    definition: Ghosts or possession played as much for laughs as for scares.
+    positive: [haunted house with comic characters, possession gags, a wronged ghost with a flashback, scared hero]
+    negative: [straight horror without comedy, comedy without the supernatural]
+    examples: [Kanchana, Aranmanai, Prema Katha Chitram]
+  - id: horror_supernatural
+    label: Horror or supernatural thriller
+    definition: Fear is the main promise; ghosts, black magic or an unexplained presence, played straight.
+    positive: [haunting, black magic, dread and jump scares, exorcism]
+    negative: [comedy carries most scenes, killer is human and the plot is an investigation]
+    examples: [Pizza, Bhoothakaalam, Masooda]
+  - id: village_rural_drama
+    label: Village or rural drama
+    definition: The village itself (land, caste, honour, festivals, farming) shapes the conflict.
+    positive: [village feud, farming and land, local festival or sport, rural community and its rules]
+    negative: [a village used for one song or flashback, urban story]
+    examples: [Paruthiveeran, Rangasthalam, Karnan, Thithi]
+  - id: gangster_saga
+    label: Gangster or crime saga
+    definition: Life inside crime, seen from the inside; rise, rivalry, loyalty and fall.
+    positive: [rise of a don, gang rivalry, smuggling empire, underworld loyalty and betrayal]
+    negative: [the police side drives the story, one criminal as a villain only]
+    examples: [Vada Chennai, Subramaniapuram, Kammatipaadam, Ugramm]
+  - id: cop_action
+    label: Police action
+    definition: An upright or violent police officer as the hero, driven by confrontation more than by detection.
+    positive: [cop hero against a don or politician, encounters, transfer to a lawless town]
+    negative: [the pleasure is solving a mystery, police only support the hero]
+    examples: [Singam, Gabbar Singh, Kaakha Kaakha]
+  - id: investigative_thriller
+    label: Investigative thriller
+    definition: Solving a crime step by step is the engine; clues, suspects and a reveal.
+    positive: [serial killer or murder case, procedural detail, whodunit, forensic or journalistic investigation]
+    negative: [culprit known and the film is a chase, courtroom is the main arena]
+    examples: [Ratsasan, Memories, "HIT: The First Case", U Turn]
+  - id: suspense_thriller
+    label: Suspense or psychological thriller
+    definition: Tension from a trap, secret, obsession or cat-and-mouse game rather than from an investigation.
+    positive: [cat and mouse, hidden identity, home invasion, unreliable narrator, twist ending, revenge plan]
+    negative: [police procedure leads the story, action set pieces dominate]
+    examples: [Drishyam, Kshanam, Yavanika]
+  - id: action_thriller
+    label: Action thriller
+    definition: Plot-driven action (heist, spy, terror, hostage, vigilante) where the mission matters more than the star's image.
+    positive: [heist, spy or commando mission, terror plot, race against time]
+    negative: [star elevation is the point, action is incidental]
+    examples: [Kaithi, Vikram, Goodachari, Thani Oruvan]
+  - id: courtroom_drama
+    label: Courtroom or legal drama
+    definition: The case and the arguments in court are the main arena.
+    positive: [trial scenes carry the story, lawyer protagonist, fight for a verdict]
+    negative: [one short court scene at the end]
+    examples: [Jai Bhim, Vakeel Saab, Jana Gana Mana]
+  - id: family_entertainer
+    label: Family entertainer
+    definition: A clean mix of comedy, sentiment, songs and mild action made for all ages.
+    positive: [big family household, reunion or reconciliation with humour, festival release feel, hero wins the family over]
+    negative: [tragedy, adult content, action without family stakes]
+    examples: [Attarintiki Daredi, Viswasam, F2 – Fun and Frustration]
+  - id: family_drama
+    label: Family or relationship drama
+    definition: Serious emotional conflict between parents, children, siblings or spouses.
+    positive: [parent and child bond, marriage under strain, illness or loss, ageing parents]
+    negative: [mostly comedy, romance before marriage is the story]
+    examples: [Thavamai Thavamirundhu, Kumbalangi Nights, Bommarillu]
+  - id: romantic_comedy
+    label: Romantic comedy
+    definition: A light love story where misunderstanding and banter drive the film.
+    positive: [boy meets girl with humour, fake relationship, wedding confusion, happy ending]
+    negative: [tragic love, comedy without a central couple]
+    examples: [Ala Modalaindi, Oh My Kadavule, Ohm Shanthi Oshaana]
+  - id: romantic_drama
+    label: Romantic drama
+    definition: Love as the serious subject; longing, separation, class or caste barriers, heartbreak.
+    positive: [first love remembered, breakup and its aftermath, forbidden love, musical romance]
+    negative: [love track inside an action film, light banter dominates]
+    examples: ["96", Vinnaithaandi Varuvaayaa, Arjun Reddy, Mungaru Male]
+  - id: youth_coming_of_age
+    label: Youth or coming-of-age
+    definition: College, friendship or growing up is the subject.
+    positive: [campus life, gang of friends, school years, first job and finding a direction]
+    negative: [college used only for the first act, adult family story]
+    examples: [Premam, Happy Days, Kirik Party, Boys]
+  - id: comedy_caper
+    label: Comedy or caper
+    definition: Laughs are the main promise; confusion, con games, spoof or a farcical chase.
+    positive: [mistaken identity, chain of comic errors, bumbling crooks, spoof]
+    negative: [comedy only as a parallel track, ghosts, a central love story]
+    examples: [Jathi Ratnalu, Soodhu Kavvum, Panchathanthiram, Aadu]
+  - id: sports_underdog
+    label: Sports underdog
+    definition: A sport, training and a final match carry an underdog's rise.
+    positive: [coach and team, training, final match, sport against social barriers]
+    negative: [one match as a set piece]
+    examples: [Jersey, Irudhi Suttru, Sarpatta Parambarai, Vennila Kabadi Kuzhu]
+  - id: social_message_drama
+    label: Social-message drama
+    definition: Built to argue about a social wrong (caste, corruption, gender, education, health, farming).
+    positive: [an issue named and argued, reform or protest, speech that states the message]
+    negative: [an issue mentioned in passing, revenge without a social argument]
+    examples: [Appa, Pariyerum Perumal, The Great Indian Kitchen, Srimanthudu]
+  - id: political_drama
+    label: Political drama or satire
+    definition: Elections, parties and power, as drama or satire.
+    positive: [election campaign, chief minister or party as a main character, satire of politicians]
+    negative: [a politician only as the villain]
+    examples: [Bharat Ane Nenu, Lucifer, LKG, Mandela]
+  - id: scifi_fantasy
+    label: Sci-fi or fantasy
+    definition: An invented rule of the world (time travel, robots, superpowers, magic) drives the plot.
+    positive: [time travel or loop, robots or AI, superhero, magical object, afterlife court]
+    negative: [ghosts, gods and puranas, kings without magic]
+    examples: [Enthiran, "24", Maanaadu, Eega, Minnal Murali]
+  - id: biopic
+    label: Biopic
+    definition: The life of a real person, named or thinly veiled.
+    positive: [real person's name, true life story, rise of an artist, athlete, leader or soldier]
+    negative: [inspired by one true incident, invented hero in a real event]
+    examples: [Mahanati, Soorarai Pottru, Major, Celluloid]
+  - id: survival_disaster
+    label: Survival or disaster
+    definition: People trapped by nature, an accident or an epidemic try to stay alive or save others.
+    positive: [trapped underground or at sea, flood or epidemic, rescue mission, human against nature]
+    negative: [siege by gangsters, metaphorical survival]
+    examples: [Manjummel Boys, "2018", Virus, Malayankunju]
+  - id: slice_of_life
+    label: Realistic slice of life
+    definition: Small everyday events and observed characters, with little plot machinery.
+    positive: [ordinary people and place, observational humour, low stakes, naturalistic]
+    negative: [star vehicle, strong genre plot]
+    examples: [Maheshinte Prathikaaram, C/o Kancharapalem, Kaaka Muttai, Sudani from Nigeria]
+  - id: anthology
+    label: Anthology or hyperlink film
+    definition: Several short films, or separate stories that touch.
+    positive: [segments by different directors, independent stories, stories that cross at the end]
+    negative: [one story with several subplots]
+    examples: [Kerala Cafe, Vedam, Solo, Chandamama Kathalu]
+
+# --------------------------------------------------------------------------------------------
+# Tagging
+# --------------------------------------------------------------------------------------------
+tagging:
+  start: 2005-01-01             # history begins here, in both film tables
+  prev_films: india_prev_movies_data_collection   # read only, same schema as personas.yaml source
+  max_archetypes: 3
+  min_weight: 0.15              # an archetype below this share of the film is dropped
+  min_confidence: 0.35          # tags less sure than this are stored but not used
+  batch: 20                     # films per LLM call
+  workers: 14                   # parallel calls (models.yaml rate_limits still caps the pace)
+  tmdb_workers: 16
+  tmdb_rate_per_s: 40           # TMDB allows about 50
+  overview_chars: 700
+  max_keywords: 15
+  budget_usd: 5.0               # per tagging run
+  max_films_per_build: 400      # a persona build tags at most this many new films
+
+# --------------------------------------------------------------------------------------------
+# Freshness, per language market and archetype, as of a date. Fixed BEFORE looking at outcomes.
+#   gap        = months since the last successful film of the archetype
+#   gap_score  = min(1, gap / full_at_months)                            (rises, then capped)
+#   lift(w)    = its share of releases in the last w months ÷ its usual share (smoothed)
+#   saturation = Σ weight(w) × clamp((lift(w) − 1) / (full_lift − 1), 0, 1)
+#   freshness  = gap_score × (1 − saturation_penalty × saturation)       (0..1)
+# Shares, not raw counts, because the source tables hold ~4× more films per year now than in
+# 2005. The raw counts are stored and shown.
+# --------------------------------------------------------------------------------------------
+freshness:
+  success_labels: [hit]         # hit_flop_avg values that count as a successful film
+  known_after_days: 28          # a film's outcome is known this long after its release
+  member_weight: 0.3            # a film counts for an archetype from this weight
+  full_at_months: 36
+  saturation:
+    windows: {12: 0.6, 36: 0.4} # months: weight
+    full_lift: 2.0              # twice its usual share = fully saturated
+    pseudo_films: 10            # smoothing towards the usual share
+    penalty: 0.5                # full saturation halves freshness
+  min_proven_weight: 0.5        # a film needs this much weight in proven archetypes to be scored
+  overdue_at: 0.66              # freshness from here = overdue
+  saturated_at: 0.5             # saturation from here = saturated (whatever the gap)
+
+# --------------------------------------------------------------------------------------------
+# Validation on history: does freshness at release predict the outcome, using earlier films only?
+# --------------------------------------------------------------------------------------------
+validation:
+  warmup_months: 36             # films released in the first months only feed the history
+  base_window_months: 36        # base rate = earlier films of the language in this window
+  min_base_films: 8
+  min_films: 40                 # fewer scored films: not enough data, weight 0
+  bootstrap: 4000               # cluster bootstrap (primary archetype × release year)
+  seed: 24
+  ci: 0.95
+  # credible = the CI is wholly above 0 AND the effect keeps its sign once each archetype's own
+  # earlier record is taken out (else "overdue" only means "a type that rarely works")
+  require_adjusted_sign: true
+  archetype_k: 5.0              # shrinkage of that earlier record
+  max_weight: {rating: 0.6, hit: 0.2}   # cap of the term: rating points / hit-rate share at freshness 1 vs 0
+
+# The user's examples, checked as of their own release date.
+spot_checks:
+  - {film: tt7838252, label: "K.G.F: Chapter 1", persona: kannada, archetype: hero_mass_action}
+  - {film: tt2631186, label: "Baahubali: The Beginning", persona: telugu, archetype: period_epic}
+  - {film: tt2034026, label: Kanchana, persona: tamil, archetype: horror_comedy}
+
+# --------------------------------------------------------------------------------------------
+# Hero image break: how films outside a lead's usual archetypes do, against films inside them
+# --------------------------------------------------------------------------------------------
+image_break:
+  max_billing: 2                # leads billed 1st or 2nd
+  min_prior_films: 3            # earlier films needed before "usual" means anything
+  usual_share: 0.25             # an archetype with this share of the earlier films is usual
+  max_usual: 3
+  outside_max_overlap: 0.34     # a film with at most this weight in the usual archetypes is outside
+  min_films: 2                  # on each side
+  shrink_k: 5.0
+  min_segment_posts: 20         # opinion posts on each side, per sub-audience
+  table_rows: 60
