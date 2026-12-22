@@ -4,12 +4,13 @@ short rationale (explainability rule)."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -735,3 +736,31 @@ class LlmCall(Base, TimestampMixin):
 
 
 ALL_TABLES = sorted(Base.metadata.tables)
+
+
+class PersonaVersion(Base, TimestampMixin):
+    """One immutable build of an audience persona (P23): its traits for the 3-year window ending
+    `as_of`. A ready row is never edited (a DB trigger refuses it); a rebuild adds a new row and
+    records its `diff` from the previous ready one."""
+
+    __tablename__ = "persona_versions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    persona_id: Mapped[str] = mapped_column(String(32), index=True)
+    version: Mapped[str] = mapped_column(String(32))  # e.g. 2026-12, 2026-12.2 (forced)
+    taxonomy_version: Mapped[str] = mapped_column(String(16))
+    as_of: Mapped[date] = mapped_column(Date)
+    window_start: Mapped[date] = mapped_column(Date)
+    window_end: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16), server_default="building")
+    traits: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    coverage: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    input_hashes: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    diff: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    error: Mapped[str | None] = mapped_column(Text)
+    job_id: Mapped[int | None] = mapped_column(BigInteger)
+    built_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("persona_id", "version", name="uq_persona_versions_persona_id"),
+    )

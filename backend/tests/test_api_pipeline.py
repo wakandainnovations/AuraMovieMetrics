@@ -91,7 +91,7 @@ def test_analyze_flow_list_detail_dedup(
     assert movie["analysis_profile"] == "fast" and movie["tmdb_id"] == 5
     assert job["status"] == "queued" and job["kind"] == "analyze"
     assert set(job) == {"id", "movie_id", "movie_title", "kind", "status", "progress", "stage",
-                        "eta_s", "error", "created_at"}  # fmt: skip
+                        "eta_s", "error", "created_at", "label"}  # fmt: skip
 
     active = client.get("/api/jobs", params={"status": "active"}).json()["items"]
     assert [j["id"] for j in active] == [job["id"]]

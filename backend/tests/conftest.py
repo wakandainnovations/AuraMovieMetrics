@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import os
+
+# The API's persona scheduler (P23) must never queue jobs from a test run.
+os.environ["AMM_PERSONA_SCHEDULER"] = "0"
+
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any

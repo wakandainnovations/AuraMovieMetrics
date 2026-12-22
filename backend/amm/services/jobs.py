@@ -112,6 +112,7 @@ def job_summary(
         "id": job.id,
         "movie_id": job.movie_id,
         "movie_title": movie.title if movie else None,
+        "label": (job.params or {}).get("label"),
         "kind": job.kind,
         "status": job.status,
         "progress": round(float(job.progress or 0), 4) if job.status != "done" else 1.0,

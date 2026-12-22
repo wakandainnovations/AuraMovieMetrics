@@ -71,7 +71,9 @@ export interface Job {
   id: number;
   movie_id: number | null;
   movie_title: string | null;
-  kind: 'analyze' | 'rerun_stage' | 'llm' | 'export' | 'studio';
+  kind: 'analyze' | 'rerun_stage' | 'llm' | 'export' | 'studio' | 'persona_rebuild';
+  /** Set for system jobs that have no movie, e.g. "Persona rebuild: tamil". */
+  label?: string | null;
   status: JobStatus;
   progress: number;
   stage: string | null;

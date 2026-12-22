@@ -217,10 +217,10 @@ function JobHeader({
                 params={{ movieId: String(job.movie_id) }}
                 className="underline-offset-4 hover:underline"
               >
-                {job.movie_title ?? `Movie #${job.movie_id}`}
+                {job.movie_title ?? job.label ?? `Movie #${job.movie_id}`}
               </Link>
             ) : (
-              (job.movie_title ?? `Job #${job.id}`)
+              (job.movie_title ?? job.label ?? `Job #${job.id}`)
             )}
           </h2>
           {job.error && (

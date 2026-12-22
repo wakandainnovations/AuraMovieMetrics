@@ -5,11 +5,12 @@ import {
   Library,
   Settings,
   ShieldCheck,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem {
-  to: '/library' | '/analysis' | '/compare' | '/studio' | '/validation' | '/settings';
+  to: '/library' | '/analysis' | '/compare' | '/studio' | '/validation' | '/personas' | '/settings';
   label: string;
   icon: LucideIcon;
   description: string;
@@ -53,6 +54,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: ShieldCheck,
     description: 'Predicted vs social reception',
     goKey: 'v',
+  },
+  {
+    to: '/personas',
+    label: 'Personas',
+    icon: UsersRound,
+    description: 'What each regional audience rewards and punishes',
+    goKey: 'p',
   },
   {
     to: '/settings',

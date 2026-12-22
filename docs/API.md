@@ -1040,3 +1040,76 @@ Status (active version, recent versions, rated films, films needed) · fit a pro
 ### GET /api/outlook/candidates?language=tamil&per_band=3
 Released films with ≥ 1000 votes in AuraPredictor's data, the most recent per rating band.
 
+
+## Personas (P23)
+
+Audience personas built from AuraSocialMediaService posts and the film tables (all read-only,
+`public.<table>`). The definitions, minimum counts, filters, weights and thresholds live in
+`taxonomy/personas.yaml`. Each build is an immutable row of `persona_versions`; a rebuild only
+ever adds a version. Every trait carries its count `n`, a flat and a recency-weighted value, and a
+short `rationale`; a trait below its minimum counts has `status: "not_enough_data"` and no value.
+
+### GET /api/personas
+Every persona in personas.yaml, enabled or not: `{items, segments, taxonomy_version, cadence,
+window_years, active_job}`. Each item: `{id, label, enabled, languages, regions, composite,
+latest, rebuild_due, rebuild_reason}`. `latest` is the newest ready version's summary (below) or
+null. `segments` are the sub-audiences `{id, label, description}`. `active_job` is the queued or
+running rebuild `{id, status, personas}` or null.
+
+### GET /api/personas/{id}?version=2026-12&segment=mass
+One version (the newest ready one by default): `{persona, version, traits, segment,
+segment_traits?}`. 404 for an unknown persona or version, a persona that was never built, or an
+unknown segment. With `segment` (`mass`, `young_urban`, `family`, `diaspora`), `segment_traits` is
+that sub-audience's block; `all` (the default) returns none.
+
+A version summary: `{id, persona_id, version, status, as_of, window_start, window_end, built_at,
+taxonomy_version, input_hashes, diff, error, job_id, headline}`. `headline`: `{rated_films,
+genuine_opinion_posts, rating_base, hit_rate, top_like, top_hero, summary}`. `diff`:
+`{from_version, summary, items: [{key, label, target, from, to, change, text}]}`, e.g.
+`"Horror +0.40"`, `"hero X support down 12%"`, `"new top rating like: Horror"`.
+
+`traits`:
+- `persona`, `version`, `as_of`, `window {start, end}`, `recency_half_life_months`.
+- `base`: `rating {n, flat, weighted, sd, median, p25, p75, sources, bombing_downweighted}`,
+  `hit {n, flat, weighted, counts, shares}`, `sentiment {n, flat, weighted}`, `rationale`.
+- `likes` / `dislikes`: `{rating: [...], hit: [...]}`, the top items by the shrunk, weighted
+  delta: `{key, label, kind, target, n, mean, base, delta, delta_flat, evidence}`.
+- `rating_vs_hit`: traits where the two targets disagree `{key, label, kind, text, rating, hit}`.
+- `genres`: `{key, genre, films, rating, hit, posts, volume {films, share, last_12m, earlier},
+  rationale}`; `genre_pairs` (e.g. `pair:comedy-horror`).
+- `format`: `runtime`, `songs`, `certificate`, `remake`, `release_timing`, each
+  `{label, levels: [{key, level, films, rating, hit, rationale}]}`.
+- `release_context`: release clashes `{definition, levels, films}`.
+- `people`: `heroes`, `directors`, `music_directors`, `supporting`, each `{rows, top, top_rule,
+  shown, with_data, not_enough_data}`. A row: `{key, name, films, titles, mean_rating, hit_rate,
+  rating, hit, sentiment, opinion_posts, positive, negative, net_sentiment, fandom_posts, support,
+  components, trend, rival_fan_negativity, rival_fandoms, rationale}` (+ `flags`, `billing`,
+  `role_history` for supporting cast). Fan posts and rival-fan negativity are never in
+  `net_sentiment`.
+- `cross_language`: `{languages, dubbed_releases, dubbed_summary}`.
+- `themes`: `{id, key, label, verdict (rewards / punishes / neutral / not_enough_data), posts,
+  net, delta, evidence_sources, certificate, examples, rationale}`.
+- `emotions`, `aspects {topics, feedback}`.
+- `segments` (per sub-audience: post stats + `genres`, `heroes`, `themes`, `emotions`),
+  `segment_splits`, `segment_agreements` (`{key, label, gap, text, segments {id: {n, net}}}`).
+- `flags`: `rival_fan {rule, posts, by_hero}`, `bursts {rule, posts, clusters, items}`,
+  `rating_bombing {rule, films}`; each with its evidence and example posts.
+- `coverage`: films, rated films, candidate / genuine opinion / fan posts, films with posts,
+  posts per sub-audience, fan-war and burst drops, exclusions, language weights, LLM tagger use.
+- `profile`: `{method: llm | template, summary, loves, punishes}`; each claim `{text, cites}`
+  names the trait keys it rests on.
+
+### GET /api/personas/{id}/versions
+Every version (ready, building, failed), newest first, as version summaries.
+
+### POST /api/personas/{id}/rebuild
+Body `{force?: false, as_of?: "YYYY-MM-DD"}`. Queues a `persona_rebuild` job (it runs on the
+worker and shows in the Analysis Monitor with `label: "Persona rebuild: <id>"`): 202 `{job_id,
+personas, ...}`. 409 `{detail, job_id}` while a rebuild is queued or running, 422 for a disabled
+persona. Without `force` the job skips a persona already built this month.
+
+The scheduler (`AMM_PERSONA_SCHEDULER`, on by default) checks on backend start-up and then daily,
+and queues one job for every enabled persona whose newest version is older than the cadence.
+CLI: `amm persona rebuild [--persona tamil] [--as-of YYYY-MM-DD] [--force] [--no-llm]`,
+`amm persona list`, `amm persona show <id> [--version] [--segment]`, `amm persona diff <id>`,
+`amm persona schedule`.

@@ -25,6 +25,7 @@ import { mockEmotionWindow } from './emotion';
 import { mockShotDetail, mockVisualSummary } from './visual';
 import { mockCosts, mockEstimate, mockStory } from './story';
 import { reportHandlers } from './report';
+import { personaHandlers } from './personas';
 import { validationHandlers } from './validation';
 import { outlookHandlers } from './outlook';
 import { predictorHandlers } from './predictor';
@@ -937,6 +938,7 @@ export function createHandlers(db: MockDb) {
       (id) => timelineFor(db, id),
     ),
     ...validationHandlers(() => db.movies),
+    ...personaHandlers(),
     ...predictorHandlers(() => db.movies),
     ...outlookHandlers(() => db.movies),
     http.get('/api/movies', async ({ request }) => {

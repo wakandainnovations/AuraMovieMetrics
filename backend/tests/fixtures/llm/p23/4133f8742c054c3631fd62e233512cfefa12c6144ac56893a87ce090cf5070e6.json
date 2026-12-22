@@ -1,0 +1,84 @@
+{
+ "data": {
+  "summary": "This audience rates 17 films at a mean of 6.58, with about 60% hits and net sentiment of +0.52. It rewards light, family-friendly comedy-horror in festival slots, and it marks down long action-thrillers and regular-slot releases. Coverage is thin: each pattern rests on 6 to 11 films, and the share of films with opinion posts is 0.0.",
+  "loves": [
+   {
+    "text": "In ratings, Horror and Comedy (including comedy-horror) score about 7.91 against a 6.58 base, across 6 films.",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy",
+     "pair:comedy-horror"
+    ]
+   },
+   {
+    "text": "At the box office, those same horror and comedy films were all hits (100% against 60%), though on only 6 films.",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy",
+     "pair:comedy-horror"
+    ]
+   },
+   {
+    "text": "U-certificate films and festival or holiday releases are rewarded in both ratings (+0.72) and hits (+22 pts).",
+    "cites": [
+     "certificate:U",
+     "release_timing:festival / holiday"
+    ]
+   },
+   {
+    "text": "Posts about family-friendliness are strongly positive (net +1.00, 42 of 42 positive), and joy and heroism are the most positive emotions.",
+    "cites": [
+     "theme:family_friendly",
+     "emotion:joy",
+     "emotion:heroism"
+    ]
+   },
+   {
+    "text": "The lead Arulmozhi Varman draws strong support (6 films, 82 opinion posts, net sentiment +1.00).",
+    "cites": [
+     "lead:Arulmozhi Varman"
+    ]
+   }
+  ],
+  "punishes": [
+   {
+    "text": "Long runtimes are punished in ratings (5.11 against 6.58) and at the box office (0% hits across 6 films).",
+    "cites": [
+     "runtime:long"
+    ]
+   },
+   {
+    "text": "Thriller and action-thriller films rate about 0.8 points below base and had no hits across 6 films.",
+    "cites": [
+     "genre:Thriller",
+     "pair:action-thriller"
+    ]
+   },
+   {
+    "text": "Action is rated lower (5.20 across 7 films), and only 25% of those films were hits.",
+    "cites": [
+     "genre:Action"
+    ]
+   },
+   {
+    "text": "Regular-slot releases are weaker in ratings (5.72) and hit rate (34%) across 11 films.",
+    "cites": [
+     "release_timing:regular"
+    ]
+   },
+   {
+    "text": "Posts that bring up politics are uniformly negative (0 positive, 20 negative), and boredom is a notable negative emotion (net -0.34).",
+    "cites": [
+     "theme:politics",
+     "emotion:boredom"
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 4508,
+  "output_tokens": 819,
+  "cost_usd": 0.017277
+ }
+}

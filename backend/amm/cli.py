@@ -1,5 +1,5 @@
 """`amm` command line: serve, worker, analyze, rerun, cancel, jobs, eval-boundaries, benchmark,
-validate, features, db upgrade, doctor."""
+validate, features, rating, persona, db upgrade, doctor."""
 
 from __future__ import annotations
 
@@ -251,9 +251,16 @@ def eval_boundaries(
         r = report.get(level)
         if r:
             off = r["mean_abs_offset_s"]
-            table.add_row(level, str(r["n_pred"]), str(r["n_true"]), str(r["tp"]),
-                          f"{r['precision']:.3f}", f"{r['recall']:.3f}", f"{r['f1']:.3f}",
-                          "—" if off is None else f"{off:.3f}")  # fmt: skip
+            table.add_row(
+                level,
+                str(r["n_pred"]),
+                str(r["n_true"]),
+                str(r["tp"]),
+                f"{r['precision']:.3f}",
+                f"{r['recall']:.3f}",
+                f"{r['f1']:.3f}",
+                "—" if off is None else f"{off:.3f}",
+            )
     console.print(f"[bold]{labels.name}[/] vs movie {movie} @ ±{report['tolerance_s']:g} s")
     console.print(table)
     for k, v in (report.get("regions") or {}).items():
@@ -320,9 +327,15 @@ def benchmark_list() -> None:
         table.add_column(col)
     for b in items:
         rbr = (b["outcome"] or {}).get("revenue_budget_ratio")
-        table.add_row(str(b["movie_id"]), b["title"], str(b["year"] or "—"), b["label"],
-                      b["source"], "—" if rbr is None else f"{rbr:.2f}",
-                      "yes" if b["scored"] else "no")  # fmt: skip
+        table.add_row(
+            str(b["movie_id"]),
+            b["title"],
+            str(b["year"] or "—"),
+            b["label"],
+            b["source"],
+            "—" if rbr is None else f"{rbr:.2f}",
+            "yes" if b["scored"] else "no",
+        )
     console.print(table if items else "no benchmarks (amm benchmark add --movie <id>)")
 
 
@@ -698,3 +711,218 @@ def rating_candidates(
             f"{r['band']:>9}  {r['rating_10']:>4}  {r['release_date']}  {r['movie_name']}  "
             f"({r['language']}, votes {r['rating_range']}+, {r['box_office'] or '?'})"
         )
+
+
+# --------------------------------------------------------------------------------------------
+# Audience personas (P23)
+# --------------------------------------------------------------------------------------------
+persona_app = typer.Typer(
+    help="Audience personas (P23): monthly builds, versions, traits, diffs.", no_args_is_help=True
+)
+app.add_typer(persona_app, name="persona")
+
+
+@persona_app.command("rebuild")
+def persona_rebuild(
+    persona: str | None = typer.Option(
+        None, "--persona", help="One persona id (default: all enabled)."
+    ),
+    as_of: str | None = typer.Option(
+        None, "--as-of", help="Build date YYYY-MM-DD (default today)."
+    ),
+    force: bool = typer.Option(
+        False, "--force", help="Build even if this month already has a version."
+    ),
+    no_llm: bool = typer.Option(
+        False, "--no-llm", help="No tagger / profile LLM calls (keywords + template)."
+    ),
+) -> None:
+    """Build personas from the 3-year window before the as-of date. Same month twice is a no-op
+    unless --force."""
+    from datetime import date
+
+    from amm.core.db import _session_factory
+    from amm.services import personas as ps
+
+    configure_logging(get_settings())
+    sf = _session_factory()
+    try:
+        on = date.fromisoformat(as_of) if as_of else None
+    except ValueError:
+        console.print(f"[red]✗[/] --as-of must be YYYY-MM-DD, got {as_of!r}")
+        raise typer.Exit(2) from None
+    kw: dict[str, object] = {"tag_provider": None, "profile_provider": None} if no_llm else {}
+
+    def progress(frac: float, msg: str) -> None:
+        console.print(f"  [dim]{frac:4.0%}[/] {msg}")
+
+    try:
+        results = ps.rebuild(sf, persona=persona, as_of=on, force=force, progress=progress, **kw)  # type: ignore[arg-type]
+    except ValueError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(2) from None
+    t = Table("persona", "status", "version", "detail")
+    for r in results:
+        colour = {"built": "green", "skipped": "yellow", "failed": "red"}[r.status]
+        t.add_row(
+            r.persona_id, f"[{colour}]{r.status}[/]", r.version or "", r.diff_summary or r.reason
+        )
+    console.print(t)
+    if any(r.status == "failed" for r in results):
+        raise typer.Exit(1)
+
+
+@persona_app.command("list")
+def persona_list() -> None:
+    """Every persona in personas.yaml with its newest version."""
+    from amm.core.db import session_scope
+    from amm.services import personas as ps
+    from amm.taxonomy.personas import load_personas
+
+    tax = load_personas()
+    t = Table(
+        "id",
+        "label",
+        "enabled",
+        "languages",
+        "latest",
+        "as of",
+        "rated films",
+        "opinion posts",
+        "next",
+    )
+    with session_scope() as s:
+        for p in tax.personas:
+            v = ps.latest(s, p.id)
+            need, why = ps.needs_rebuild(s, p.id, ps.today()) if p.enabled else (False, "disabled")
+            cov = (v.coverage if v else {}) or {}
+            t.add_row(
+                p.id,
+                p.label,
+                "yes" if p.enabled else "no",
+                ",".join(p.languages),
+                v.version if v else "-",
+                v.as_of.isoformat() if v else "-",
+                str(cov.get("rated_films", "-")),
+                str(cov.get("genuine_opinion_posts", "-")),
+                "rebuild due" if need else why,
+            )
+    console.print(t)
+
+
+@persona_app.command("show")
+def persona_show(
+    persona: str = typer.Argument(..., help="Persona id."),
+    version: str | None = typer.Option(None, "--version", help="A version stamp (default latest)."),
+    segment: str | None = typer.Option(None, "--segment", help="A sub-audience id."),
+) -> None:
+    """Likes, dislikes, heroes, splits, flags and coverage of a persona version."""
+    from amm.core.db import session_scope
+    from amm.services import personas as ps
+
+    with session_scope() as s:
+        vs = ps.versions(s, persona)
+        v = (
+            next((x for x in vs if x.version == version), None)
+            if version
+            else (vs[0] if vs else None)
+        )
+        if v is None:
+            console.print(
+                f"[red]✗[/] no ready version of {persona!r}"
+                + (f" called {version}" if version else "")
+            )
+            raise typer.Exit(2)
+        tr = v.traits
+    console.print(
+        f"[bold]{tr['persona']['label']}[/] {v.version} "
+        f"(window {tr['window']['start']} → {tr['window']['end']})"
+    )
+    prof = tr.get("profile", {})
+    if prof.get("summary"):
+        console.print(f"  {prof['summary']}")
+    if segment:
+        seg = tr["segments"].get(segment)
+        if seg is None:
+            console.print(f"[red]✗[/] no sub-audience {segment!r}")
+            raise typer.Exit(2)
+        console.print(f"  {seg.get('rationale')}")
+        for g in seg.get("genres", [])[:8]:
+            console.print(f"    genre {g['genre']}: net {g.get('net')} (n={g['labelled']})")
+        for h in seg.get("heroes", [])[:8]:
+            console.print(
+                f"    hero {h['name']}: net {h['net_sentiment']} ({h['opinion_posts']} posts)"
+            )
+        return
+    b = tr["base"]
+    console.print(
+        f"  base rating {b['rating']['weighted']} (n={b['rating']['n']}), "
+        f"hit rate {b['hit']['weighted']} {b['hit']['shares']}"
+    )
+    for kind in ("likes", "dislikes"):
+        for tgt in ("rating", "hit"):
+            items = ", ".join(f"{x['label']} {x['delta']:+.2f} (n={x['n']})" for x in tr[kind][tgt])
+            console.print(f"  {kind} ({tgt}): {items or '-'}")
+    console.print(
+        "  top heroes: "
+        + ", ".join(f"{h['name']} {h['support']:+.2f}" for h in tr["people"]["heroes"]["top"])
+    )
+    for d in tr["rating_vs_hit"][:3]:
+        console.print(f"  rating≠hit: {d['text']}")
+    for sp in tr["segment_splits"][:3]:
+        console.print(f"  split: {sp['text']}")
+    f = tr["flags"]
+    console.print(
+        f"  flags: {f['rival_fan']['posts']} rival-fan, {f['bursts']['posts']} in "
+        f"{f['bursts']['clusters']} bursts, {len(f['rating_bombing']['films'])} rating-bombed films"
+    )
+    c = tr["coverage"]
+    console.print(
+        f"  coverage: {c['films']} films ({c['rated_films']} rated), "
+        f"{c['genuine_opinion_posts']} opinion posts, {c['fan_posts']} fan posts, "
+        f"{c['films_with_posts']} films with posts"
+    )
+
+
+@persona_app.command("diff")
+def persona_diff(
+    persona: str = typer.Argument(..., help="Persona id."),
+    version: str | None = typer.Option(None, "--version", help="A version stamp (default latest)."),
+) -> None:
+    """What changed between a version and the one before it."""
+    from amm.core.db import session_scope
+    from amm.services import personas as ps
+
+    with session_scope() as s:
+        vs = ps.versions(s, persona)
+        v = (
+            next((x for x in vs if x.version == version), None)
+            if version
+            else (vs[0] if vs else None)
+        )
+        if v is None:
+            console.print(f"[red]✗[/] no ready version of {persona!r}")
+            raise typer.Exit(2)
+        d = v.diff
+    console.print(
+        f"[bold]{persona}[/] {v.version} vs {d.get('from_version') or '(none)'}: {d.get('summary')}"
+    )
+    for it in d.get("items", []):
+        console.print(f"  {it['text']}")
+
+
+@persona_app.command("schedule")
+def persona_schedule() -> None:
+    """Queue a rebuild job for stale personas now (what the API does daily)."""
+    from amm.core.db import _session_factory
+    from amm.services import personas as ps
+
+    res = ps.schedule(_session_factory())
+    if res.get("queued"):
+        console.print(
+            f"[green]✓[/] queued job #{res['queued']} for {[x['persona'] for x in res['stale']]}"
+        )
+    elif res.get("active_job"):
+        console.print(f"[yellow]•[/] job #{res['active_job']} is already queued / running")
+    else:
+        console.print("[green]✓[/] every enabled persona is current")
