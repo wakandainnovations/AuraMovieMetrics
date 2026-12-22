@@ -283,8 +283,26 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-22 | Persona rebuilds are system jobs (`kind persona_rebuild`, `movie_id` NULL, no StageRuns) on the same Postgres queue; the worker dispatches them by kind. Jobs gain a `label` so the Analysis Monitor names them. The scheduler (`DailyScheduler`, `AMM_PERSONA_SCHEDULER`) queues at most one job, on start-up and daily | One queue and one monitor; the job is idempotent because a same-month build is skipped unless forced |
 | 2026-12-22 | LLM post tags (themes, emotions, family) are cached per post in `$AMM_DATA_DIR/personas/post_tags.jsonl`, keyed by prompt hash + post id + text, with their own cost cap (`llm.budget_usd` 3.0, `tag_max_posts` 4000). Keyword tags are the fallback. The profile is written from a compact copy of the computed traits; claims citing a trait key that does not exist are dropped, and a failed call falls back to a fixed-sentence template | Monthly rebuilds re-tag only new posts; the profile can never cite a number the traits do not hold |
 | 2026-12-22 | Genre, person and theme effects are shrunk towards the persona base (`shrinkage.films_k` 5, `posts_k` 30) and ranked by the recency-weighted delta (half-life 12 months); the flat value is stored beside it. `disagreement_z` lowered 0.25 → 0.15 so rating-vs-hit disagreements surface at all | With 40–75 rated films per language an unshrunk mean over 3 films ranks noise first |
+| 2026-12-22 | **Post text lives 28 days at the source** (AuraSocialMediaService deletes it, keeps labels and metadata; verified: no X / Reddit text older than 28 days, 4 YouTube rows). Persona signals derived from text (names linked, keyword themes / emotions, sub-audience keyword-rule hits, LLM tags, word count, lexicon polarity, burst membership) are captured into `persona_post_signals` (migration 0016) by every build as of today and by a **daily capture job**, and read back for text-less posts. The text itself is **not** stored. LLM tag cache keyed by prompt + post id (no longer by text) | Without it every monthly version only saw the last 28 days of text, so personas could not accumulate. A monthly-only capture would miss posts whose text expires mid-month. Not copying the text keeps the source's retention policy |
 
 ## Hand-off notes (latest first)
+
+### P23b — Keep text signals past the source's 28-day text deletion (2026-12-22)
+
+**Why**: AuraSocialMediaService deletes post text after 28 days and keeps labels and metadata. Verified on the real tables: X and Reddit have no text older than 28 days (YouTube 4 rows); ~75% of post rows were already text-less. Each persona build recomputed its text signals from the source, so every monthly version only saw the last 28 days of text and could not accumulate.
+
+**Built**
+- Migration 0016 `persona_post_signals` (one row per opinion / fan post: linked names, keyword themes / emotions / sub-audience rule hits, LLM tags, word count, lexicon polarity, burst membership, extractor hash). **No text column**; a test checks that no post text reaches the table.
+- `services/persona_capture.py`: `apply_stored` (text-less posts get their captured signals), `restore_bursts`, `save` (upsert). Every build as of today captures; a past `as_of` never overwrites. `personas.capture()` = capture only.
+- Scheduler: when no rebuild is due and the last capture is older than `capture.every_hours` (20), it queues a capture job (label "Persona text-signal capture") on the same worker queue. CLI `amm persona capture [--no-llm]`.
+- LLM tag cache keyed by prompt + post id (old text-keyed entries still read).
+- `coverage.text_signals` `{with_text, from_capture, text_lost_uncaptured}`, shown on the persona page's Coverage card.
+
+**Tests**: `test_text_deletion_keeps_signals`: build, null every post's text, rebuild. Heroes' post counts, rival negativity, themes, sub-audience counts, bursts, fan-war drops and emotions are identical. With the captures deleted, the same rebuild loses them (the control). The scheduler test also covers the daily capture job. Backend suite 0 failures, frontend 240/240, lint clean.
+
+**Real DB (2026-12-22)**: first capture saved 29,737 posts with text (posted 2026-11-24 → 2026-12-21); 13,870 carry LLM tags (1,941 newly tagged, $0.067), 3,822 named people, 5 burst members. **48,938 opinion / fan posts had already lost their text before any capture.** For those, only labels and metadata exist (entity links, sentiment, intent, region, topic).
+
+**Operating note**: captures only run when the backend (scheduler) **and a worker** are running. The source deletes text after 28 days, so a gap of more than ~4 weeks loses that period's text signals for good. A worker running daily keeps the LLM tag cap (4,000 per run) above the daily volume.
 
 ### P23 — Audience personas: data, traits, monthly rebuild (2026-12-22, `fd765fa`)
 

@@ -1049,6 +1049,13 @@ export function CoverageSection({ t }: { t: PersonaTraits }) {
             .join(' · ')}
         </p>
       )}
+      {c.text_signals && (
+        <p className="text-xs text-ink-muted">
+          Text signals (names, themes, sub-audience cues): {fmt(c.text_signals.with_text)} posts
+          with text, {fmt(c.text_signals.from_capture)} from captures after the source deleted the
+          text, {fmt(c.text_signals.text_lost_uncaptured)} deleted before any capture (labels only).
+        </p>
+      )}
       {c.unresolved_aliases && c.unresolved_aliases.length > 0 && (
         <p className="text-2xs text-ink-subtle">
           Aliases with no film in the window: {c.unresolved_aliases.join(', ')}

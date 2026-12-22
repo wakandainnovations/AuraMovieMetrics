@@ -1,0 +1,84 @@
+{
+ "data": {
+  "summary": "This Tamil audience is built on 17 rated films, with a mean rating of 6.58 and a hit rate of about 60%. In ratings and at the box office alike, it rewards light, family-friendly comedy-horror released at festival or holiday times, and it marks down long action-thrillers and regular-timing releases. Coverage is thin: the genre signals rest on 6 to 7 films each, and the share of films with opinion posts is 0.0 despite 259 genuine posts.",
+  "loves": [
+   {
+    "text": "In ratings, comedy-horror scores well above the audience's average (mean 7.91 vs 6.58, n=6), with Horror and Comedy each showing the same lift.",
+    "cites": [
+     "pair:comedy-horror",
+     "genre:Horror",
+     "genre:Comedy"
+    ]
+   },
+   {
+    "text": "At the box office, these same comedy and horror films were all hits (100% vs 60%, n=6).",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy",
+     "pair:comedy-horror"
+    ]
+   },
+   {
+    "text": "U-certified films and festival or holiday releases are rewarded in both ratings and hit rate, and family-friendliness is the most positive theme in posts (43 positive, 0 negative).",
+    "cites": [
+     "certificate:U",
+     "release_timing:festival / holiday",
+     "theme:family_friendly"
+    ]
+   },
+   {
+    "text": "Posts about the lead Arulmozhi Varman are strongly positive (82 opinion posts, net +1.00), and his 6 films sit +0.72 above the base rating.",
+    "cites": [
+     "lead:Arulmozhi Varman"
+    ]
+   },
+   {
+    "text": "Joy and heroism dominate the conversation and are fully positive, with joy the largest share at 47%.",
+    "cites": [
+     "emotion:joy",
+     "emotion:heroism"
+    ]
+   }
+  ],
+  "punishes": [
+   {
+    "text": "In ratings, long runtimes score well below average (5.11 vs 6.58, n=6), and none of those films were hits at the box office.",
+    "cites": [
+     "runtime:long"
+    ]
+   },
+   {
+    "text": "Action-thrillers and Thriller films are marked down in ratings (-0.80) and had a 0% hit rate in the 6 films.",
+    "cites": [
+     "pair:action-thriller",
+     "genre:Thriller"
+    ]
+   },
+   {
+    "text": "Action overall trails in ratings (5.20, n=7) and is weaker at the box office (25% hit rate).",
+    "cites": [
+     "genre:Action"
+    ]
+   },
+   {
+    "text": "Regular-timing releases do worse than the base in ratings (5.72) and at the box office (34% hit rate, n=11).",
+    "cites": [
+     "release_timing:regular"
+    ]
+   },
+   {
+    "text": "Posts that bring up politics are entirely negative (0 positive, 20 negative), and disgust is fully negative though a small share of posts.",
+    "cites": [
+     "theme:politics",
+     "emotion:disgust"
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 4511,
+  "output_tokens": 897,
+  "cost_usd": 0.018063
+ }
+}

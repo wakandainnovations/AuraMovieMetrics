@@ -110,6 +110,11 @@ class Tagger:
                     continue
 
     def key(self, p: Post) -> str:
+        """By prompt and post id, not text: the text is deleted at the source after 28 days."""
+        return hashlib.sha1(f"{self.prompt.file_hash}|{p.uid}".encode()).hexdigest()[:24]
+
+    def legacy_key(self, p: Post) -> str:
+        """The first key (prompt, id and text), so tags cached before the change are reused."""
         h = hashlib.sha1(f"{self.prompt.file_hash}|{p.uid}|{p.text}".encode()).hexdigest()
         return h[:24]
 
@@ -129,7 +134,7 @@ class Tagger:
         pool = [p for p in posts if p.text and len(p.text) >= cfg.tag_min_chars]
         missing = []
         for p in pool:
-            rec = self._cache.get(self.key(p))
+            rec = self._cache.get(self.key(p)) or self._cache.get(self.legacy_key(p))
             if rec is not None:
                 self._apply(p, rec)
             else:

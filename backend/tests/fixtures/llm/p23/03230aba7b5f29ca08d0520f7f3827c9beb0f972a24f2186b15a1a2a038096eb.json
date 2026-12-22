@@ -1,0 +1,82 @@
+{
+ "data": {
+  "summary": "Across 17 rated films this audience averages 6.58 in ratings, with a 60% hit rate and net sentiment of +0.47. It rewards comedy-horror, U-certificate, festival/holiday releases and punishes long, action-thriller films. Film-level evidence is thin, with 6 to 11 films behind each pattern and no films with opinion posts attached.",
+  "loves": [
+   {
+    "text": "In ratings, horror and comedy (including the comedy-horror pairing) score 7.91 against a 6.58 base, across 6 films.",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy",
+     "pair:comedy-horror"
+    ]
+   },
+   {
+    "text": "At the box office, horror, comedy and comedy-horror films all hit 100% of the time against a 60% base, though on only 6 films.",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy",
+     "pair:comedy-horror"
+    ]
+   },
+   {
+    "text": "U-certificate films and festival or holiday releases lift ratings by about 0.7 points and reach a 100% hit rate, on 6 films each.",
+    "cites": [
+     "certificate:U",
+     "release_timing:festival / holiday"
+    ]
+   },
+   {
+    "text": "Films led by Arulmozhi Varman draw the strongest support (6 films, +0.72 in rating, +22 points in hit rate).",
+    "cites": [
+     "lead:Arulmozhi Varman"
+    ]
+   },
+   {
+    "text": "Horror and comedy posts are more positive among Diaspora posts (net +1.00) than among Young urban / critical posts (+0.34).",
+    "cites": [
+     "genre:Horror",
+     "genre:Comedy"
+    ]
+   }
+  ],
+  "punishes": [
+   {
+    "text": "Long runtimes lower ratings to 5.11 against 6.58, and none of those 6 films was a hit at the box office.",
+    "cites": [
+     "runtime:long"
+    ]
+   },
+   {
+    "text": "Action-thrillers and thrillers fall to 5.11 in ratings with a 0% hit rate, on 6 films.",
+    "cites": [
+     "pair:action-thriller",
+     "genre:Thriller"
+    ]
+   },
+   {
+    "text": "Action films average 5.20 in ratings and hit 25% of the time across 7 films.",
+    "cites": [
+     "genre:Action"
+    ]
+   },
+   {
+    "text": "Regular-timing releases rate 5.72 and hit 34% of the time, below the base on both measures, across 11 films.",
+    "cites": [
+     "release_timing:regular"
+    ]
+   },
+   {
+    "text": "Posts that bring up politics are all negative (net -1.00 vs +0.47 average, 20 of 20 labelled negative).",
+    "cites": [
+     "theme:politics"
+    ]
+   }
+  ]
+ },
+ "recorded_from": "claude-sonnet-5-5",
+ "usage": {
+  "input_tokens": 4235,
+  "output_tokens": 816,
+  "cost_usd": 0.016701
+ }
+}

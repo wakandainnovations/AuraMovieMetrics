@@ -166,7 +166,7 @@
  "recorded_from": "claude-haiku-5-5",
  "usage": {
   "input_tokens": 505,
-  "output_tokens": 755,
-  "cost_usd": 0.000436
+  "output_tokens": 811,
+  "cost_usd": 0.000464
  }
 }

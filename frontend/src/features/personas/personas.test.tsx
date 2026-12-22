@@ -80,6 +80,7 @@ describe('P23 personas', () => {
       screen.getByRole('list', { name: 'Changes since the previous version' }),
     ).toHaveTextContent('hero Karikalan Chola support down 12%');
     expect(screen.getByText('Fan-war drops').nextSibling).toHaveTextContent('3');
+    expect(screen.getByText(/^Text signals/)).toHaveTextContent('79 from captures');
   });
 
   it('switches sub-audience from the keyboard and shows where they split', async () => {

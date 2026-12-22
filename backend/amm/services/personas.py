@@ -23,14 +23,15 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from amm.db.models import Job, PersonaVersion
+from amm.db.models import Job, PersonaPostSignal, PersonaVersion
+from amm.services import persona_capture as cap
 from amm.services import persona_signals as sig
 from amm.services.persona_llm import Tagger, resolve_provider, write_profile
 from amm.services.persona_source import SourceData, imdb_truths, load_all
@@ -250,6 +251,7 @@ class Prepared:
     link_stats: dict[str, int]
     tag_stats: dict[str, Any]
     timings: dict[str, float] = field(default_factory=dict)
+    capture_stats: dict[str, Any] = field(default_factory=dict)
 
 
 def prepare(
@@ -259,12 +261,16 @@ def prepare(
     personas: list[Persona],
     tagger: Tagger | None,
     progress: Progress | None = None,
+    stored: dict[str, PersonaPostSignal] | None = None,
 ) -> Prepared:
     t0 = time.monotonic()
     timings: dict[str, float] = {}
     for p in data.posts:
         p.kind = sig.classify(p, tax)
         p.polarity, p.polarity_source = sig.polarity(p, soc)
+    # text is deleted at the source after 28 days: read back what was captured while it existed
+    capture_stats = cap.apply_stored(data.posts, stored or {})
+    for p in data.posts:
         if p.kind in ("opinion", "fan"):
             sig.keyword_evidence(p, tax, soc)
     gaz = sig.Gazetteer(data.films, tax, soc)
@@ -272,7 +278,8 @@ def prepare(
     timings["link_s"] = round(time.monotonic() - t0, 1)
     heroes = {n for n, pp in gaz.people.items() if "lead" in pp.roles}
     fanwar = sig.fan_wars(data.posts, heroes, tax)
-    bursts = sig.bursts(data.posts, data.author_posts, tax, soc)
+    live_bursts = sig.bursts(data.posts, data.author_posts, tax, soc)
+    bursts = cap.restore_bursts(data.posts, stored or {}, live_bursts)
     timings["filters_s"] = round(time.monotonic() - t0, 1)
     if progress:
         progress(
@@ -299,7 +306,16 @@ def prepare(
             0.5, f"tags: {tag_stats.get('tagged_now', 0)} new, {tag_stats.get('cached', 0)} cached"
         )
     return Prepared(
-        data, gaz, fanwar, bursts, clash, dict(seg_counts), link_stats, tag_stats, timings
+        data,
+        gaz,
+        fanwar,
+        bursts,
+        clash,
+        dict(seg_counts),
+        link_stats,
+        tag_stats,
+        timings,
+        capture_stats,
     )
 
 
@@ -324,6 +340,7 @@ def persona_traits(prep: Prepared, tax: PersonaTaxonomy, persona: Persona) -> di
         ctx, prep.bursts, prep.seg_counts, prep.link_stats, int(prep.tag_stats.get("pool", 0))
     )
     traits["coverage"]["llm_tagger"] = prep.tag_stats
+    traits["coverage"]["text_signals"] = prep.capture_stats
     return traits
 
 
@@ -436,7 +453,11 @@ def rebuild(
         resolve_provider(tax, "persona_profile") if profile_provider == "auto" else profile_provider
     )
     tagger = Tagger(tp, ddir / "post_tags.jsonl", tax, sf) if tp is not None else None
-    prep = prepare(data, tax, soc, todo, tagger, progress)
+    prep = prepare(data, tax, soc, todo, tagger, progress, cap.load_stored(sf))
+    if on == today():  # a past as_of sees fewer films / names: never overwrite captures with it
+        prep.capture_stats["saved"] = cap.save(
+            sf, data.posts, prep.bursts, cap.extractor_hash(tax, soc)
+        )
     hashes = input_hashes(tax, data)
     for i, p in enumerate(todo):
         with sf.begin() as s:
@@ -483,6 +504,40 @@ def rebuild(
     return out
 
 
+def capture(
+    sf: sessionmaker[Session],
+    *,
+    tax: PersonaTaxonomy | None = None,
+    tag_provider: Any = "auto",
+    source_engine: Engine | None = None,
+    data_dir: Path | None = None,
+    progress: Progress | None = None,
+) -> dict[str, Any]:
+    """Capture text signals (and LLM tags) of every post that still has its text, without
+    building traits. Runs daily between monthly builds: the source deletes text after 28 days."""
+    tax = tax or load_personas()
+    soc = load_social()
+    on = today()
+    with sf() as s:
+        imdb = imdb_truths(s)
+    if progress:
+        progress(0.05, f"loading data as of {on}")
+    with read_only(source_engine or sf.kw["bind"]) as conn:
+        data = load_all(conn, tax, soc, on, imdb)
+    tp = resolve_provider(tax, "persona_tags") if tag_provider == "auto" else tag_provider
+    ddir = data_dir or _data_dir()
+    tagger = Tagger(tp, ddir / "post_tags.jsonl", tax, sf) if tp is not None else None
+    prep = prepare(data, tax, soc, list(tax.enabled), tagger, progress, cap.load_stored(sf))
+    saved = cap.save(sf, data.posts, prep.bursts, cap.extractor_hash(tax, soc))
+    if progress:
+        progress(1.0, f"captured {saved} posts")
+    return {"saved": saved, **prep.capture_stats, "llm_tagger": prep.tag_stats}
+
+
+def last_capture(s: Session) -> datetime | None:
+    return s.scalar(select(func.max(PersonaPostSignal.captured_at)))
+
+
 def traits_before(
     sf: sessionmaker[Session],
     persona_id: str,
@@ -500,7 +555,7 @@ def traits_before(
         imdb = imdb_truths(s)
     with read_only(source_engine or sf.kw["bind"]) as conn:
         data = load_all(conn, tax, soc, before, imdb)
-    prep = prepare(data, tax, soc, [persona], None)
+    prep = prepare(data, tax, soc, [persona], None, stored=cap.load_stored(sf))
     return persona_traits(prep, tax, persona)
 
 
@@ -514,11 +569,19 @@ def active_job(s: Session) -> Job | None:
 
 
 def queue_job(
-    s: Session, personas: list[str], *, as_of: date | None, force: bool, reason: str
+    s: Session,
+    personas: list[str],
+    *,
+    as_of: date | None,
+    force: bool,
+    reason: str,
+    capture_only: bool = False,
 ) -> Job:
     from amm.pipeline.queue import emit
 
-    label = "Persona rebuild: " + ", ".join(personas)
+    label = (
+        "Persona text-signal capture" if capture_only else "Persona rebuild: " + ", ".join(personas)
+    )
     job = Job(
         movie_id=None,
         kind=JOB_KIND,
@@ -529,6 +592,7 @@ def queue_job(
             "as_of": as_of.isoformat() if as_of else None,
             "force": force,
             "label": label,
+            "capture_only": capture_only,
             "stages": [],
         },
     )
@@ -549,15 +613,30 @@ def schedule(sf: sessionmaker[Session], on: date | None = None) -> dict[str, Any
         for p in tax.enabled:
             need, why = needs_rebuild(s, p.id, on)
             (stale if need else fresh).append({"persona": p.id, "reason": why})
-        if not stale:
-            return {"queued": None, "stale": stale, "fresh": fresh}
+        last = last_capture(s)
+        capture_due = last is None or datetime.now(UTC) - last >= timedelta(
+            hours=tax.capture.every_hours
+        )
+        base = {"stale": stale, "fresh": fresh, "last_capture": last.isoformat() if last else None}
+        if not stale and not capture_due:
+            return {"queued": None, **base}
         existing = active_job(s)
         if existing is not None:
-            return {"queued": None, "active_job": existing.id, "stale": stale, "fresh": fresh}
+            return {"queued": None, "active_job": existing.id, **base}
+        if stale:  # a rebuild captures too
+            job = queue_job(
+                s, [x["persona"] for x in stale], as_of=None, force=False, reason="monthly schedule"
+            )
+            return {"queued": job.id, "capture": False, **base}
         job = queue_job(
-            s, [x["persona"] for x in stale], as_of=None, force=False, reason="monthly schedule"
+            s,
+            [],
+            as_of=None,
+            force=False,
+            reason="post text is deleted at the source after 28 days",
+            capture_only=True,
         )
-        return {"queued": job.id, "stale": stale, "fresh": fresh}
+        return {"queued": job.id, "capture": True, **base}
 
 
 def run_job(
@@ -593,15 +672,19 @@ def run_job(
     as_of = date.fromisoformat(params["as_of"]) if params.get("as_of") else None
     results: list[BuildResult] = []
     error = None
+    captured: dict[str, Any] | None = None
     try:
-        results = rebuild(
-            sf,
-            persona=params.get("personas") or None,
-            as_of=as_of,
-            force=bool(params.get("force")),
-            job_id=job_id,
-            progress=progress,
-        )
+        if params.get("capture_only"):
+            captured = capture(sf, progress=progress)
+        else:
+            results = rebuild(
+                sf,
+                persona=params.get("personas") or None,
+                as_of=as_of,
+                force=bool(params.get("force")),
+                job_id=job_id,
+                progress=progress,
+            )
     except Exception as exc:
         log.exception("persona job %s failed", job_id)
         error = f"{type(exc).__name__}: {exc}"
@@ -613,7 +696,12 @@ def run_job(
         assert j is not None
         if j.worker_id != worker_id or j.status != "running":
             return "lost"
-        summary = "; ".join(f"{r.persona_id} {r.status} {r.version or ''}".strip() for r in results)
+        summary = (
+            f"captured text signals of {captured['saved']} posts "
+            f"({captured['llm_tagger'].get('tagged_now', 0)} newly LLM-tagged)"
+            if captured is not None
+            else "; ".join(f"{r.persona_id} {r.status} {r.version or ''}".strip() for r in results)
+        )
         if error or failed:
             j.status, j.error = (
                 "failed",

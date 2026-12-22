@@ -1108,8 +1108,15 @@ worker and shows in the Analysis Monitor with `label: "Persona rebuild: <id>"`):
 personas, ...}`. 409 `{detail, job_id}` while a rebuild is queued or running, 422 for a disabled
 persona. Without `force` the job skips a persona already built this month.
 
-The scheduler (`AMM_PERSONA_SCHEDULER`, on by default) checks on backend start-up and then daily,
-and queues one job for every enabled persona whose newest version is older than the cadence.
+The scheduler (`AMM_PERSONA_SCHEDULER`, on by default) checks on backend start-up and then daily.
+It queues one rebuild job for every enabled persona whose newest version is older than the
+cadence; otherwise, when the last text-signal capture is older than personas.yaml
+`capture.every_hours`, a capture job (`params.capture_only`, label "Persona text-signal
+capture"). AuraSocialMediaService deletes post text after 28 days and keeps labels and metadata,
+so names, keyword themes / emotions, sub-audience cues, LLM tags and burst membership are
+captured into `persona_post_signals` while the text exists (never the text itself) and read back
+by later builds. `coverage.text_signals` = `{with_text, from_capture, text_lost_uncaptured}`.
+A worker must run for jobs to execute.
 CLI: `amm persona rebuild [--persona tamil] [--as-of YYYY-MM-DD] [--force] [--no-llm]`,
 `amm persona list`, `amm persona show <id> [--version] [--segment]`, `amm persona diff <id>`,
-`amm persona schedule`.
+`amm persona schedule`, `amm persona capture [--no-llm]`.
