@@ -31,7 +31,7 @@
 | P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (`bc22c56`) |
 | P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main (`fd765fa`) |
 | P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`458a702`) |
-| P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 4 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`73b76d8`); pre-showcase inputs only: `0ceda97`; Whistle target: branch `p25c-whistle-target` (`1436a13`); accuracy on watched films only: `HASH` |
+| P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 4 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`73b76d8`); pre-showcase inputs only: `0ceda97`; Whistle target: branch `p25c-whistle-target` (`1436a13`); accuracy on watched films only: `f5636a7` |
 | P26 | Persona track record (monthly forward checks) | ⬜ todo | | |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
@@ -303,7 +303,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P25 follow-up — Accuracy on watched films only (2026-12-23, `HASH`)
+### P25 follow-up — Accuracy on watched films only (2026-12-23, `f5636a7`)
 
 **Built**: `whistle_fit.watched`, GET /api/whistle `watched`, `persona_rating.unwatched` and `rating.announced` / `rating.watched` (`persona_rating.yaml` 2.1.0); Outlook headline split and "Watched films against Whistle"; ranges removed from the across-audiences and Compare tables; `amm whistle status` prints the accuracy first.
 
