@@ -34,6 +34,7 @@ from amm.db.models import Job, PersonaPostSignal, PersonaVersion
 from amm.services import persona_capture as cap
 from amm.services import persona_freshness as pf
 from amm.services import persona_signals as sig
+from amm.services import whistle
 from amm.services.freshness import History
 from amm.services.persona_llm import Tagger, resolve_provider, write_profile
 from amm.services.persona_source import SourceData, imdb_truths, load_all
@@ -788,6 +789,12 @@ class DailyScheduler:
         if self.stop.wait(self.delay_s):
             return
         while True:
+            try:  # the site's scores change daily; without it the stored ones stay in use
+                whistle.sync(self.sf_factory())
+            except whistle.FeedError as exc:
+                log.info("%s", exc)
+            except Exception:
+                log.exception("Whistle sync failed")
             try:
                 res = schedule(self.sf_factory())
                 if res.get("queued"):

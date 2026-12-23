@@ -5,15 +5,13 @@ import type { Expectation, Improvement, Outlook } from './outlook';
 
 /* A film's rating under one audience persona (P25): docs/API.md "Persona rating" and
  * backend/amm/services/persona_rating.py. The headline is the persona's base rate plus explained
- * terms in rating points; the hit chance has its own weights. */
-
-export type HitClass = 'hit' | 'avg' | 'flop';
+ * terms in rating points. The target is the film's Whistle (whistle-site's audience score, out of
+ * 10): with a Whistle calibration the base rate is the audience's average Whistle. */
 
 export interface RatingPart {
   id: string;
   label: string;
   points: number;
-  logit: number;
   why: string;
   audience_share: number;
 }
@@ -24,9 +22,7 @@ export interface RatingTerm {
   label: string;
   status: 'ok' | 'no_data' | 'off';
   points: number;
-  /** Change in the hit probability (a share) this term makes. */
-  hit_points: number;
-  weight: { rating: number | null; hit: number | null };
+  weight: number;
   gate: number | null;
   why: string;
   parts: RatingPart[];
@@ -39,7 +35,6 @@ export interface RatingSegment {
   status: 'ok' | 'not_enough_data';
   posts: number | null;
   rating: number | null;
-  hit: number | null;
   difference: number | null;
 }
 
@@ -49,7 +44,6 @@ export interface SimilarFilm {
   year: number;
   language: string;
   rating: number;
-  hit_label: string | null;
   similarity: number;
   why: string[];
   poster_url: string | null;
@@ -100,16 +94,17 @@ interface RatingBlock {
   high: number;
   base: number;
   total: number;
+  /** What `base` and `percentile` rest on: Whistle scores, or IMDb-style ratings without them. */
+  scale: 'whistle' | 'imdb';
   percentile: number | null;
   films: number;
   clamped: boolean;
 }
 
-type HitBlock = Record<HitClass, number> & { base: Record<HitClass, number>; films: number };
-
 interface ModelBlock {
   version: string | null;
-  status: { rating: 'fitted' | 'default'; hit: 'fitted' | 'default' };
+  status: 'whistle' | 'fitted' | 'default';
+  note: string;
   mae: number | null;
   craft: 'provisional' | 'calibrated' | null;
 }
@@ -128,8 +123,6 @@ export interface PersonaRating {
   basis: BasisBlock;
   model: ModelBlock;
   rating: RatingBlock;
-  hit: HitBlock;
-  disagreement: { rating_vs_base: number; hit_vs_base: number; text: string } | null;
   breakdown: RatingTerm[];
   gate: { factor: number; craft_level: number; why: string };
   hype: HypeGaugeData;
@@ -149,7 +142,6 @@ export interface AcrossRow {
   status: 'ok';
   persona: PersonaRef;
   rating: RatingBlock;
-  hit: HitBlock;
   hype: Pick<HypeGaugeData, 'expected' | 'delivered' | 'verdict'>;
   model: ModelBlock;
   basis: BasisBlock;
@@ -213,5 +205,48 @@ export function useMoviePersonas(movieId: number, before?: RatingBefore) {
 export function usePersonaOutlooks(movieIds: number[], persona: string | undefined) {
   return useQueries({
     queries: movieIds.map((id) => ({ ...one(id, persona ?? ''), enabled: persona != null })),
+  });
+}
+
+export interface WhistleFilm {
+  slug: string;
+  title: string;
+  language: string;
+  release: string;
+  /** Whistle out of 10. */
+  whistle: number;
+  predicted: number;
+  miss: number;
+}
+
+/** GET /api/whistle: how close the predictions come to Whistle (docs/API.md "Whistle"). */
+export interface WhistleStatus {
+  synced_at: string | null;
+  films: number;
+  scored: number;
+  new_since_fit: number;
+  calibration: {
+    id: number;
+    version: string;
+    status: string;
+    created_at: string;
+    report: {
+      status: 'improves' | 'rejected' | 'insufficient';
+      n: number;
+      why: string;
+      mae?: number;
+      within_1?: number;
+      loo_mae?: Record<'average' | 'level' | 'plain' | 'default' | 'fitted', number>;
+      films?: WhistleFilm[];
+    };
+  } | null;
+}
+
+export function useWhistle() {
+  return useQuery({
+    queryKey: ['whistle'],
+    queryFn: () => getJson<WhistleStatus>('/api/whistle'),
+    staleTime: 60_000,
+    retry: false,
   });
 }

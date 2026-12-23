@@ -1,22 +1,27 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { MovieSummary } from '@/lib/api';
 import { useUiStore } from '@/lib/store';
+import { mockOutlook } from '@/mocks/outlook';
+import { mockPersonaRating } from '@/mocks/persona-rating';
+import { server } from '@/mocks/node';
 import { renderApp } from '@/test/render';
 
 describe('P25 persona rating on the Outlook tab', () => {
   afterEach(() => useUiStore.setState({ audience: null }));
 
-  it('opens on the film’s own language with rating, hit chance, sub-audiences and hype', async () => {
+  it('opens on the film’s own language with rating, sub-audiences and hype', async () => {
     renderApp('/movies/1/outlook');
     const box = await screen.findByRole('combobox', { name: 'Rate it as' });
     expect(box).toHaveValue('Tamil');
     expect(await screen.findByText('Tamil rating')).toBeInTheDocument();
     const head = screen.getByRole('region', { name: 'Predicted rating' });
     expect(within(head).getByText('6.5')).toBeInTheDocument();
-    expect(within(head).getByRole('list', { name: 'Outcomes' })).toHaveTextContent('Hit 24%');
-    expect(within(head).getByRole('note')).toHaveTextContent('Rating and hit chance disagree.');
+    expect(head).toHaveTextContent('films with a Whistle score here');
+    expect(document.body).not.toHaveTextContent(/hit chance/i);
     expect(within(head).getByRole('link', { name: /Tamil audience/ })).toHaveAttribute(
       'href',
       '/personas/tamil',
@@ -37,7 +42,7 @@ describe('P25 persona rating on the Outlook tab', () => {
 
   it('explains every term, the notes, similar films and the re-ranked fixes', async () => {
     renderApp('/movies/1/outlook');
-    const table = await screen.findByRole('table', { name: 'Rating and hit chance by term' });
+    const table = await screen.findByRole('table', { name: 'Rating by term' });
     const row = (name: RegExp) => within(table).getByRole('row', { name });
     expect(row(/Craft and quality/)).toHaveTextContent('−0.40');
     expect(row(/Freshness/)).toHaveTextContent('no data');
@@ -59,6 +64,44 @@ describe('P25 persona rating on the Outlook tab', () => {
     const fixes = screen.getByRole('region', { name: 'Fixes, ranked by rating gain' });
     expect(within(fixes).getAllByText('for Tamil').length).toBeGreaterThan(0);
     expect(within(fixes).getByText('+0.30')).toBeInTheDocument();
+  });
+
+  it('shows how close the predictions come to Whistle, the largest miss first', async () => {
+    renderApp('/movies/1/outlook');
+    const table = await screen.findByRole('table', { name: 'Predicted rating against Whistle' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map((x) => x.textContent)).toEqual([
+      'Harbour Lights Telugu7.04.7+2.3',
+      'Ninth Gate Road Kannada6.87.2−0.4',
+      'Monsoon Ledger Tamil6.46.3+0.1',
+    ]);
+    expect(screen.getByRole('region', { name: 'Predictions against Whistle' })).toHaveTextContent(
+      '67% are within 1 point',
+    );
+  });
+
+  it('puts the film’s Whistle beside the prediction and says how far off it is', async () => {
+    server.use(
+      http.get('/api/movies/:id/outlook', async ({ request }) => {
+        const id = new URL(request.url).searchParams.get('persona');
+        const m = { id: 1, title: 'x' } as MovieSummary;
+        const best = {
+          source: 'whistle', label: 'Whistle', value: 7.2, votes: null, usable: true,
+          why: '72% on whistle-site, read 2026-12-23',
+        }; // prettier-ignore
+        const o = mockOutlook(m);
+        return HttpResponse.json({
+          ...o,
+          truth: { best, candidates: [best] },
+          ...(id && { persona_rating: mockPersonaRating(m, id) }),
+        });
+      }),
+    );
+    renderApp('/movies/1/outlook');
+    const head = await screen.findByRole('region', { name: 'Predicted rating' });
+    expect(await within(head).findByText('The prediction is 0.7 too low.')).toBeInTheDocument();
+    expect(head).toHaveTextContent('72% on whistle-site');
+    expect(head).toHaveTextContent('Not used in the prediction.');
   });
 
   it('switches audience with the keyboard alone and remembers the choice', async () => {
@@ -99,7 +142,7 @@ describe('P25 persona rating on the Outlook tab', () => {
     const user = userEvent.setup();
     renderApp('/movies/1/outlook');
     const table = await screen.findByRole('table', {
-      name: 'Rating, hit chance and terms per audience',
+      name: 'Rating and terms per audience',
     });
     const heads = within(table)
       .getAllByRole('columnheader')

@@ -1024,6 +1024,9 @@ hand-offs.
 The question is whether each persona predicts films released *after* it was built. Back-tests
 (P25) can overfit. Forward checks cannot.
 
+(User decision, 2026-12-23: the target is the film's Whistle / 10, see `services/whistle.py`. The hit
+chance is not predicted, so it is not stored or scored.)
+
 1. Forward predictions:
    - On every monthly rebuild (P23 scheduler), each enabled persona predicts every film in its
      languages that releases in the next 60 days (from tracked_releases and
@@ -1031,18 +1034,18 @@ The question is whether each persona predicts films released *after* it was buil
    - Unanalysed films get the metadata-only terms (base, taste, support, freshness, hype and
      context). No trailer, teaser or own-film post data (see P25). Films we have analysed also get craft.
    - Store each prediction as frozen in persona_predictions: persona and model versions, the
-     film, the rating, the interval, the hit chance, the terms and predicted_at. Add a
+     film, the rating, the interval, the terms and predicted_at. Add a
      migration.
    - A prediction is never edited after release.
 2. Scoring:
-   - A daily job matches released films to real outcomes once they qualify. The rating needs
-     the votes threshold from outlook.yaml. The hit label needs hit_flop_avg to be filled.
-   - Each prediction is scored for absolute error, whether the interval covered the result,
-     the hit-chance log loss and the hit accuracy.
-   - Results are compared against a naive baseline (the persona's base rate and base shares)
+   - A daily job matches released films to real outcomes once they qualify: a film
+     qualifies once whistle-site shows its Whistle.
+   - Each prediction is scored for absolute error, and whether the interval covered the
+     result.
+   - Results are compared against a naive baseline (the audience's average Whistle)
      on the same films.
 3. Track record per persona and sub-audience:
-   - MAE, interval coverage, log loss and accuracy, per month and rolling over 6 months, plus
+   - MAE and interval coverage, per month and rolling over 6 months, plus
      the gain over the naive baseline.
    - The biggest hits and misses, each with the terms that drove them.
    - Drift alerts: when the rolling MAE gets worse for 2 months in a row, or the gain over the

@@ -1,25 +1,20 @@
-# Persona rating (P25): how one audience's rating and hit chance of a film are built up from terms.
+# Persona rating (P25): how one audience's rating of a film is built up from terms.
 # Read by amm/taxonomy/persona_rating.py.
 #
-# Units. Rating terms are IMDb-style points added to the persona's base rate. Hit terms are logits
-# that shift the persona's own hit / average / flop shares. `weights` below are the DEFAULTS (a
-# judgement); `amm rating persona fit` replaces the fitted ones per persona only when the fit
-# beats the base rate out of sample. Defaults, caps and acceptance rules were written before any
+# Units. Terms are points out of 10 added to the persona's base rate. `weights` below are the DEFAULTS (a
+# judgement); `amm whistle fit` (or, without Whistle scores, `amm persona fit`) replaces them only
+# when the fit beats the simpler guesses out of sample. Defaults, caps and acceptance rules were written before any
 # fit was run. Bump `version` when a rule changes meaning: it is part of every stored result.
-version: "1.1.0"
+version: "2.0.0"
 
-weights:
-  rating: {taste: 0.6, support: 0.6, image_break: 0.5, context: 0.4, freshness: 1.0, disappointment: 0.8, sleeper: 0.4}
-  hit:    {taste: 0.6, support: 0.6, image_break: 0.5, context: 0.4, freshness: 1.0, disappointment: 0.3, sleeper: 0.3}
+weights: {taste: 0.6, support: 0.6, image_break: 0.5, context: 0.4, freshness: 1.0, disappointment: 0.8, sleeper: 0.4}
 # The fit may move a weight within these bounds (never below 0: a term keeps its meaning).
 max_weight: 2.0
 
 craft:
-  hit_logit_per_point: 0.6      # a rating point of craft moves the hit logit by this much
   unknown_level: 0.5            # history has no craft score: an average film is assumed
 points:
   per_net: 0.6                  # rating points per unit of net sentiment (-1..1) against the audience's own
-  logit_per_point: 0.6          # rating points → hit logit, for terms with no box-office effect of their own
 
 taste:                          # block weights before the term weight; every effect is already shrunk
   genre: 0.6                    # mean of the film's genre and genre-pair effects
@@ -111,8 +106,6 @@ segments:
   mood_cap: 0.4                 # how much warmer or harsher a sub-audience rates overall
   split_gap: 0.25               # rating points between two sub-audiences to call it a split
 
-disagreement: {rating: 0.15, hit: 0.04}   # both past these, in opposite directions
-
 interval_k: 1.25                # ± k × mean absolute error, as in outlook.yaml
 
 similar:
@@ -130,7 +123,6 @@ fit:
   min_films: 15                 # films with an outcome and leakage-free traits
   ridge_films: 10.0             # shrinkage towards the defaults, in films' worth of evidence
   accept_mae: 0.02              # leave-one-out MAE must beat the base rate by this
-  accept_log_loss: 0.01         # …and hit log loss by this, with no loss of accuracy
   hype_bootstrap: 2000
   seed: 25
 

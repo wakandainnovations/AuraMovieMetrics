@@ -24,7 +24,7 @@ class _S(BaseModel):
 
 
 class TruthSource(_S):
-    id: Literal["imdb", "aura_rating_10", "tmdb"]
+    id: Literal["whistle", "imdb", "aura_rating_10", "tmdb"]
     label: str
     min_votes: int = 0
     min_rating_range: int = 0

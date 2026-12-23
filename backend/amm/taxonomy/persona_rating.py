@@ -34,26 +34,12 @@ class _S(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class Weights(_S):
-    rating: dict[FittedTerm, float]
-    hit: dict[FittedTerm, float]
-
-    @model_validator(mode="after")
-    def _all(self) -> Weights:
-        for d in (self.rating, self.hit):
-            if set(d) != set(FITTED) or any(v < 0 for v in d.values()):
-                raise ValueError(f"weights: need every one of {FITTED}, each ≥ 0")
-        return self
-
-
 class Craft(_S):
-    hit_logit_per_point: float = Field(ge=0)
     unknown_level: float = Field(ge=0, le=1)
 
 
 class Points(_S):
     per_net: float = Field(ge=0)
-    logit_per_point: float = Field(ge=0)
 
 
 class Taste(_S):
@@ -133,11 +119,6 @@ class Segments(_S):
         return self
 
 
-class Disagreement(_S):
-    rating: float = Field(ge=0)
-    hit: float = Field(ge=0)
-
-
 class Similar(_S):
     each: int = Field(ge=1)
     tail: float = Field(gt=0, le=0.5)
@@ -156,14 +137,13 @@ class Fit(_S):
     min_films: int = Field(ge=5)
     ridge_films: float = Field(ge=0)
     accept_mae: float = Field(ge=0)
-    accept_log_loss: float = Field(ge=0)
     hype_bootstrap: int = Field(ge=100)
     seed: int
 
 
 class PersonaRatingTaxonomy(_S):
     version: str
-    weights: Weights
+    weights: dict[FittedTerm, float]
     max_weight: float = Field(gt=0)
     craft: Craft
     points: Points
@@ -179,7 +159,6 @@ class PersonaRatingTaxonomy(_S):
     hype: Hype
     gate: Gate
     segments: Segments
-    disagreement: Disagreement
     interval_k: float = Field(gt=0)
     similar: Similar
     notes: Notes
@@ -190,6 +169,8 @@ class PersonaRatingTaxonomy(_S):
         from amm.taxonomy.archetypes import load_archetypes
         from amm.taxonomy.personas import load_personas
 
+        if set(self.weights) != set(FITTED) or any(v < 0 for v in self.weights.values()):
+            raise ValueError(f"weights: need every one of {FITTED}, each ≥ 0")
         tax = load_personas()
         if set(self.segments.shares) != {s.id for s in tax.segments}:
             raise ValueError("segments.shares must name every personas.yaml segment")

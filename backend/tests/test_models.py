@@ -19,6 +19,7 @@ PIPELINE_TABLES = {
     "predictor_scene_features",  # P19: scene-level AuraPredictor features
     "predictor_song_features",  # P19: song-level AuraPredictor features
     "predictor_feature_catalog",  # P19: predictor.yaml as rows, joined by the flat view
+    "whistle_scores",  # P25: whistle-site scores, the target of every rating
     "rating_truths",  # P22: real IMDb ratings, the rating-outlook calibration target
 }
 

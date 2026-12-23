@@ -66,6 +66,9 @@ class Settings(BaseSettings):
 
     # P23: queue a persona rebuild on API start-up and then daily when a persona is stale
     amm_persona_scheduler: bool = True
+    # whistle-site's score feed (file or address), the target of every rating. The built file is
+    # what the site publishes; a long-running dev server can serve old scores.
+    amm_whistle_feed: str = "~/work/whistle-site/dist/data/whistle-scores.json"
 
     amm_host: str = "127.0.0.1"
     amm_port: int = 8090

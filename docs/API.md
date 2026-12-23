@@ -1020,7 +1020,7 @@ An IMDb-style audience rating for a film and what to change to raise it
 ### GET /api/movies/{id}/outlook
 Computed on request. `estimate` {value, low, high, status provisional|calibrated, model_version,
 va_rating, base_rate, percentile, why, vs_truth?} (null with `why` when the scorecard has not run);
-`truth` {best, candidates[]} (imdb entered › AuraPredictor rating_10 › TMDB, each `usable` or not);
+`truth` {best, candidates[]} (Whistle › imdb entered › AuraPredictor rating_10 › TMDB, each `usable` or not);
 `readiness` {rated_films, needed, still_needed, calibration}; `strengths[]`; `improvements[]`
 {rank, id, kind component|penalty, title, area, current, target, suggestion, moments[],
 impact_va, impact_rating}; `potential`; `expectations` {genre, items[], missing[]};
@@ -1164,7 +1164,7 @@ CLI: `amm archetypes tag [--movie ID] [--limit N] [--retag KEYS] [--force]`,
 
 ## Persona rating (P25)
 
-A film's rating and hit chance under one audience persona. Terms, caps and acceptance rules:
+A film's rating under one audience persona, judged against its Whistle (below). Terms, caps and acceptance rules:
 `taxonomy/persona_rating.yaml`. Every result is stored in `persona_ratings` with its inputs.
 
 ### GET /api/movies/{id}/outlook?persona=tamil&before=release&refresh=true
@@ -1172,14 +1172,14 @@ Without `persona`: the P22 outlook. With it: the same body plus `persona_rating`
 uses the persona as it was before the release day. Nothing shown to an audience (trailers, teasers,
 posts about the film) is ever an input. `refresh` recomputes. 404 unknown film or persona; 409 with a reason when it cannot be rated.
 `persona_rating`:
-- `rating` {value, low, high, base, total, percentile, films}, `hit` {hit, avg, flop, base, films},
-  `disagreement` (null, or a text when the two point different ways).
-- `breakdown[]` {id, label, status (ok | no_data | off), points, hit_points, logit, weight, gate, why,
+- `rating` {value, low, high, base, total, scale, percentile, films}. `scale` = `whistle` (base and
+  percentile rest on Whistle scores) or `imdb` (no Whistle calibration is active).
+- `breakdown[]` {id, label, status (ok | no_data | off), points, weight, gate, why,
   parts[] {label, points, why, audience_share}}. `rating.base` + the points = `rating.total`.
 - `gate`, `hype` {expected, delivered, delivered_known, verdict, components[], missing[]},
   `segments[]`, `split`, `similar` {loved[], disliked[], rule}, `loves[]`, `dislikes[]`,
   `improvements[]` (P22's, re-ranked: `persona_impact`, `persona_why`), `missing[]`.
-- `persona` (with version), `model` {version, status {rating, hit: fitted | default}, mae, craft},
+- `persona` (with version), `model` {version, status whistle | fitted | default, note, mae, craft},
   `basis` {mode newest | release, why, as_of}.
 
 ### GET /api/movies/{id}/personas?before=release
@@ -1189,6 +1189,18 @@ is `ok` or `not_ratable` with `why`; `differences` are the terms, widest spread 
 ### GET /api/personas/{id}/calibration
 The active weights, recent versions and their reports (leave-one-out errors, hype effect).
 `POST …/calibration/{version_id}/activate` and `POST …/calibration/rollback` switch them.
+
+### Whistle: GET /api/whistle
+Whistle is whistle-site's audience score in percent; / 10 it is the film's real rating and the target
+of every prediction. It is the first source in the outlook's `truth`, only from the release day on,
+and never an input: a film's own score is left out of its own prediction. Returns `{synced_at, films,
+scored, new_since_fit, calibration {id, version, status, created_at, report}}`; `report` has `mae`,
+`within_1`, `loo_mae` {average, level, plain, default, fitted}, `languages`, `gain`, `why` and
+`films[]` {title, language, release, whistle, predicted, miss}, each predicted from all the others.
+
+CLI: `amm whistle sync [--feed]` (also daily with the persona scheduler; `AMM_WHISTLE_FEED`),
+`amm whistle fit [--activate]`, `amm whistle status`, `amm whistle activate <id>`,
+`amm whistle rollback`. Rules: `taxonomy/whistle.yaml`.
 
 CLI: `amm persona rate --movie 1 --persona tamil [--before-release] [--refresh]`,
 `amm persona fit [--persona] [--as-of] [--activate]`, `amm persona activate <id>`,

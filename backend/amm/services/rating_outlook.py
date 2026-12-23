@@ -38,6 +38,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from amm.db.models import ModelVersion, Movie, MovieScorecard, RatingTruth, Scene
+from amm.services import whistle as wh
 from amm.services.benchmarks import title_key
 from amm.taxonomy.outlook import OutlookTaxonomy, load_outlook
 from amm.taxonomy.scorecard import load_scorecard
@@ -226,7 +227,21 @@ def truth_candidates(s: Session, m: Movie, cfg: OutlookTaxonomy) -> list[dict[st
     out: list[dict[str, Any]] = []
     rules = {src.id: src for src in cfg.truth.sources}
     for src in cfg.truth.sources:
-        if src.id == "imdb":
+        if src.id == "whistle":
+            row = wh.find(s, m)
+            if row is not None and (y := wh.rating_of(row)) is not None:
+                out.append(
+                    {
+                        "source": "whistle",
+                        "label": src.label,
+                        "value": y,
+                        "votes": None,
+                        "usable": True,
+                        "why": f"{row.score:.0f}% on whistle-site, "
+                        f"read {row.fetched_at.date().isoformat()}",
+                    }
+                )
+        elif src.id == "imdb":
             rt = s.get(RatingTruth, m.id)
             if rt is not None and rt.imdb_rating is not None:
                 votes = rt.imdb_votes

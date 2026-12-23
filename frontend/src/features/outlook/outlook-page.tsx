@@ -43,6 +43,7 @@ import {
   SimilarFilms,
   Tastes,
 } from './persona-view';
+import { WhistleRecord } from './whistle-record';
 
 /* /movies/:id/outlook (P22): the film's IMDb-style audience rating with its range and how it was
  * mapped (provisional until films with real ratings calibrate it), the ranked fixes with their
@@ -106,7 +107,7 @@ export function OutlookPage() {
       <PageHeader
         eyebrow="Outlook"
         title="Rating outlook"
-        description="An IMDb-style audience rating predicted from the virtual audience, what worked very well, what is missing, and what to change to raise it."
+        description="The audience rating this film is likely to get, what to change to raise it, and what already works."
       />
       {!o ? (
         <div className="mt-8 space-y-4">
@@ -134,7 +135,7 @@ export function OutlookPage() {
             )}
             <p role="status" className="sr-only">
               {r && !pq.isPlaceholderData
-                ? `${r.persona.label}: rating ${r.rating.value.toFixed(1)}, hit chance ${Math.round(r.hit.hit * 100)}%`
+                ? `${r.persona.label}: rating ${r.rating.value.toFixed(1)}`
                 : ''}
             </p>
             {persona && pq.isError && (
@@ -149,22 +150,13 @@ export function OutlookPage() {
                 aria-busy={pq.isPlaceholderData}
                 className={cn('space-y-6', pq.isPlaceholderData && 'opacity-60')}
               >
-                <PersonaHeadline o={o} r={r} />
+                <PersonaHeadline o={o} r={r} own={persona === own?.id} />
                 <SegmentStrip r={r} />
-                <HypeGauge r={r} />
               </div>
             ) : (
               <Headline o={o} e={o.estimate} />
             )}
           </div>
-          {r && (
-            <>
-              <Breakdown r={r} />
-              <Tastes r={r} />
-              <SimilarFilms r={r} />
-            </>
-          )}
-          <AcrossAudiences movieId={id} selected={persona} onPick={setAudience} />
           <Improvements
             id={id}
             items={r?.improvements ?? o.improvements}
@@ -174,6 +166,16 @@ export function OutlookPage() {
           <Worked id={id} items={o.strengths} critic={o.critic.what_worked} />
           <Missing id={id} o={o} why={r?.missing.map((x) => x.persona_why).filter(Boolean)} />
           <CriticNotes id={id} items={o.critic.what_didnt} />
+          {r && (
+            <>
+              <Tastes r={r} />
+              <Breakdown r={r} />
+              <HypeGauge r={r} />
+              <SimilarFilms r={r} />
+            </>
+          )}
+          <AcrossAudiences movieId={id} selected={persona} onPick={setAudience} />
+          <WhistleRecord />
           <Accuracy id={id} o={o} />
         </div>
       )}

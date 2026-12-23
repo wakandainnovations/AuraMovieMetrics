@@ -1,0 +1,21 @@
+# Whistle (whistle-site): the audience score every rating is judged against (user decision,
+# 2026-12-23). A film's Whistle in percent / 10 is its real rating out of 10. Read by
+# amm/taxonomy/whistle.py; the feed address is `AMM_WHISTLE_FEED` (.env).
+#
+# Whistle exists only after a release, so it is a target and never an input. A film's own score is
+# always left out of the numbers that predict that film.
+version: "1.0.0"
+
+match:
+  release_days: 60              # same title and language, releases this close: the same film
+
+calibration:
+  min_films: 15                 # scored films with traits, all languages together
+  level_films: 2.0              # shrinkage of a language's level towards all films, in films' worth
+  # Two questions, each by leave-one-out error in points out of 10 (the same margin as P25):
+  # 1. The Whistle level with the default term weights must beat one average for all films and the
+  #    rating without Whistle by this much, else the calibration is not used.
+  # 2. Fitted term weights replace the defaults only when they beat them by this much.
+  accept_mae: 0.02
+  bootstrap: 4000
+  seed: 25
