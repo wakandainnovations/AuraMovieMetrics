@@ -40,8 +40,7 @@ describe('P25 persona rating on the Outlook tab', () => {
     const table = await screen.findByRole('table', { name: 'Rating and hit chance by term' });
     const row = (name: RegExp) => within(table).getByRole('row', { name });
     expect(row(/Craft and quality/)).toHaveTextContent('−0.40');
-    expect(row(/Pre-release buzz/)).toHaveTextContent('The film is already out.');
-    expect(row(/Pre-release buzz/)).toHaveTextContent('not used');
+    expect(row(/Freshness/)).toHaveTextContent('no data');
     expect(row(/^Total/)).toHaveTextContent('6.46');
     await userEvent.click(within(table).getByText('Taste fit'));
     expect(within(table).getByText(/Drama: mean 7.0/)).toBeVisible();

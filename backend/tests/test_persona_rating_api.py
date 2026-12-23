@@ -1,5 +1,5 @@
 """P25 end to end on P23's fixture rows: a scored film rated under every persona through the API,
-stored results, the before-release leakage guard, buzz only from before release, and a fit that is
+stored results, the before-release leakage guard, and a fit that is
 stored, activated and rolled back. No LLM and no live API: keyword tags, offline TMDB."""
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ def test_outlook_under_a_persona(
     terms = {t["id"]: t for t in x["breakdown"]}
     # this audience loves horror-comedy and the lead
     assert terms["taste"]["points"] > 0 and terms["support"]["points"] > 0
-    assert terms["buzz"]["status"] == "off" and "validation" in terms["buzz"]["why"]
+    assert "buzz" not in terms
     assert terms["freshness"]["status"] == "off"
     assert x["basis"]["mode"] == "newest" and x["model"]["version"] is None
     segs = {g["id"]: g for g in x["segments"]}
@@ -150,8 +150,6 @@ def test_before_release_never_sees_a_later_post_or_trait(
 
     first = run()
     assert first["basis"] == {**first["basis"], "mode": "release", "as_of": "2026-11-20"}
-    buzz = next(t for t in first["breakdown"] if t["id"] == "buzz")
-    assert buzz["status"] == "ok" and buzz["parts"][0]["why"].endswith("few posts).")
     # a flood of late hate and a late flop with the same lead change nothing
     q = f'"{tax.source.schema_}"'
     with pg_schema[1].begin() as c:

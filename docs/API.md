@@ -1169,8 +1169,8 @@ A film's rating and hit chance under one audience persona. Terms, caps and accep
 
 ### GET /api/movies/{id}/outlook?persona=tamil&before=release&refresh=true
 Without `persona`: the P22 outlook. With it: the same body plus `persona_rating`. `before=release`
-uses the persona as it was before the release day and only posts and views from before it.
-`refresh` recomputes. 404 unknown film or persona; 409 with a reason when it cannot be rated.
+uses the persona as it was before the release day. Nothing shown to an audience (trailers, teasers,
+posts about the film) is ever an input. `refresh` recomputes. 404 unknown film or persona; 409 with a reason when it cannot be rated.
 `persona_rating`:
 - `rating` {value, low, high, base, total, percentile, films}, `hit` {hit, avg, flop, base, films},
   `disagreement` (null, or a text when the two point different ways).

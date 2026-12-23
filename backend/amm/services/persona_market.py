@@ -1,10 +1,8 @@
 """What surrounded a film at its release, for the persona rating (P25): how much was expected of
 it, what it clashed with, how fresh its type was and how its lead's image breaks went.
 
-Leakage rule: the expected level uses only what was known by release. The trailer, teaser and song
-totals in `india_movies_data_collection` were all read in September 2026, after every film's
-release, so they are never used; the point-in-time table (views 7 days before or on release, with
-the date of the reading) is, and a reading dated after the release is dropped.
+The rating is made before anything is shown to an audience. So the expected level comes only from
+the budget and the lead's earlier films, never from trailers, teasers, songs or posts about it.
 """
 
 from __future__ import annotations
@@ -17,25 +15,20 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Connection, text
-
-from amm.services.aura_history import letters, norm_name, parse_date
+from amm.services.aura_history import letters, norm_name
 from amm.services.freshness import History
 from amm.services.image_break import for_film
-from amm.services.persona_signals import is_big, membership, sign
-from amm.services.persona_source import Film, Post, SourceData, _exists
+from amm.services.persona_signals import is_big
+from amm.services.persona_source import Film
 from amm.services.persona_terms import Facts, Market
 from amm.services.persona_traits import _r, shrink
 from amm.taxonomy.archetypes import ArchetypeTaxonomy
 from amm.taxonomy.persona_rating import PersonaRatingTaxonomy
 from amm.taxonomy.personas import Persona, PersonaTaxonomy
-from amm.taxonomy.social import ident
 
 HYPE_LABELS = {
     "budget": "Budget",
     "hero_scale": "Hero scale",
-    "pre_release_views": "Trailer and teaser views before release",
-    "buzz_volume": "Pre-release posts",
 }
 
 
@@ -43,74 +36,14 @@ def film_key(title: str, release: date) -> tuple[str, int]:
     return norm_name(title), release.year
 
 
-def load_views(
-    conn: Connection, tax: PersonaTaxonomy, cfg: PersonaRatingTaxonomy
-) -> dict[tuple[str, int], float]:
-    """(title, year) → trailer + teaser views read on or before the release. A film whose trailer
-    has no such reading is left out: its teaser alone would look like little interest."""
-    schema, t = tax.source.schema_, cfg.source.snapshots
-    if not _exists(conn, schema, t):
-        return {}
-    best: dict[tuple[str, int], dict[str, float]] = defaultdict(dict)
-    for r in conn.execute(
-        text(
-            "SELECT movie_name, release_date, video_type, views_7d_before_release AS v7, "
-            "views_7d_before_snapshot_date AS d7, views_on_release AS v0, "
-            f"views_on_release_snapshot_date AS d0 FROM {ident(schema)}.{ident(t)}"
-        )
-    ):
-        rel = parse_date(r.release_date)
-        if rel is None:
-            continue
-        reads = [
-            float(v)
-            for v, d in ((r.v7, r.d7), (r.v0, r.d0))
-            if v and (day := parse_date(d)) is not None and day <= rel
-        ]
-        if reads:
-            k = film_key(str(r.movie_name), rel)
-            kind = str(r.video_type)
-            best[k][kind] = max(best[k].get(kind, 0.0), max(reads))
-    return {k: sum(v.values()) for k, v in best.items() if "trailer" in v}
-
-
-def load_own_views(
-    conn: Connection,
-    tax: PersonaTaxonomy,
-    cfg: PersonaRatingTaxonomy,
-    entity: str | None,
-    release: date | None,
-) -> float | None:
-    """The same measure for a film we analysed, from the tracked videos: only a reading taken by
-    the release day counts."""
-    schema, t = tax.source.schema_, cfg.source.videos
-    if not entity or release is None or not _exists(conn, schema, t):
-        return None
-    best: dict[str, float] = {}
-    for r in conn.execute(
-        text(
-            f"SELECT title, view_count, last_refreshed_at FROM {ident(schema)}.{ident(t)} "
-            "WHERE entity = :e AND view_count > 0"
-        ),
-        {"e": entity},
-    ):
-        if r.last_refreshed_at is None or r.last_refreshed_at.date() > release:
-            continue
-        for kind in ("trailer", "teaser"):
-            if kind in str(r.title or "").lower():
-                best[kind] = max(best.get(kind, 0.0), float(r.view_count))
-    return sum(best.values()) if "trailer" in best else None
-
-
 @dataclass
 class Surroundings:
     """The film history, indexed for as-of lookups. Shared by every persona and every film."""
 
     films: list[Film]  # every film known, release order; as-of cuts are made per lookup
-    views: dict[tuple[str, int], float]
     tax: PersonaTaxonomy
     cfg: PersonaRatingTaxonomy
-    buzz_counts: dict[str, tuple[date, str | None, int]] = field(default_factory=dict)
+    today: date | None = None  # the as-of day of a film with no release date yet
     _by_lead: dict[str, list[Film]] = field(default_factory=dict)
     _by_lang: dict[str, list[Film]] = field(default_factory=dict)
     _scale: dict[tuple[str, date], float | None] = field(default_factory=dict)
@@ -125,8 +58,9 @@ class Surroundings:
                 by_lead[letters(n)].append(f)
         self._by_lead, self._by_lang = dict(by_lead), dict(by_lang)
 
-    def views_of(self, f: Film) -> float | None:
-        return self.views.get(film_key(f.title, f.release))
+    def day(self, facts: Facts) -> date | None:
+        """The day a film is judged on: its release, or today when none is set."""
+        return facts.release or self.today
 
     def hero_scale(self, lead: str | None, release: date) -> float | None:
         """Mean budget of the lead's last films before this one."""
@@ -163,19 +97,14 @@ class Surroundings:
             and is_big(g, self.tax)
         ]
 
-    def hype(
-        self,
-        facts: Facts,
-        key: str | None,
-        views: float | None = None,
-        buzz_posts: int | None = None,
-    ) -> dict[str, Any] | None:
+    def hype(self, facts: Facts, key: str | None) -> dict[str, Any] | None:
         """The expected level: a weighted mean of percentiles in the film's own market."""
         c = self.cfg.hype
-        if facts.release is None:
+        day = self.day(facts)
+        if day is None:
             return None
-        ref = [f for f in self.reference([facts.language], facts.release) if f.key != key]
-        scale = self.hero_scale(facts.leads[0] if facts.leads else None, facts.release)
+        ref = [f for f in self.reference([facts.language], day) if f.key != key]
+        scale = self.hero_scale(facts.leads[0] if facts.leads else None, day)
         rows: list[tuple[str, float | None, list[float], str]] = [
             ("budget", facts.budget, [f.budget for f in ref if f.budget], "${:,.0f}"),
             (
@@ -187,22 +116,6 @@ class Surroundings:
                     if f.leads and (x := self.hero_scale(f.leads[0], f.release)) is not None
                 ],
                 "${:,.0f} mean budget of the lead's last films",
-            ),
-            (
-                "pre_release_views",
-                views,
-                [v for f in ref if (v := self.views_of(f))],
-                "{:,.0f} views",
-            ),
-            (
-                "buzz_volume",
-                None if buzz_posts is None else float(buzz_posts),
-                [
-                    float(n)
-                    for d, lang, n in self.buzz_counts.values()
-                    if lang == facts.language and d < facts.release
-                ],
-                "{:,.0f} posts",
             ),
         ]
         parts: list[dict[str, Any]] = []
@@ -246,18 +159,14 @@ def surround(
     traits: Mapping[str, Any],
     history: History,
     atax: ArchetypeTaxonomy,
-    *,
-    views: float | None = None,
-    buzz: dict[str, Any] | None = None,
-    buzz_why: str = "",
 ) -> Market:
     langs = persona_market(facts, persona)
-    m = Market(clash_with=sur.clash_with(facts, langs, key), buzz=buzz, buzz_why=buzz_why)
-    m.hype = sur.hype(facts, key, views, None if buzz is None else buzz["all_posts"])
-    if facts.tags and facts.release is not None:
+    m = Market(clash_with=sur.clash_with(facts, langs, key))
+    m.hype = sur.hype(facts, key)
+    if facts.tags and (day := sur.day(facts)) is not None:
         lw = sur.tax.language_weights(persona)
         got = [
-            (lw.get(x, 1.0), *history.markets[x].score(facts.tags, facts.release))
+            (lw.get(x, 1.0), *history.markets[x].score(facts.tags, day))
             for x in langs
             if x in history.markets
         ]
@@ -277,53 +186,6 @@ def surround(
     if facts.leads:
         m.image_break = for_film(traits.get("image_break") or {}, facts.leads[0], facts.tags, atax)
     return m
-
-
-# --------------------------------------------------------------------------------------------
-# Pre-release posts
-# --------------------------------------------------------------------------------------------
-def buzz_of(
-    data: SourceData,
-    entity: str,
-    release: date,
-    persona: Persona,
-    traits: Mapping[str, Any],
-    tax: PersonaTaxonomy,
-) -> dict[str, Any]:
-    """This audience's posts about the film from before its release (never a later one)."""
-    posts = [p for p in data.posts if p.entity == entity and p.at.date() < release]
-    mine = [p for p in posts if p.kind == "opinion" and membership(p, persona) is not None]
-    lab = [sign(p.polarity) for p in mine if p.polarity is not None]
-    n = len(lab)
-    net = sum(lab) / n if n else 0.0
-    base = float(traits["base"]["sentiment"].get("weighted") or 0.0)
-    return {
-        "entity": entity,
-        "before": release.isoformat(),
-        "all_posts": len(posts),
-        "posts": len(mine),
-        "labelled": n,
-        "net": _r(net),
-        "base": _r(base),
-        "positive_share": _r(sum(1 for x in lab if x > 0) / n if n else 0.0),
-        "negative_share": _r(sum(1 for x in lab if x < 0) / n if n else 0.0),
-        "delta": _r(shrink(net - base, n, tax.shrinkage.posts_k)),
-    }
-
-
-def buzz_counts(data: SourceData, posts: Sequence[Post]) -> dict[str, tuple[date, str | None, int]]:
-    """Pre-release posts of every tracked film that has any."""
-    n: dict[str, int] = defaultdict(int)
-    for p in posts:
-        e = data.entities.get(p.entity or "")
-        if e is not None and e.release is not None and p.at.date() < e.release:
-            n[e.name] += 1
-    out = {}
-    for name, k in n.items():
-        e = data.entities[name]
-        if e.release is not None:
-            out[name] = (e.release, e.language, k)
-    return out
 
 
 # --------------------------------------------------------------------------------------------

@@ -164,8 +164,7 @@ def backtest(
             if tr["base"]["rating"].get("weighted") is None or not tr["base"]["hit"].get("counts"):
                 continue
             facts = facts_of(f, lens.tags.get(f.key), cfg)
-            views = sur.views_of(f)
-            m = surround(facts, f.key, sur, p, tr, hist, lens.atax, views=views)
+            m = surround(facts, f.key, sur, p, tr, hist, lens.atax)
             out[p.id].append(
                 Case(
                     film=f,

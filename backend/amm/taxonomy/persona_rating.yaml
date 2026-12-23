@@ -6,7 +6,7 @@
 # judgement); `amm rating persona fit` replaces the fitted ones per persona only when the fit
 # beats the base rate out of sample. Defaults, caps and acceptance rules were written before any
 # fit was run. Bump `version` when a rule changes meaning: it is part of every stored result.
-version: "1.0.0"
+version: "1.1.0"
 
 weights:
   rating: {taste: 0.6, support: 0.6, image_break: 0.5, context: 0.4, freshness: 1.0, disappointment: 0.8, sleeper: 0.4}
@@ -87,22 +87,20 @@ themes:
   keyword_themes: [politics, caste, religion]
 
 cross_language: {per_net: 0.8, cap: 0.6}
-buzz: {per_net: 0.6, cap: 0.4, min_posts: 15}
 context_cap: 0.4
 
 # Expected level = weighted mean of percentiles among the same market's films of the 3 years before.
-# Only what was known by release counts. AuraPredictor's trailer / teaser / song view and comment
-# totals were read long after release (September 2026), so they are never used; its point-in-time
-# snapshots (views 7 days before / on release) are.
+# The rating is made before anything is shown to an audience. Trailers, teasers, songs and posts about
+# the film do not exist yet, so none of them may be an input, for history either.
 hype:
-  components: {budget: 0.35, hero_scale: 0.35, pre_release_views: 0.2, buzz_volume: 0.1}
+  components: {budget: 0.5, hero_scale: 0.5}
   hero_films: 3                 # hero scale = mean budget of the lead's last films
   min_reference: 10             # fewer films with a value: the component is left out
   reference_years: 3
   dead_zone: 0.1                # expected and delivered this close: no term
   cap: 0.8
 
-# support, buzz and freshness bonuses × (floor + (1 - floor) × ramp(craft level from lo to hi)).
+# support and freshness bonuses × (floor + (1 - floor) × ramp(craft level from lo to hi)).
 # Craft level = where base + craft falls in the persona's own ratings (0-1). Penalties are not scaled.
 gate: {floor: 0.3, lo: 0.2, hi: 0.7}
 
@@ -137,4 +135,3 @@ fit:
   seed: 25
 
 # Point-in-time views (read only, the schema of personas.yaml `source`) and the tracked videos.
-source: {snapshots: movie_video_snapshots, videos: youtube_videos}

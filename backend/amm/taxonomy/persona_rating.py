@@ -96,11 +96,7 @@ class NetTerm(_S):
     cap: float = Field(gt=0)
 
 
-class Buzz(NetTerm):
-    min_posts: int = Field(ge=1)
-
-
-HypeComponent = Literal["budget", "hero_scale", "pre_release_views", "buzz_volume"]
+HypeComponent = Literal["budget", "hero_scale"]
 
 
 class Hype(_S):
@@ -165,11 +161,6 @@ class Fit(_S):
     seed: int
 
 
-class Source(_S):
-    snapshots: str = Field(pattern=r"^[a-z_][a-z0-9_]*$")
-    videos: str = Field(pattern=r"^[a-z_][a-z0-9_]*$")
-
-
 class PersonaRatingTaxonomy(_S):
     version: str
     weights: Weights
@@ -184,7 +175,6 @@ class PersonaRatingTaxonomy(_S):
     image_break_cap: float = Field(gt=0)
     themes: Themes
     cross_language: NetTerm
-    buzz: Buzz
     context_cap: float = Field(gt=0)
     hype: Hype
     gate: Gate
@@ -194,7 +184,6 @@ class PersonaRatingTaxonomy(_S):
     similar: Similar
     notes: Notes
     fit: Fit
-    source: Source
 
     @model_validator(mode="after")
     def _check(self) -> PersonaRatingTaxonomy:

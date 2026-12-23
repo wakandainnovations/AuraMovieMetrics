@@ -13,8 +13,8 @@ import pytest
 from amm.services import persona_fit as fit
 from amm.services import persona_rating as pr
 from amm.services import persona_terms as pt
-from amm.services.persona_market import Surroundings, buzz_of, film_key, surround, without_entity
-from amm.services.persona_source import Entity, Film, Post, SourceData
+from amm.services.persona_market import Surroundings, surround, without_entity
+from amm.services.persona_source import Film
 from amm.taxonomy.archetypes import load_archetypes
 from amm.taxonomy.persona_rating import FITTED, PersonaRatingTaxonomy, load_persona_rating
 from amm.taxonomy.personas import load_personas
@@ -178,7 +178,7 @@ def test_support_uses_ratings_and_posts_and_names_the_unknown() -> None:
     assert terms(facts=make_facts(leads=["Who"])).support().status == "no_data"
 
 
-def test_image_break_themes_cross_language_and_buzz() -> None:
+def test_image_break_themes_and_cross_language() -> None:
     b = {"hero": "Star A", "is_break": True, "rating": -0.3, "hit": -0.1, "rationale": "r"}
     assert total(terms(market=pt.Market(image_break=b)).image_break()) == -0.3
     off = terms(market=pt.Market(image_break=b | {"is_break": False})).image_break()
@@ -199,11 +199,6 @@ def test_image_break_themes_cross_language_and_buzz() -> None:
     x = terms(facts=make_facts(language="telugu")).cross_language()
     assert total(x) == pytest.approx(0.25 * CFG.cross_language.per_net)
     assert terms(facts=make_facts(language="kannada")).cross_language().status == "no_data"
-
-    buzz = {"labelled": 40, "posts": 50, "delta": 0.5, "positive_share": 0.6, "negative_share": 0.1}
-    assert total(terms(market=pt.Market(buzz=buzz)).buzz()) == pytest.approx(0.5 * CFG.buzz.per_net)
-    assert terms(market=pt.Market(buzz=buzz | {"labelled": 3})).buzz().status == "no_data"
-    assert terms(market=pt.Market(buzz_why="already out")).buzz().why == "already out"
 
 
 def test_clash_and_festival_timing() -> None:
@@ -358,48 +353,40 @@ def film(i: int, release: date, budget: float | None = 1e6, **kw: Any) -> Film:
 def test_expected_level_uses_only_earlier_films_and_readings() -> None:
     past = [film(i, date(2025, 1, 1 + i), 1e6 * (i + 1), leads=[f"L{i}"]) for i in range(12)]
     late = film(99, date(2027, 1, 1), 5e8)
-    sur = Surroundings([*past, late], {}, TAX, CFG)
+    sur = Surroundings([*past, late], TAX, CFG)
     f = make_facts(budget=2e8)
     h = sur.hype(f, None)
     assert h is not None and h["level"] == 1.0
     assert [c["id"] for c in h["components"]] == ["budget"]
-    assert "Trailer and teaser views before release" in h["missing"]
+    assert h["missing"] == ["Hero scale"]
     assert sur.hero_scale("Star A", REL) is None  # the only Star A film is later
     assert sur.hero_scale("Star A", date(2028, 1, 1)) == 5e8
-    with_views = {film_key(p.title, p.release): 1000.0 for p in past}
-    h = Surroundings(past, with_views, TAX, CFG).hype(f, None, views=10.0)
-    assert h is not None and h["components"][-1]["percentile"] == 0
+
+
+def test_a_film_without_a_release_date_is_judged_on_todays_market() -> None:
+    past = [film(i, date(2025, 1, 1 + i), 1e6 * (i + 1), leads=[f"L{i}"]) for i in range(12)]
+    f = make_facts(budget=2e8, release=None)
+    h = Surroundings(past, TAX, CFG, today=REL).hype(f, None)
+    assert h is not None and h["level"] == 1.0
+    assert Surroundings(past, TAX, CFG).hype(f, None) is None
+    t = terms(facts=f).context()  # "no clash" would be a guess
+    assert t.status == "no_data" and "No release date" in t.why
+
+
+def test_nothing_shown_to_an_audience_is_an_input() -> None:
+    """Trailers, teasers and posts about the film do not exist when it is rated."""
+    assert set(CFG.hype.components) == {"budget", "hero_scale"}
+    assert not {"buzz", "views"} & set(pt.Market().to_json())
 
 
 def test_clash_needs_a_big_film_in_the_same_week() -> None:
     big = film(1, date(2026, 6, 4), 2e7)
     small = film(2, date(2026, 6, 4), 1e5)
     far = film(3, date(2026, 6, 20), 2e7)
-    sur = Surroundings([big, small, far], {}, TAX, CFG)
+    sur = Surroundings([big, small, far], TAX, CFG)
     assert sur.clash_with(make_facts(), ["tamil"], None) == ["Film 1"]
     assert sur.clash_with(make_facts(), ["telugu"], None) == []
     assert sur.clash_with(make_facts(), ["tamil"], "f1") == []
-
-
-def test_buzz_counts_only_posts_from_before_the_release() -> None:
-    from datetime import datetime
-
-    def post(i: int, day: date, pol: float, kind: str = "opinion") -> Post:
-        return Post(uid=f"x:{i}", platform="x", post_id=str(i), text="t",
-                    at=datetime(day.year, day.month, day.day), author=None, entity="Our Film",
-                    language="tamil", region=None, raw_region=None, intent=None, author_type=None,
-                    promo=False, repost=False, topic=None, category=None, label=None,
-                    label_score=None, engagement=0, permalink=None, kind=kind,
-                    polarity=pol)  # fmt: skip
-
-    posts = [post(1, date(2026, 5, 1), 1.0), post(2, date(2026, 5, 2), 1.0),
-             post(3, REL, -1.0), post(4, date(2026, 7, 1), -1.0),
-             post(5, date(2026, 5, 3), 1.0, "fan")]  # fmt: skip
-    data = SourceData(REL, date(2023, 6, 1), [], {}, {"Our Film": Entity("Our Film", "tamil", [],
-                      None, REL)}, posts, {}, [], {})  # fmt: skip
-    b = buzz_of(data, "Our Film", REL, TAX.persona("tamil"), make_traits(), TAX)
-    assert (b["all_posts"], b["posts"], b["labelled"]) == (3, 2, 2)
-    assert b["net"] == 1.0 and 0 < b["delta"] < 0.8
 
 
 # -- similar films ----
@@ -420,7 +407,7 @@ def test_similar_films_come_from_both_ends_of_the_ratings() -> None:
 
     class L:
         cfg, atax = CFG, ATAX
-        surroundings = Surroundings(fs, {}, TAX, CFG)
+        surroundings = Surroundings(fs, TAX, CFG)
 
     L.tags = FakeTags(tags)  # type: ignore[attr-defined]
     own = film(50, REL, title="Our Film")
@@ -512,7 +499,7 @@ def test_surround_scores_the_persona_s_own_market() -> None:
     tag = [{"id": "courtroom_drama", "weight": 1.0, "confidence": 0.9, "reason": ""}]
     store = TagStore({f.key: tag for f in fs}, {}, 0.0)
     h = build_history(fs, store, TAX, ATAX, REL)
-    m = surround(make_facts(tags=tag), None, Surroundings(fs, {}, TAX, CFG), TAX.persona("tamil"),
+    m = surround(make_facts(tags=tag), None, Surroundings(fs, TAX, CFG), TAX.persona("tamil"),
                  make_traits(), h, ATAX)  # fmt: skip
     assert m.fresh is not None and 0 < m.fresh["index"] <= 1
     assert m.fresh["archetypes"][0]["label"] == ATAX.label("courtroom_drama")
