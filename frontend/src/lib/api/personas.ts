@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FreshnessTrait, ImageBreakTrait } from './archetypes';
 import { getJson, postJson } from './client';
 import { jobKeys } from './movies';
+import type { PersonaAlert } from './track-record';
 
 /* Audience personas (P23). Endpoints in docs/API.md "Personas": every persona with its newest
  * version's headline, one version's traits (optionally narrowed to a sub-audience), the version
@@ -421,6 +422,8 @@ export interface PersonaCard {
   latest: PersonaVersionSummary | null;
   rebuild_due: boolean;
   rebuild_reason: string;
+  /** The track record says the persona is getting worse (P26). */
+  alerts: PersonaAlert[];
 }
 
 export interface PersonaSegmentInfo {

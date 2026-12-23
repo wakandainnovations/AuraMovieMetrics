@@ -14,6 +14,7 @@ import {
 import { fmt } from './format';
 import { FreshnessSection, ImageBreakSection } from './freshness-sections';
 import { SEGMENT_IDS, type PersonaSearch, type SegmentId } from './search';
+import { AlertList, TrackRecordSection } from './track-record';
 import {
   BaseSection,
   ChangesSection,
@@ -147,6 +148,11 @@ export function PersonaPage() {
         }
       />
 
+      <AlertList
+        label="Track record alerts"
+        items={persona.alerts.map((alert) => ({ key: alert.kind, alert }))}
+      />
+
       <div
         role="radiogroup"
         aria-label="Sub-audience"
@@ -206,6 +212,7 @@ export function PersonaPage() {
       </div>
       {segment === 'all' && (
         <div className="mt-6 flex flex-col gap-6">
+          <TrackRecordSection personaId={persona.id} />
           <FreshnessSection t={t} />
           <PeopleSection t={t} />
           <ImageBreakSection t={t} />

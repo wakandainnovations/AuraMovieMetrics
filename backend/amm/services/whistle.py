@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -125,11 +125,23 @@ def find(s: Session, m: Movie, tax: WhistleTaxonomy | None = None) -> WhistleSco
     from amm.services.rating_outlook import language_name
 
     lang = language_name(tmdb.get("original_language") or next(iter(m.languages or []), None))
-    for row in s.scalars(select(WhistleScore).order_by(WhistleScore.slug)):
+    rows = s.scalars(select(WhistleScore).order_by(WhistleScore.slug))
+    return match_row(rows, names, lang, release, tax)
+
+
+def match_row(
+    rows: Iterable[WhistleScore],
+    names: set[str],
+    language: str | None,
+    release: date,
+    tax: WhistleTaxonomy,
+) -> WhistleScore | None:
+    """The row with one of these (normalised) names, the language and a nearby release."""
+    for row in rows:
         if (
             row.release_date is not None
             and abs((row.release_date - release).days) <= tax.match.release_days
-            and (lang is None or row.language == lang)
+            and (language is None or row.language == language)
             and names & {norm_name(x) for x in (row.title, row.aura_name or "", *row.aka) if x}
         ):
             return row

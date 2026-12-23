@@ -22,3 +22,4 @@ export * from './outlook';
 export * from './archetypes';
 export * from './persona-rating';
 export * from './personas';
+export * from './track-record';

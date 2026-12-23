@@ -878,3 +878,60 @@ class PersonaRating(Base):
     __table_args__ = (
         UniqueConstraint("movie_id", "persona_id", "inputs_hash", name="uq_persona_ratings_inputs"),
     )
+
+
+class PersonaPrediction(Base, TimestampMixin):
+    """A persona's rating of a film, frozen before its release (P26). A DB trigger refuses every
+    update and delete, so ids of other tables are plain numbers, not foreign keys. A film predicted
+    again by a later persona version gets another row; the track record counts the last one."""
+
+    __tablename__ = "persona_predictions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    persona_id: Mapped[str] = mapped_column(String(32), index=True)
+    persona_version_id: Mapped[int] = mapped_column(BigInteger)
+    persona_version: Mapped[str] = mapped_column(String(32))
+    model_version: Mapped[str | None] = mapped_column(String(48))
+    taxonomy_version: Mapped[str] = mapped_column(String(16))
+    film_key: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(Text)
+    entity: Mapped[str | None] = mapped_column(Text)  # its name in tracked_releases
+    language: Mapped[str] = mapped_column(String(32))
+    release_date: Mapped[date] = mapped_column(Date)  # as announced then
+    movie_id: Mapped[int | None] = mapped_column(BigInteger)
+    watched: Mapped[bool] = mapped_column(Boolean)  # we had analysed it: craft is in the terms
+    rating: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    # the audience's average Whistle on that day: the naive guess to beat
+    baseline: Mapped[float | None] = mapped_column(Float)
+    segments: Mapped[list[Any]] = mapped_column(server_default="[]")
+    terms: Mapped[list[Any]] = mapped_column(server_default="[]")
+    inputs: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    inputs_hash: Mapped[str] = mapped_column(String(64))
+    predicted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint(
+            "persona_id", "film_key", "inputs_hash", name="uq_persona_predictions_inputs"
+        ),
+    )
+
+
+class PersonaPredictionScore(Base):
+    """What a predicted film's Whistle turned out to be, out of 10 (P26). Whistle keeps moving as
+    people post, so `actual` follows it daily; `first_actual` is the first one seen."""
+
+    __tablename__ = "persona_prediction_scores"
+
+    prediction_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("persona_predictions.id"), primary_key=True
+    )
+    slug: Mapped[str] = mapped_column(String(160))
+    release_date: Mapped[date] = mapped_column(Date)
+    first_actual: Mapped[float] = mapped_column(Float)
+    actual: Mapped[float] = mapped_column(Float)
+    error: Mapped[float] = mapped_column(Float)  # predicted - actual
+    covered: Mapped[bool] = mapped_column(Boolean)  # the interval held it
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

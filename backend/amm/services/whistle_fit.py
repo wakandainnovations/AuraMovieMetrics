@@ -56,8 +56,15 @@ Progress = Callable[[float, str], None]
 MUSIC_JOBS = ("Original Music Composer", "Music")
 
 
-def _film(row: WhistleScore, rel: dict[str, Any], tmdb: dict[str, Any]) -> Film:
-    """The film's metadata as announced; nothing about how it did."""
+def announced_film(
+    key: str,
+    title: str,
+    language: str,
+    release: date,
+    rel: dict[str, Any],
+    tmdb: dict[str, Any],
+) -> Film:
+    """The film's metadata as announced (`rel`: its tracked release); nothing about how it did."""
     credits = tmdb.get("credits") or {}
     cast = [c["name"] for c in sorted(credits.get("cast") or [], key=lambda c: c.get("order", 99))]
     crew = credits.get("crew") or []
@@ -66,12 +73,11 @@ def _film(row: WhistleScore, rel: dict[str, Any], tmdb: dict[str, Any]) -> Film:
         return next((c["name"] for c in crew if c.get("job") in jobs), None)
 
     genres = rel["genres"]
-    assert row.release_date is not None
     return Film(
-        key=f"whistle:{row.slug}",
-        title=row.title,
-        release=row.release_date,
-        languages=[row.language],
+        key=key,
+        title=title,
+        release=release,
+        languages=[language],
         genres=split_list(genres) if isinstance(genres, str) else list(genres or []),
         rating_10=None,
         rating_range=None,
@@ -123,7 +129,13 @@ def collect(lens: Lens, progress: Progress | None = None) -> tuple[list[Scored],
                 tmdb = client.movie(int(rel["tmdb_id"]))
             except Exception as exc:  # rated without its cast
                 log.info("no TMDB credits for %s: %s", r.slug, type(exc).__name__)
-        films.setdefault(r.release_date, []).append((r, y, _film(r, rel, tmdb)))
+        films.setdefault(r.release_date, []).append(
+            (
+                r,
+                y,
+                announced_film(f"whistle:{r.slug}", r.title, r.language, r.release_date, rel, tmdb),
+            )
+        )
     out = []
     for i, (day, group) in enumerate(sorted(films.items(), key=lambda kv: kv[0])):
         if progress:

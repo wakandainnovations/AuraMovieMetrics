@@ -6,6 +6,10 @@
   newest by default). With `segment`, `segment_traits` holds that sub-audience's block.
 * `GET  /api/personas/{id}/versions`: every version (ready, building, failed), newest first,
   each with its diff from the previous one.
+* `GET  /api/personas/{id}/track-record`: how close its forward predictions came (P26,
+  `amm.services.persona_record`): accuracy, months, sub-audiences, hits, misses, drift alerts.
+* `GET  /api/personas/{id}/predictions?status=pending|waiting|scored`: those predictions, one per
+  film, newest release first.
 * `POST /api/personas/{id}/rebuild` `{"force": false, "as_of": null}`: queue a rebuild job (it
   runs on a worker and shows in the Analysis Monitor). 409 when one is already queued.
 """
@@ -13,7 +17,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -22,7 +26,11 @@ from sqlalchemy.orm import Session
 
 from amm.api.deps import get_session
 from amm.db.models import PersonaVersion
+from amm.services import persona_forward as fw
+from amm.services import persona_record as rec
 from amm.services import personas as ps
+from amm.services.persona_fit import version_view
+from amm.taxonomy.forward import load_forward
 from amm.taxonomy.personas import Persona, load_personas
 
 router = APIRouter(tags=["personas"])
@@ -62,7 +70,12 @@ def _card(s: Session, p: Persona) -> dict[str, Any]:
         "latest": ps.version_summary(v) if v else None,
         "rebuild_due": need,
         "rebuild_reason": why,
+        "alerts": rec.alerts(rec.load_entries(s, p.id), load_forward(), _day()),
     }
+
+
+def _day() -> date:
+    return fw.day_of(fw.now(), load_forward())
 
 
 @router.get("/personas")
@@ -114,6 +127,35 @@ def get_persona(
 def persona_versions(persona_id: str, session: Session = Depends(get_session)) -> dict[str, Any]:
     p = _persona(persona_id)
     return {"items": [ps.version_summary(v) for v in ps.versions(session, p.id, status=None)]}
+
+
+@router.get("/personas/{persona_id}/track-record")
+def track_record(persona_id: str, session: Session = Depends(get_session)) -> dict[str, Any]:
+    p = _persona(persona_id)
+    v = fw.last_forward_fit(session, p.id)
+    fit = version_view(v) if v else None
+    return {
+        "persona": {"id": p.id, "label": p.label},
+        **rec.record(session, p.id, load_forward(), _day()),
+        "proposal": None
+        if fit is None
+        else {k: fit[k] for k in ("id", "version", "status", "created_at")}
+        | {"forward_films": fit["report"]["forward"]["n"], "why": fit["report"]["rating"]["why"]},
+    }
+
+
+@router.get("/personas/{persona_id}/predictions")
+def predictions(
+    persona_id: str,
+    status: Literal["pending", "waiting", "scored"] | None = Query(None),
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    p = _persona(persona_id)
+    items = [rec.entry_view(e, _day()) for e in reversed(rec.load_entries(session, p.id))]
+    return {
+        "persona": {"id": p.id, "label": p.label},
+        "items": [x for x in items if status is None or x["status"] == status],
+    }
 
 
 class RebuildIn(BaseModel):

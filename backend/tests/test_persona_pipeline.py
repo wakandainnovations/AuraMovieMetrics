@@ -15,7 +15,7 @@ import json
 import os
 import uuid
 from collections.abc import Iterator
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ from amm.api.app import app
 from amm.api.deps import get_sessionmaker
 from amm.db.models import Job, JobEvent
 from amm.llm.provider import LLMProvider
+from amm.services import persona_forward as fw
 from amm.services import personas as ps
 from amm.taxonomy.personas import PersonaTaxonomy, load_personas
 
@@ -484,6 +485,7 @@ def psf(sf: sessionmaker[Session]) -> sessionmaker[Session]:
 def _today(monkeypatch: pytest.MonkeyPatch) -> None:
     """Builds as of AS_OF count as "today", so they capture text signals."""
     monkeypatch.setattr(ps, "today", lambda: AS_OF)
+    monkeypatch.setattr(fw, "now", lambda: datetime(2026, 12, 22, 6, tzinfo=UTC))
 
 
 def _rebuild(
@@ -644,7 +646,7 @@ def test_scheduler_queues_once_and_the_worker_runs_it(
     with psf() as s:
         job = s.get(Job, due["queued"])
         assert job is not None and job.status == "done"
-        assert job.params["label"] == "Persona text-signal capture"
+        assert job.params["label"] == "Persona text-signal capture and track record"
         msgs = [e.message for e in s.scalars(select(JobEvent).where(JobEvent.job_id == job.id))]
         assert any("captured text signals of" in m for m in msgs)
     assert ps.schedule(psf, AS_OF)["queued"] is None
