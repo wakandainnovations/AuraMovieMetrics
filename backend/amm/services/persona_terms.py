@@ -30,7 +30,7 @@ from amm.taxonomy.personas import PersonaTaxonomy
 
 TARGETS = ("rating", "hit")
 CLASSES = ("hit", "avg", "flop")
-GATED = ("support", "buzz", "freshness")
+GATED = ("support", "freshness")
 LABELS = {
     "base": "Base rate",
     "mood": "Sub-audience mood",
@@ -40,7 +40,6 @@ LABELS = {
     "image_break": "Image break",
     "themes": "Sensitive themes",
     "cross_language": "Cross-language taste",
-    "buzz": "Pre-release buzz",
     "hype": "Hype against delivery",
     "context": "Release context",
     "freshness": "Freshness",
@@ -123,8 +122,6 @@ class Market:
     fresh: dict[str, Any] | None = None  # {index, archetypes: [{label, status, …}]}
     image_break: dict[str, Any] | None = None  # image_break.for_film
     hype: dict[str, Any] | None = None  # {level, components}
-    buzz: dict[str, Any] | None = None  # {posts, labelled, net, …}; None = not used
-    buzz_why: str = ""
 
     def to_json(self) -> dict[str, Any]:
         return dict(self.__dict__)
@@ -587,31 +584,6 @@ class FilmTerms:
         )
         return t
 
-    def buzz(self) -> Term:
-        c, b = self.cfg.buzz, self.m.buzz
-        t = Term("buzz", cap=c.cap)
-        if b is None:
-            t.status, t.why = "off", self.m.buzz_why
-            return t
-        if b["labelled"] < c.min_posts:
-            t.status = "no_data"
-            t.why = (
-                f"{b['labelled']} labelled pre-release posts by this audience; "
-                f"{c.min_posts} needed."
-            )
-            return t
-        t.parts.append(
-            self._part(
-                "buzz",
-                "Pre-release posts",
-                c.per_net * float(b["delta"]),
-                f"{b['posts']} pre-release posts by this audience: {b['positive_share']:.0%} "
-                f"positive, {b['negative_share']:.0%} negative; {b['delta']:+.2f} net against its "
-                "average (shrunk for few posts).",
-            )
-        )
-        return t
-
     def craft_level(self) -> float:
         """Where base + craft falls in the persona's own ratings, 0-1."""
         x = self.f.craft_points
@@ -639,7 +611,10 @@ class FilmTerms:
         }
         t = Term("disappointment", cap=c.cap)
         if level is None:
-            t.status, t.why = "no_data", "Nothing known before release sets an expectation."
+            t.status, t.why = (
+                "no_data",
+                "No budget or earlier films of the lead to set an expectation.",
+            )
             return t, gauge | {"verdict": "unknown"}
         gap = level - got
         parts = (self.m.hype or {}).get("components", [])
@@ -662,6 +637,9 @@ class FilmTerms:
 
     def context(self) -> Term:
         t = Term("context", cap=self.cfg.context_cap)
+        if self.f.release is None:
+            t.status, t.why = "no_data", "No release date yet, so clashes and timing are unknown."
+            return t
         rel = _levels(self.t["release_context"]["levels"])
         lv = rel.get("clash" if self.m.clash_with else "no clash")
         if lv and (ok(lv["rating"]) or ok(lv["hit"])):
@@ -714,7 +692,7 @@ class FilmTerms:
         hype, gauge = self.hype()
         terms = [
             self.mood(), self.craft(), self.taste(), self.support(), self.image_break(),
-            self.themes(), self.cross_language(), self.buzz(), hype, self.context(),
+            self.themes(), self.cross_language(), hype, self.context(),
             self.freshness(),
         ]  # fmt: skip
         return terms, gauge

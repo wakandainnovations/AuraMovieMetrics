@@ -678,7 +678,8 @@ there is test data:** Bollywood (Hindi) and North Indian.
   - Posts mainly supply hero, crew and genre support, emotional vocabulary and the current mood.
   - Each persona reports this coverage instead of hiding it.
 - **Other inputs already in the tables:**
-  - hype: trailer, teaser and song views and comments; views in the last 7 days before release
+  - trailer, teaser and song views exist for released films but are not an input: the rating is
+    made before anything is shown to an audience
   - money: budget, revenue, revenue/budget and number_of_screens
   - context: release_event (festivals) and release dates (for clashes)
   - supporting cast: the billing order in `actors_data_collection`
@@ -936,11 +937,9 @@ first. Read "Audience Personas (P23–P26)" in docs/PROMPTS.md and the P22, P23 
      the persona's rewards and punishments.
    - Cross-language: for a film in another language, the persona's cross-language taste for
      that source language.
-   - Buzz: the movie's own pre-release posts for this persona (volume, positive and negative
-     share). It is used only when the release date is in the future, or by passing
-     `before=release`. Post-release posts are used for validation only (PLAN §7).
-   - Hype and expectation: trailer, teaser and song views and comments, budget, the hero's
-     scale, and the buzz volume set an expected level.
+   - (Removed 2026-12-23) Buzz and trailer / teaser views: the rating is made before anything is
+     shown to an audience, so they never exist as an input.
+   - Hype and expectation: the budget and the hero's scale set an expected level.
      - When craft falls short of that level, a disappointment penalty applies. This is fitted
        on history: does high hype with an average film lose rating?
      - When craft beats a low expectation, a sleeper bonus applies.
@@ -1030,7 +1029,7 @@ The question is whether each persona predicts films released *after* it was buil
      languages that releases in the next 60 days (from tracked_releases and
      india_movies_data_collection with future release dates).
    - Unanalysed films get the metadata-only terms (base, taste, support, freshness, hype and
-     context). Films we have analysed also get craft.
+     context). No trailer, teaser or own-film post data (see P25). Films we have analysed also get craft.
    - Store each prediction as frozen in persona_predictions: persona and model versions, the
      film, the rating, the interval, the hit chance, the terms and predicted_at. Add a
      migration.

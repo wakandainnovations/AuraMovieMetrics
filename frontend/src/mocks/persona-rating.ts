@@ -54,7 +54,6 @@ export function mockPersonaRating(m: MovieSummary, id: string): PersonaRating {
     term('craft', 'Craft and quality', -0.4, [['Craft', -0.4, 'Our virtual audience rates it 5.2 / 10.']]),
     term('taste', 'Taste fit', p.taste, [['Drama', p.taste, 'Drama: mean 7.0 vs 6.8, n=25.']]),
     term('support', 'People support', -0.05, [['Nandini Devi (lead)', -0.05, '4 films, 210 posts.']]),
-    term('buzz', 'Pre-release buzz', 0, [], { status: 'off', why: 'The film is already out.' }),
     term('hype', 'Hype against delivery', -0.2, [['Falls short of the hype', -0.2, 'expected level 70%, delivered 35%.']]),
     term('freshness', 'Freshness', 0, [], { status: 'no_data', why: 'No type of this film has a hit on record.' }),
   ]; // prettier-ignore
@@ -79,7 +78,7 @@ export function mockPersonaRating(m: MovieSummary, id: string): PersonaRating {
         ? { rating_vs_base: 0.2, hit_vs_base: -0.12, text: 'The rating is above this audience’s average while the hit chance is below it.' }
         : null,
     breakdown,
-    gate: { factor: 0.51, craft_level: 0.35, why: 'Support, buzz and freshness bonuses count in full only for a well-made film.' },
+    gate: { factor: 0.51, craft_level: 0.35, why: 'Support and freshness bonuses count in full only for a well-made film.' },
     hype: {
       expected: 0.7, delivered: 0.35, delivered_known: true, verdict: 'disappointment',
       components: [{ id: 'hero_scale', label: 'Hero scale', value: 12e6, percentile: 0.88, weight: 0.35, why: 'above 88% of 133 films' }],

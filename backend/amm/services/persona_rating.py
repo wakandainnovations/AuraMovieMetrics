@@ -1,14 +1,15 @@
 """A film's rating and hit chance under one audience persona (P25). docs/API.md "Persona rating".
 
-- `Lens` loads what every rating shares (film history, tags, pre-release posts) once and lazily.
+- `Lens` loads what every rating shares (film history, tags, audience posts) once and lazily.
 - `movie_facts` turns our analysis of a film into the `Facts` the terms read.
 - `rate` scores the film for a persona: its sub-audiences and "everyone else" each get their own
   terms, and the headline is their share-weighted mean, so the breakdown always adds up.
 
 Traits. The newest persona version, with the film's own posts taken out of the people and
 cross-language sentiment. `before_release` uses traits, posts and films from before the release
-day only, and then pre-release buzz counts too. That mode is automatic for a film whose own
-outcome is in the persona's data. A stored result is returned while its inputs are unchanged.
+day only. That mode is automatic for a film whose own outcome is in the persona's data. The rating
+is made before anything is shown to an audience, so posts, trailers and teasers about the film are
+never an input. A stored result is returned while its inputs are unchanged.
 """
 
 from __future__ import annotations
@@ -38,10 +39,6 @@ from amm.services.aura_history import norm_name, parse_date
 from amm.services.freshness import History, build_history
 from amm.services.persona_market import (
     Surroundings,
-    buzz_counts,
-    buzz_of,
-    load_own_views,
-    load_views,
     log_similarity,
     surround,
     without_entity,
@@ -127,9 +124,8 @@ class Lens:
                 h = at.load_history(
                     conn, self.tax, self.atax, self.today + timedelta(days=366), imdb
                 )
-                views = load_views(conn, self.tax, self.cfg)
             self.tmdb_ids = h.tmdb_ids
-            self._sur = Surroundings(h.films, views, self.tax, self.cfg)
+            self._sur = Surroundings(h.films, self.tax, self.cfg, self.today)
         return self._sur
 
     def history(self, before: date) -> History:
@@ -648,7 +644,6 @@ def rate(
         raise NotRatable(f"{persona.label} has not been built yet: run `amm persona rebuild`")
     mode, why = _mode(subject, persona, version, before_release, lens)
     f = subject.facts
-    unreleased = f.release is not None and f.release > lens.today
     key = {
         "persona_version": version.id,
         "model": model.version,
@@ -657,7 +652,7 @@ def rate(
         "mode": mode,
         "taxonomies": [persona_rating_hash(), lens.tax.version, archetypes_hash()],
         "outlook": [x.get("impact_rating") for x in subject.outlook.get("improvements") or []],
-        "day": lens.today if unreleased else None,  # its buzz still grows
+        "day": None if f.release else lens.today,  # judged on today's market
     }
     digest = hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()
     with lens.sf() as s:
@@ -671,19 +666,14 @@ def rate(
             return {**row.result, "id": row.id, "computed_at": row.computed_at.isoformat()}
 
     as_of = version.as_of
-    prep = None
-    if f.release is not None and (mode == "release" or unreleased):
-        cut = min(f.release, lens.today)
-        prep = lens.prepared(cut)
-        if mode == "release":
-            as_of = cut
-    if mode == "release" and prep is not None:
-        traits = ps.persona_traits(prep, lens.tax, persona, lens.history(as_of))
+    if mode == "release" and f.release is not None:
+        as_of = min(f.release, lens.today)
+        traits = ps.persona_traits(lens.prepared(as_of), lens.tax, persona, lens.history(as_of))
     else:
         traits = without_entity(version.traits, subject.entity, lens.tax)
     if traits["base"]["rating"].get("weighted") is None:
         raise NotRatable(f"Too few rated {persona.label} films before {as_of} to rate this one.")
-    result, inputs = _compute(lens, subject, persona, traits, as_of, prep, model)
+    result, inputs = _compute(lens, subject, persona, traits, as_of, model)
     result["basis"] = {"mode": mode, "why": why, "as_of": as_of.isoformat()}
     result["persona"] = {
         "id": persona.id,
@@ -725,29 +715,11 @@ def _compute(
     persona: Persona,
     traits: dict[str, Any],
     as_of: date,
-    prep: ps.Prepared | None,
     model: Model,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     cfg, tax, f = lens.cfg, lens.tax, subject.facts
     sur = lens.surroundings
-    buzz, buzz_why = None, (
-        "The film is already out. Posts from after a release are for validation, not prediction; "
-        "the before-release view counts the earlier ones."
-    )  # fmt: skip
-    views = None
-    if prep is not None and f.release is not None and subject.entity:
-        buzz = buzz_of(prep.data, subject.entity, f.release, persona, traits, tax)
-        sur.buzz_counts = buzz_counts(prep.data, prep.data.posts)
-    elif prep is not None:
-        buzz_why = "The film is not linked to a tracked release, so it has no posts."
-    with read_only(lens.engine) as conn:
-        views = load_own_views(conn, tax, cfg, subject.entity, f.release)
-    if views is None and subject.source is not None:
-        views = sur.views_of(subject.source)
-    market: Market = surround(
-        f, subject.key, sur, persona, traits, lens.history(as_of), lens.atax,
-        views=views, buzz=buzz, buzz_why=buzz_why,
-    )  # fmt: skip
+    market: Market = surround(f, subject.key, sur, persona, traits, lens.history(as_of), lens.atax)
 
     people = PersonIndex(traits)
     shares = segment_shares(traits, cfg)
@@ -806,7 +778,7 @@ def _compute(
         "gate": {
             "factor": _r(pooled.gate()),
             "craft_level": _r(pooled.craft_level()),
-            "why": "Support, buzz and freshness bonuses count in full only for a well-made film.",
+            "why": "Support and freshness bonuses count in full only for a well-made film.",
         },
         "hype": pooled.hype()[1] | {"missing": (market.hype or {}).get("missing", [])},
         "segments": [
@@ -855,7 +827,6 @@ def _compute(
         "weights": model.weights,
         "shares": {**shares, "general": rest},
         "entity": subject.entity,
-        "views": views,
         "source_film": subject.key,
         "audiences": [
             {
