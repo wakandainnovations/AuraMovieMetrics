@@ -14,6 +14,7 @@ from amm.services import persona_fit as fit
 from amm.services import persona_rating as pr
 from amm.services import persona_terms as pt
 from amm.services.persona_market import Surroundings, surround, without_entity
+from amm.services.persona_ridge import fit_rating
 from amm.services.persona_source import Film
 from amm.taxonomy.archetypes import load_archetypes
 from amm.taxonomy.persona_rating import FITTED, PersonaRatingTaxonomy, load_persona_rating
@@ -129,10 +130,9 @@ def total(t: pt.Term) -> float:
 
 
 # -- each term ----
-def test_craft_moves_rating_and_hit_and_says_when_unknown() -> None:
+def test_craft_moves_the_rating_and_says_when_unknown() -> None:
     t = terms().craft()
     assert total(t) == 0.5
-    assert t.parts[0].hit == pytest.approx(0.5 * CFG.craft.hit_logit_per_point)
     assert terms(facts=make_facts(craft_points=None)).craft().status == "no_data"
 
 
@@ -151,7 +151,6 @@ def test_taste_sums_genre_type_format_emotions_and_aspects() -> None:
     parts = {p.id: p for p in terms(facts=f).taste().parts}
     c = CFG.taste
     assert parts["genre:Drama"].rating == pytest.approx(c.genre * 0.5)
-    assert parts["genre:Drama"].hit > 0
     assert parts["archetype:courtroom_drama"].rating == pytest.approx(c.archetype * 0.5 * 0.6)
     assert parts["l:remake"].rating == pytest.approx(c.format * -0.3)
     assert parts["l:UA"].why.endswith("Ours.")
@@ -233,8 +232,6 @@ def test_hype_penalty_sleeper_bonus_and_dead_zone() -> None:
     assert t.id == "sleeper" and total(t) > 0 and g["verdict"] == "sleeper"
     t, g = hype(0.5, 0.0)
     assert not t.parts and g["verdict"] == "as_expected"
-    # the penalty costs rating more than it costs the hit chance
-    assert CFG.weights.hit["disappointment"] < CFG.weights.rating["disappointment"]
 
 
 def scored(tr: dict[str, Any], f: pt.Facts, m: pt.Market | None = None, **kw: Any) -> pt.Scored:
@@ -262,31 +259,21 @@ def test_caps_hold_and_parts_always_add_up() -> None:
     tr["people"]["heroes"]["index"][0] = person("Star A", 5.0, 1.0)
     s = scored(tr, make_facts(craft_points=2.0))
     t = next(t for t in s.terms if t.id == "support")
-    assert t.rating == pytest.approx(CFG.support.cap * CFG.weights.rating["support"])
+    assert t.rating == pytest.approx(CFG.support.cap * CFG.weights["support"])
     for t in s.terms:
         assert sum(p.points for p in t.parts) == pytest.approx(t.rating)
-        assert sum(p.logit for p in t.parts) == pytest.approx(t.hit)
     assert s.points == pytest.approx(s.base + sum(t.rating for t in s.terms))
 
 
-# -- hit chance ----
-def test_hit_chance_starts_at_the_base_shares_and_moves_with_the_terms() -> None:
-    shares = pt.base_shares(make_traits())
-    assert sum(shares.values()) == pytest.approx(1)
-    assert pt.hit_probs(0, shares) == pytest.approx(shares)
-    up, down = pt.hit_probs(1, shares), pt.hit_probs(-1, shares)
-    assert up["hit"] > shares["hit"] > down["hit"]
-    assert up["flop"] < shares["flop"] < down["flop"]
-    assert sum(up.values()) == pytest.approx(1)
-    assert all(0 <= v <= 1 for v in pt.hit_probs(30, shares).values())
-
-
-def test_disagreement_is_explained_only_when_they_differ() -> None:
-    rows = [{"label": "Taste fit", "points": 0.6, "logit": -0.8}]
-    d = pr.disagreement(7.1, 6.5, 0.2, 0.4, rows, CFG)
-    assert d is not None and "taste fit" in d["text"] and "above" in d["text"]
-    assert pr.disagreement(7.1, 6.5, 0.6, 0.4, rows, CFG) is None
-    assert pr.disagreement(6.51, 6.5, 0.2, 0.4, rows, CFG) is None
+def test_a_fit_does_not_move_parts_it_never_saw() -> None:
+    f = make_facts(tags=[{"id": "courtroom_drama", "weight": 0.5}], runtime=140, has_songs=False)
+    w = pt.default_weights(CFG) | {"taste": 2.0, "taste_unseen": 0.6}
+    s = pt.score_audience(make_traits(), f, pt.Market(), CFG, TAX, w)
+    t = next(t for t in s.terms if t.id == "taste")
+    k = {p.id: p.points / p.rating for p in t.parts}
+    assert k["genre:Drama"] == k["l:standard"] == pytest.approx(2.0)
+    assert k["archetype:courtroom_drama"] == k["l:no songs"] == pytest.approx(0.6)
+    assert sum(p.points for p in t.parts) == pytest.approx(t.rating)
 
 
 # -- sub-audiences ----
@@ -442,12 +429,12 @@ def test_loves_and_dislikes_come_from_the_breakdown() -> None:
 
 
 # -- the fit ----
-def case(i: int, x: float, rating: float, label: str, expected: float | None = 0.5) -> fit.Case:
+def case(i: int, x: float, rating: float, expected: float | None = 0.5) -> fit.Case:
     zero: dict[str, float] = {k: 0.0 for k in FITTED}
     return fit.Case(
         film=film(i, date(2025, 1, 1)),
-        x={"rating": {**zero, "taste": x}, "hit": {**zero, "taste": x}},
-        base=6.0, shares={"hit": 0.4, "avg": 0.2, "flop": 0.4}, rating=rating, label=label,
+        x={**zero, "taste": x},
+        base=6.0, rating=rating,
         weight=1.0, bombed=False, expected=expected, posts=10,
     )  # fmt: skip
 
@@ -455,18 +442,15 @@ def case(i: int, x: float, rating: float, label: str, expected: float | None = 0
 def test_fit_is_accepted_when_the_terms_predict_and_rejected_when_not() -> None:
     rng = np.random.default_rng(1)
     xs = rng.normal(0, 0.6, 60)
-    good = [case(i, x, 6 + 1.2 * x + rng.normal(0, 0.15),
-                 "hit" if x > 0.2 else "flop" if x < -0.2 else "avg")
-            for i, x in enumerate(xs)]  # fmt: skip
+    good = [case(i, x, 6 + 1.2 * x + rng.normal(0, 0.15)) for i, x in enumerate(xs)]
     rep = fit.report_of(good, CFG)
-    assert rep["rating"]["accepted"] and rep["hit"]["accepted"]
+    assert rep["rating"]["accepted"]
     assert rep["rating"]["loo_mae"]["fitted"] < rep["rating"]["loo_mae"]["base"]
     assert 0.8 < rep["rating"]["weights"]["taste"] < 1.3
     # a term that was never seen keeps its default
-    assert rep["rating"]["weights"]["freshness"] == CFG.weights.rating["freshness"]
+    assert rep["rating"]["weights"]["freshness"] == CFG.weights["freshness"]
 
-    noise = [case(i, x, 6 + rng.normal(0, 1), str(rng.choice(["hit", "avg", "flop"])))
-             for i, x in enumerate(xs)]  # fmt: skip
+    noise = [case(i, x, 6 + rng.normal(0, 1)) for i, x in enumerate(xs)]
     rep = fit.report_of(noise, CFG)
     assert not rep["rating"]["accepted"] and rep["rating"]["status"] == "rejected"
     assert "default weights stay" in rep["rating"]["why"]
@@ -476,14 +460,14 @@ def test_fit_is_accepted_when_the_terms_predict_and_rejected_when_not() -> None:
 def test_fitted_weights_stay_in_bounds() -> None:
     d = np.array([0.5, 0.5])
     X = np.random.default_rng(0).normal(0, 1, (80, 2))
-    b = fit.fit_rating(X, X @ np.array([9.0, -3.0]), np.ones(80), d, CFG)
+    b = fit_rating(X, X @ np.array([9.0, -3.0]), np.ones(80), d, CFG)
     assert b.tolist() == [CFG.max_weight, 0.0]
 
 
 def test_hype_history_and_the_biggest_penalties() -> None:
     rng = np.random.default_rng(2)
     es = rng.uniform(0, 1, 60)
-    cs = [case(i, 0, 7 - 2 * e + rng.normal(0, 0.2), "hit", float(e)) for i, e in enumerate(es)]
+    cs = [case(i, 0, 7 - 2 * e + rng.normal(0, 0.2), float(e)) for i, e in enumerate(es)]
     h = fit.hype_effect(cs, CFG)
     assert h["ci_high"] < 0 and "supports a hype penalty" in h["text"]
     top = fit.hype_penalties(cs, CFG)

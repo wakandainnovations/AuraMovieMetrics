@@ -26,7 +26,7 @@ import { cn } from '@/lib/cn';
 
 import { signed } from './format';
 
-/* The film under one audience (P25): rating and hit chance side by side, its sub-audiences, what
+/* The film under one audience (P25): the rating against the film's Whistle, its sub-audiences, what
  * was expected against what was delivered, every term with its reason, the closest films this
  * audience loved and disliked, and all the audiences next to each other. */
 
@@ -50,9 +50,9 @@ function Points({ v, className }: { v: number | null; className?: string }) {
 }
 
 // ---------------------------------------------------------------------------------------------
-export function PersonaHeadline({ o, r }: { o: Outlook; r: PersonaRating }) {
+export function PersonaHeadline({ o, r, own }: { o: Outlook; r: PersonaRating; own: boolean }) {
   const truth = o.truth.best;
-  const { rating: x, hit: h } = r;
+  const x = r.rating;
   return (
     <section
       aria-label="Predicted rating"
@@ -75,16 +75,7 @@ export function PersonaHeadline({ o, r }: { o: Outlook; r: PersonaRating }) {
             : 'Provisional: craft not calibrated'}
         </Badge>
       </div>
-      <div className="space-y-2">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-accent-fg">Hit chance</p>
-        <p className="font-display text-4xl font-semibold tabular-nums tracking-tight text-ink">
-          {pct(h.hit)}
-        </p>
-        <HitBar h={h} />
-        <p className="text-xs text-ink-muted">
-          This audience’s usual hit rate is {pct(h.base.hit)} ({h.films} films).
-        </p>
-      </div>
+      <Real truth={truth} value={x.value} own={own} />
       <div className="space-y-3 text-sm">
         <Link
           to="/personas/$personaId"
@@ -96,62 +87,65 @@ export function PersonaHeadline({ o, r }: { o: Outlook; r: PersonaRating }) {
         </Link>
         {x.percentile != null && (
           <p className="text-ink-muted">
-            At or above {x.percentile.toFixed(0)}% of the {x.films} films this audience has rated.
-            Its average is {x.base.toFixed(1)}.
+            {x.scale === 'whistle'
+              ? `At or above ${x.percentile.toFixed(0)}% of the ${x.films} released films with a Whistle score here. Their average is ${x.base.toFixed(1)}.`
+              : `At or above ${x.percentile.toFixed(0)}% of the ${x.films} films this audience has rated. Its average is ${x.base.toFixed(1)}.`}
           </p>
         )}
-        <p className="text-ink-muted">
-          Virtual audience {o.estimate?.va_rating.toFixed(1) ?? '—'} · Real rating{' '}
-          {truth ? (
-            <span className="text-ink">
-              {truth.value.toFixed(1)} ({truth.label}, estimate {signed(x.value - truth.value)})
-            </span>
-          ) : (
-            'none yet'
-          )}
-        </p>
+        <p className="text-ink-muted">Virtual audience {o.estimate?.va_rating.toFixed(1) ?? '—'}</p>
         <p className="text-xs leading-relaxed text-ink-subtle">
           {r.basis.mode === 'release'
             ? `Uses only what was known before ${r.basis.as_of}. `
             : `Audience data up to ${r.basis.as_of}. `}
-          {r.model.version
-            ? `Term weights ${r.model.version} (rating ${r.model.status.rating}, hit ${r.model.status.hit}).`
-            : 'Default term weights: no fit is active for this audience.'}
+          {r.model.status === 'whistle'
+            ? r.model.note
+            : r.model.status === 'fitted'
+              ? `Term weights fitted on this audience’s ratings (${r.model.version}).`
+              : 'Default term weights: no fit is active for this audience.'}
         </p>
       </div>
-      {r.disagreement && (
-        <p
-          role="note"
-          className="rounded-xl bg-surface-2 p-3 text-sm leading-relaxed text-ink lg:col-span-3"
-        >
-          <strong>Rating and hit chance disagree.</strong> {r.disagreement.text}
-        </p>
-      )}
     </section>
   );
 }
 
-function HitBar({ h }: { h: PersonaRating['hit'] }) {
-  const rows = [
-    ['hit', 'Hit', 'bg-ok'],
-    ['avg', 'Average', 'bg-warn'],
-    ['flop', 'Flop', 'bg-bad'],
-  ] as const;
+/** The film's real score beside the prediction: the closer, the better the prediction. */
+function Real({
+  truth,
+  value,
+  own,
+}: {
+  truth: Outlook['truth']['best'];
+  value: number;
+  own: boolean;
+}) {
+  const whistle = truth?.source === 'whistle';
+  const miss = truth && Math.round((value - truth.value) * 10) / 10;
   return (
-    <div>
-      <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
-        {rows.map(([k, , c]) => (
-          <span key={k} className={c} style={{ width: `${h[k] * 100}%` }} />
-        ))}
-      </div>
-      <ul className="mt-1.5 flex flex-wrap gap-x-4 text-xs text-ink-muted" aria-label="Outcomes">
-        {rows.map(([k, l, c]) => (
-          <li key={k} className="inline-flex items-center gap-1.5 tabular-nums">
-            <span className={cn('size-2 rounded-full', c)} aria-hidden />
-            {l} {pct(h[k])}
-          </li>
-        ))}
-      </ul>
+    <div className="space-y-2">
+      <p className="text-xs font-medium uppercase tracking-[0.18em] text-accent-fg">
+        {whistle ? 'Whistle' : 'Real rating'}
+      </p>
+      {truth ? (
+        <>
+          <p className="font-display text-4xl font-semibold tabular-nums tracking-tight text-ink">
+            {truth.value.toFixed(1)}
+            <span className="ml-1 text-lg font-normal text-ink-subtle">/ 10</span>
+          </p>
+          <p className="text-sm text-ink">
+            {miss === 0
+              ? 'The prediction matches it.'
+              : `The prediction is ${Math.abs(miss ?? 0).toFixed(1)} too ${(miss ?? 0) > 0 ? 'high' : 'low'}.`}
+          </p>
+          <p className="text-xs text-ink-muted">
+            {whistle ? truth.why : `${truth.label}: ${truth.why}`}. Not used in the prediction.
+            {!own && ' It comes mostly from the film’s own-language audience.'}
+          </p>
+        </>
+      ) : (
+        <p className="text-sm text-ink-muted">
+          No score yet. After the release, the film’s Whistle appears here to check the prediction.
+        </p>
+      )}
     </div>
   );
 }
@@ -172,7 +166,7 @@ export function SegmentStrip({ r }: { r: PersonaRating }) {
                   {s.rating.toFixed(1)}
                 </p>
                 <p className="text-2xs tabular-nums text-ink-muted">
-                  hit {pct(s.hit)} · {pct(s.share)} of the audience
+                  {pct(s.share)} of the audience
                 </p>
               </>
             )}
@@ -258,7 +252,7 @@ export function Breakdown({ r }: { r: PersonaRating }) {
     >
       <div className="overflow-x-auto rounded-2xl border border-border bg-surface-1">
         <table className="w-full text-sm">
-          <caption className="sr-only">Rating and hit chance by term</caption>
+          <caption className="sr-only">Rating by term</caption>
           <thead className="bg-surface-2 text-left text-xs text-ink-muted">
             <tr>
               <th scope="col" className="px-4 py-2 font-medium">
@@ -267,20 +261,18 @@ export function Breakdown({ r }: { r: PersonaRating }) {
               <th scope="col" className="px-4 py-2 text-right font-medium">
                 Rating
               </th>
-              <th scope="col" className="px-4 py-2 text-right font-medium">
-                Hit chance
-              </th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row" className="px-4 py-3 text-left font-medium text-ink">
-                This audience’s average
+                {r.rating.scale === 'whistle'
+                  ? 'This audience’s average Whistle'
+                  : 'This audience’s average'}
               </th>
               <td className="px-4 py-3 text-right tabular-nums text-ink">
                 {r.rating.base.toFixed(2)}
               </td>
-              <td className="px-4 py-3 text-right tabular-nums text-ink">{pct(r.hit.base.hit)}</td>
             </tr>
             {r.breakdown.map((t) => (
               <TermRow key={t.id} t={t} />
@@ -292,16 +284,12 @@ export function Breakdown({ r }: { r: PersonaRating }) {
               <td className="px-4 py-3 text-right font-semibold tabular-nums text-ink">
                 {r.rating.total.toFixed(2)}
               </td>
-              <td className="px-4 py-3 text-right font-semibold tabular-nums text-ink">
-                {pct(r.hit.hit)}
-              </td>
             </tr>
           </tbody>
         </table>
       </div>
       <p className="mt-2 text-xs text-ink-subtle">
-        {r.gate.why} Here they count {pct(r.gate.factor)}. Hit chances are not additive: each shows
-        how far the chance moves because of that term.
+        {r.gate.why} Here they count {pct(r.gate.factor)}.
       </p>
     </ReportSection>
   );
@@ -339,9 +327,6 @@ function TermRow({ t }: { t: RatingTerm }) {
       </th>
       <td className="px-4 py-3 text-right">
         {t.status === 'ok' ? <Points v={t.points} /> : <NotUsed t={t} />}
-      </td>
-      <td className="px-4 py-3 text-right tabular-nums text-ink-muted">
-        {t.status === 'ok' ? `${signed(t.hit_points * 100, 0)} pts` : '—'}
       </td>
     </tr>
   );
@@ -430,10 +415,7 @@ function FilmRow({ title, items }: { title: string; items: SimilarFilm[] }) {
               <p className="mt-2 text-sm font-medium text-ink">
                 {f.title} <span className="font-normal text-ink-muted">({f.year})</span>
               </p>
-              <p className="text-sm tabular-nums text-ink">
-                {f.rating.toFixed(1)}
-                {f.hit_label && <span className="text-ink-muted"> · {f.hit_label}</span>}
-              </p>
+              <p className="text-sm tabular-nums text-ink">{f.rating.toFixed(1)}</p>
               <ul className="mt-1 space-y-0.5 text-2xs text-ink-muted">
                 {f.why.map((w) => (
                   <li key={w}>{w}</li>
@@ -478,7 +460,7 @@ export function AcrossAudiences({
         <>
           <div className="overflow-x-auto rounded-2xl border border-border bg-surface-1">
             <table className="w-full text-sm">
-              <caption className="sr-only">Rating, hit chance and terms per audience</caption>
+              <caption className="sr-only">Rating and terms per audience</caption>
               <thead className="bg-surface-2">
                 <tr>
                   <td className="px-4 py-2" />
@@ -517,22 +499,6 @@ export function AcrossAudiences({
                       <span className="block text-2xs text-ink-muted">
                         {x.rating.low.toFixed(1)}–{x.rating.high.toFixed(1)}
                       </span>
-                    </td>
-                  ))}
-                </tr>
-                <tr className="border-t border-border">
-                  <th scope="row" className="px-4 py-2 text-left font-medium text-ink">
-                    Hit chance
-                  </th>
-                  {ok.map((x) => (
-                    <td
-                      key={x.persona.id}
-                      className={cn(
-                        'px-4 py-2 text-right tabular-nums text-ink',
-                        col(x.persona.id),
-                      )}
-                    >
-                      {pct(x.hit.hit)}
                     </td>
                   ))}
                 </tr>

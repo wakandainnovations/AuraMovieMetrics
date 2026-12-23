@@ -7,13 +7,15 @@
 # 5. `strengths`, `expectations`: what worked very well; what a film of its genre usually has.
 #
 # Bump `version` when a rule changes meaning: it is part of every stored outlook.
-version: "1.0.0"
+version: "1.1.0"
 
 truth:
-  # An entered IMDb rating is the target the estimate is calibrated to. AuraPredictor's
+  # Whistle (whistle-site, percent / 10) is the target: a good rating is one close to it.
+  # An entered IMDb rating is next. AuraPredictor's
   # rating_10 (Sacnilk / TMDB, "IMDb-grade") and TMDB's vote average stand in when it is missing,
   # but only with enough votes to mean something.
   sources:
+    - {id: whistle, label: Whistle}
     - {id: imdb, label: IMDb (entered), min_votes: 0}
     - {id: aura_rating_10, label: "AuraPredictor rating_10", min_rating_range: 100}
     - {id: tmdb, label: TMDB vote average, min_votes: 50}

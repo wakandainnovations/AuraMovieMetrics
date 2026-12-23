@@ -3,7 +3,7 @@ import { signed } from '@/features/outlook/format';
 import { PersonaSelect } from '@/features/outlook/persona-select';
 import { usePersonaOutlooks, usePersonas, type CompareMovie } from '@/lib/api';
 
-/* The compared films under one audience persona (P25): rating, hit chance and every term. */
+/* The compared films under one audience persona (P25): rating and every term. */
 
 const NONE = 'none';
 
@@ -83,19 +83,6 @@ export function PersonaCompare({
                         </span>
                       </>
                     )}
-                  </td>
-                ))}
-              </tr>
-              <tr className="border-t border-border">
-                <th scope="row" className="px-4 py-2 text-left font-medium text-ink">
-                  Hit chance
-                </th>
-                {qs.map((q, i) => (
-                  <td
-                    key={movies[i]?.id ?? i}
-                    className="px-4 py-2 text-right tabular-nums text-ink"
-                  >
-                    {q.data ? `${Math.round(q.data.persona_rating.hit.hit * 100)}%` : '—'}
                   </td>
                 ))}
               </tr>

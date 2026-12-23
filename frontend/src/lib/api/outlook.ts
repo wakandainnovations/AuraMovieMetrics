@@ -32,7 +32,7 @@ export interface RatingEstimate {
 }
 
 export interface TruthCandidate {
-  source: 'imdb' | 'aura_rating_10' | 'tmdb';
+  source: 'whistle' | 'imdb' | 'aura_rating_10' | 'tmdb';
   label: string;
   value: number;
   votes: number | null;

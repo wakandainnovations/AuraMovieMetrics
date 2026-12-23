@@ -95,7 +95,7 @@ def test_outlook_under_a_persona(
         assert sum(p["points"] for p in t["parts"]) == pytest.approx(t["points"], abs=0.01)
         assert all(p["why"] for p in t["parts"])
         assert t["parts"] or t["why"] or t["status"] == "no_data"
-    assert sum(x["hit"][k] for k in ("hit", "avg", "flop")) == pytest.approx(1, abs=0.01)
+    assert "hit" not in x and x["rating"]["scale"] == "imdb"
     terms = {t["id"]: t for t in x["breakdown"]}
     # this audience loves horror-comedy and the lead
     assert terms["taste"]["points"] > 0 and terms["support"]["points"] > 0
@@ -117,7 +117,7 @@ def test_outlook_under_a_persona(
         row = s.get(PersonaRating, x["id"])
         assert row is not None and row.rating == rt["value"]
         assert row.inputs["facts"]["leads"] == ["Arulmozhi Varman"]
-        assert row.inputs["weights"]["rating"]["taste"]
+        assert row.inputs["weights"]["taste"]
 
     def get(**kw: str) -> int:
         return int(client.get(f"/api/movies/{film}/outlook", params=kw).status_code)
@@ -230,7 +230,7 @@ def test_fit_is_stored_activated_used_and_rolled_back(
     assert len(cases) >= 5 and all(last < day for day, last in seen)
 
     good = [
-        fit.Case(**(c.__dict__ | {"rating": c.base + 1.4 * c.x["rating"]["taste"] + 0.01 * i}))
+        fit.Case(**(c.__dict__ | {"rating": c.base + 1.4 * c.x["taste"] + 0.01 * i}))
         for i, c in enumerate(cases * 3)
     ]
     monkeypatch.setattr(pr, "load_personas", lambda: tax)
@@ -242,14 +242,14 @@ def test_fit_is_stored_activated_used_and_rolled_back(
 
     url = "/api/personas/tamil/calibration"
     d = client.get(url).json()
-    assert d["active"] is None and d["using"] == {"rating": "default", "hit": "default"}
+    assert d["active"] is None and d["using"] == "default"
     assert "waits to be activated" in d["text"]
     before = client.get(f"/api/movies/{film}/outlook?persona=tamil").json()["persona_rating"]
     d = client.post(f"{url}/{by['tamil'].id}/activate").json()
-    assert d["active"]["id"] == by["tamil"].id and d["using"]["rating"] == "fitted"
+    assert d["active"]["id"] == by["tamil"].id and d["using"] == "fitted"
     after = client.get(f"/api/movies/{film}/outlook?persona=tamil").json()["persona_rating"]
     assert after["model"]["version"] == by["tamil"].version and after["id"] != before["id"]
-    assert after["model"]["status"]["rating"] == "fitted"
+    assert after["model"]["status"] == "fitted"
     assert client.post(f"{url}/{by['telugu'].id}/activate").status_code == 404
     tel = f"/api/personas/telugu/calibration/{by['telugu'].id}/activate"
     assert client.post(tel).status_code == 409  # it did not beat the base rate

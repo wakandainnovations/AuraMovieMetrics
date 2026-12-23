@@ -7,18 +7,19 @@ import type {
   MoviePersonas,
   PersonaRating,
   RatingTerm,
+  WhistleStatus,
 } from '@/lib/api/persona-rating';
 
 import { mockOutlook } from './outlook';
 
 /* Mock P25 persona ratings: the shape of backend/amm/services/persona_rating.py with invented films.
- * Tamil's rating and hit chance disagree; Kannada has too few films to rate. */
+ * Kannada has too few films to rate. */
 
-const PEOPLE: Record<string, { label: string; base: number; taste: number; hit: number }> = {
-  south_indian: { label: 'South Indian', base: 6.5, taste: 0.1, hit: 0.33 },
-  tamil: { label: 'Tamil', base: 6.8, taste: 0.31, hit: 0.24 },
-  telugu: { label: 'Telugu', base: 6.1, taste: -0.2, hit: 0.27 },
-  malayalam: { label: 'Malayalam', base: 6.7, taste: 0.2, hit: 0.45 },
+const PEOPLE: Record<string, { label: string; base: number; taste: number }> = {
+  south_indian: { label: 'South Indian', base: 6.5, taste: 0.1 },
+  tamil: { label: 'Tamil', base: 6.8, taste: 0.31 },
+  telugu: { label: 'Telugu', base: 6.1, taste: -0.2 },
+  malayalam: { label: 'Malayalam', base: 6.7, taste: 0.2 },
 };
 
 const term = (
@@ -33,15 +34,13 @@ const term = (
   label,
   status: 'ok',
   points,
-  hit_points: points * 0.1,
-  weight: { rating: 1, hit: 1 },
+  weight: 1,
   gate: null,
   why: '',
   parts: parts.map(([l, p, why], i) => ({
     id: `${id}:${i}`,
     label: l,
     points: p,
-    logit: p * 0.6,
     why,
     audience_share: 1,
   })),
@@ -49,7 +48,7 @@ const term = (
 });
 
 export function mockPersonaRating(m: MovieSummary, id: string): PersonaRating {
-  const p = PEOPLE[id] ?? { label: id, base: 6, taste: 0, hit: 0.3 };
+  const p = PEOPLE[id] ?? { label: id, base: 6, taste: 0 };
   const breakdown = [
     term('craft', 'Craft and quality', -0.4, [['Craft', -0.4, 'Our virtual audience rates it 5.2 / 10.']]),
     term('taste', 'Taste fit', p.taste, [['Drama', p.taste, 'Drama: mean 7.0 vs 6.8, n=25.']]),
@@ -60,7 +59,7 @@ export function mockPersonaRating(m: MovieSummary, id: string): PersonaRating {
   const total = breakdown.reduce((s, t) => s + t.points, p.base);
   const value = Math.round(total * 10) / 10;
   const film = (key: string, title: string, rating: number, poster: string | null) => ({
-    key, title, year: 2025, language: 'tamil', rating, hit_label: rating > 7 ? 'hit' : 'flop',
+    key, title, year: 2025, language: 'tamil', rating,
     similarity: 0.5, why: ['Same type: courtroom or legal drama', 'Genre: drama'], poster_url: poster,
   }); // prettier-ignore
   const o = mockOutlook(m);
@@ -70,13 +69,8 @@ export function mockPersonaRating(m: MovieSummary, id: string): PersonaRating {
     computed_at: '2026-12-23T09:00:00+00:00',
     persona: { id, label: p.label, version: '2026-12.5', version_id: 7, as_of: '2026-12-22' },
     basis: { mode: 'newest', why: '', as_of: '2026-12-22' },
-    model: { version: null, status: { rating: 'default', hit: 'default' }, mae: 0.84, craft: 'provisional' },
-    rating: { value, low: value - 1, high: value + 1, base: p.base, total, percentile: 31, films: 40, clamped: false },
-    hit: { hit: p.hit, avg: 0.12, flop: 0.88 - p.hit, base: { hit: 0.36, avg: 0.12, flop: 0.52 }, films: 56 },
-    disagreement:
-      id === 'tamil'
-        ? { rating_vs_base: 0.2, hit_vs_base: -0.12, text: 'The rating is above this audience’s average while the hit chance is below it.' }
-        : null,
+    model: { version: 'whistle-20261223', status: 'whistle', note: 'Learned from 27 films with a Whistle score, without this film’s own.', mae: 0.84, craft: 'provisional' },
+    rating: { value, low: value - 1, high: value + 1, base: p.base, total, scale: 'whistle', percentile: 31, films: 9, clamped: false },
     breakdown,
     gate: { factor: 0.51, craft_level: 0.35, why: 'Support and freshness bonuses count in full only for a well-made film.' },
     hype: {
@@ -85,9 +79,9 @@ export function mockPersonaRating(m: MovieSummary, id: string): PersonaRating {
       missing: ['Budget'],
     },
     segments: [
-      { id: 'mass', label: 'Mass', share: 0.4, status: 'ok', posts: 844, rating: 7.4, hit: 0.31, difference: 0.9 },
-      { id: 'young_urban', label: 'Young urban', share: 0.2, status: 'ok', posts: 238, rating: 6.1, hit: 0.2, difference: -0.4 },
-      { id: 'diaspora', label: 'Diaspora', share: 0, status: 'not_enough_data', posts: 12, rating: null, hit: null, difference: null },
+      { id: 'mass', label: 'Mass', share: 0.4, status: 'ok', posts: 844, rating: 7.4, difference: 0.9 },
+      { id: 'young_urban', label: 'Young urban', share: 0.2, status: 'ok', posts: 238, rating: 6.1, difference: -0.4 },
+      { id: 'diaspora', label: 'Diaspora', share: 0, status: 'not_enough_data', posts: 12, rating: null, difference: null },
     ],
     split: { is_split: true, gap: 1.3, high: 'mass', low: 'young_urban', text: 'Mass 7.4, young urban 6.1: the second half’s pace makes the biggest difference (+0.60).' },
     similar: {
@@ -112,7 +106,7 @@ function mockAcross(m: MovieSummary): MoviePersonas {
   const rows = Object.keys(PEOPLE).map((id): AcrossRow => {
     const r = mockPersonaRating(m, id);
     return {
-      status: 'ok', persona: r.persona, rating: r.rating, hit: r.hit, hype: r.hype, model: r.model, basis: r.basis,
+      status: 'ok', persona: r.persona, rating: r.rating, hype: r.hype, model: r.model, basis: r.basis,
       terms: r.breakdown.map((t) => ({ id: t.id, label: t.label, status: t.status, points: t.points, top: t.parts[0]?.label ?? null })),
     }; // prettier-ignore
   });
@@ -136,6 +130,24 @@ function mockAcross(m: MovieSummary): MoviePersonas {
   };
 }
 
+const scored = (title: string, language: string, predicted: number, whistle: number) => ({
+  slug: title.toLowerCase().replaceAll(' ', '-'), title, language, release: '2026-12-04',
+  whistle, predicted, miss: Math.round((predicted - whistle) * 100) / 100,
+}); // prettier-ignore
+
+const mockWhistle: WhistleStatus = {
+  synced_at: '2026-12-23T09:00:00+00:00', films: 56, scored: 3, new_since_fit: 0,
+  calibration: {
+    id: 9, version: 'whistle-20261223', status: 'active', created_at: '2026-12-23T09:00:00+00:00',
+    report: {
+      status: 'improves', n: 3, mae: 0.93, within_1: 0.67,
+      loo_mae: { average: 1.17, level: 1.04, plain: 1.25, default: 0.93, fitted: 0.95 },
+      why: 'Each film predicted from the others: average miss 0.93.',
+      films: [scored('Monsoon Ledger', 'tamil', 6.4, 6.3), scored('Harbour Lights', 'telugu', 7.0, 4.7), scored('Ninth Gate Road', 'kannada', 6.8, 7.2)],
+    },
+  },
+}; // prettier-ignore
+
 export function personaRatingHandlers(movies: () => MovieSummary[]) {
   const find = (id: unknown) => movies().find((m) => m.id === Number(id));
   return [
@@ -148,6 +160,7 @@ export function personaRatingHandlers(movies: () => MovieSummary[]) {
         return HttpResponse.json({ detail: 'Too few rated Kannada films.' }, { status: 409 });
       return HttpResponse.json({ ...mockOutlook(m), persona_rating: mockPersonaRating(m, id) });
     }),
+    http.get('/api/whistle', () => HttpResponse.json(mockWhistle)),
     http.get('/api/movies/:id/personas', ({ params }) => {
       const m = find(params.id);
       return m

@@ -1,4 +1,4 @@
-"""A film's rating and hit chance under one audience persona (P25). docs/API.md "Persona rating".
+"""A film's rating under one audience persona (P25). docs/API.md "Persona rating".
 
 - `Lens` loads what every rating shares (film history, tags, audience posts) once and lazily.
 - `movie_facts` turns our analysis of a film into the `Facts` the terms read.
@@ -10,6 +10,10 @@ cross-language sentiment. `before_release` uses traits, posts and films from bef
 day only. That mode is automatic for a film whose own outcome is in the persona's data. The rating
 is made before anything is shown to an audience, so posts, trailers and teasers about the film are
 never an input. A stored result is returned while its inputs are unchanged.
+
+Target. A rating is good when it lands close to the film's Whistle (services/whistle.py). With an
+active Whistle calibration the base rate is the audience's Whistle level and the weights are the
+calibration's, both without this film's own score. Without one it is P25's IMDb-style base rate.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from amm.services import persona_freshness as pf
 from amm.services import personas as ps
 from amm.services import predictor_features as feat
 from amm.services import rating_outlook as ro
+from amm.services import whistle as wh
 from amm.services.aura_history import norm_name, parse_date
 from amm.services.freshness import History, build_history
 from amm.services.persona_market import (
@@ -46,7 +51,6 @@ from amm.services.persona_market import (
 from amm.services.persona_signals import film_in
 from amm.services.persona_source import Film, imdb_truths, load_all, truth, window
 from amm.services.persona_terms import (
-    CLASSES,
     Facts,
     FilmTerms,
     Market,
@@ -57,7 +61,6 @@ from amm.services.persona_terms import (
     combine,
     default_weights,
     facts_of,
-    hit_probs,
     percentile,
     score_audience,
     segment_shares,
@@ -152,6 +155,11 @@ class Lens:
             )
         return self._prep[as_of]
 
+    def drop(self, as_of: date) -> None:
+        """Forget the posts and history of one day."""
+        self._prep.pop(as_of, None)
+        self.forget(as_of)
+
     def persona(self, pid: str) -> Persona:
         p = self.tax.persona(pid)
         if not p.enabled:
@@ -169,6 +177,7 @@ class Subject:
     entity: str | None
     outlook: dict[str, Any]
     source: Film | None = None  # its row in the film tables, when it has one
+    whistle: str | None = None  # its slug on whistle-site: left out of its own prediction
 
     @property
     def key(self) -> str | None:
@@ -287,7 +296,15 @@ def movie_facts(s: Session, movie_id: int, lens: Lens) -> Subject:
             )
         ),
     )
-    return Subject(movie_id, facts, match.get("entity_name"), o, row)
+    own = wh.find(s, m)
+    return Subject(
+        movie_id,
+        facts,
+        match.get("entity_name") or (own.aura_name if own else None),
+        o,
+        row,
+        own.slug if own else None,
+    )
 
 
 # --------------------------------------------------------------------------------------------
@@ -297,9 +314,11 @@ def movie_facts(s: Session, movie_id: int, lens: Lens) -> Subject:
 class Model:
     version: str | None
     weights: Weights
-    status: dict[str, str]  # per target: fitted | default
+    status: str  # whistle | fitted | default
     mae: float | None
-    note: str
+    note: str = ""
+    level: float | None = None  # the audience's Whistle level: replaces the base rate
+    peers: list[float] | None = None  # Whistle scores of the audience's other films
 
 
 def model_versions(s: Session, persona_id: str) -> list[ModelVersion]:
@@ -313,22 +332,33 @@ def active_model(s: Session, persona_id: str) -> ModelVersion | None:
     return next((v for v in model_versions(s, persona_id) if v.status == "active"), None)
 
 
-def model_for(s: Session, persona_id: str, cfg: PersonaRatingTaxonomy) -> Model:
+def persona_model(s: Session, persona_id: str, cfg: PersonaRatingTaxonomy) -> Model:
+    """The persona's own fit (P25), else the defaults: what is used without Whistle."""
     vs = model_versions(s, persona_id)
     act = next((v for v in vs if v.status == "active"), None)
+    if act is not None and act.weights["accepted"].get("rating"):
+        mae = act.report["rating"]["loo_mae"]["fitted"]
+        return Model(act.version, dict(act.weights["rating"]), "fitted", mae, act.note or "")
     base = default_weights(cfg)
-    if act is not None:
-        w = act.weights
-        st = {t: "fitted" if w["accepted"][t] else "default" for t in base}
-        ws = {t: dict(w[t]) if w["accepted"][t] else base[t] for t in base}
-        kind = "fitted" if w["accepted"]["rating"] else "default"
-        return Model(act.version, ws, st, act.report["rating"]["loo_mae"][kind], act.note or "")
-    dflt = {t: "default" for t in base}
     for v in vs:  # no active fit: the defaults' measured error is still the honest interval
         mae = ((v.report.get("rating") or {}).get("loo_mae") or {}).get("default")
         if mae is not None:
-            return Model(None, base, dflt, float(mae), "")
-    return Model(None, base, dflt, None, "")
+            return Model(None, base, "default", float(mae))
+    return Model(None, base, "default", None)
+
+
+def model_for(
+    s: Session, persona: Persona, cfg: PersonaRatingTaxonomy, tax: PersonaTaxonomy,
+    whistle: str | None = None,
+) -> Model:  # fmt: skip
+    """The Whistle calibration without this film (`whistle` = its slug), else the persona's."""
+    cal = wh.active(s)
+    use = cal.without(whistle, tax.language_weights(persona), cfg) if cal else None
+    if cal is None or use is None:
+        return persona_model(s, persona.id, cfg)
+    note = f"Learned from {len(cal.films) - use.left_out} films with a Whistle score"
+    note += ", without this film's own." if use.left_out else "."
+    return Model(cal.version, use.weights, "whistle", cal.mae, note, use.level, use.peers)
 
 
 # --------------------------------------------------------------------------------------------
@@ -418,7 +448,6 @@ def similar_films(
                 "year": g.year,
                 "language": g.language,
                 "rating": r,
-                "hit_label": g.hit_label,
                 "similarity": _r(sim),
                 "why": why,
                 "poster_url": None,
@@ -562,32 +591,6 @@ def split_of(audiences: Sequence[Scored], cfg: PersonaRatingTaxonomy) -> dict[st
     }
 
 
-def disagreement(
-    value: float, base: float, p_hit: float, base_hit: float, breakdown: Sequence[dict[str, Any]],
-    cfg: PersonaRatingTaxonomy,
-) -> dict[str, Any] | None:  # fmt: skip
-    """Set when the rating leans one way from the audience's average and the hit chance the
-    other, with the terms behind each."""
-    dr, dh = value - base, p_hit - base_hit
-    d = cfg.disagreement
-    if dr * dh >= 0 or abs(dr) < d.rating or abs(dh) < d.hit:
-        return None
-
-    def top(key: str, up: bool) -> str:
-        t = max(breakdown, key=lambda x: (x[key] or 0) * (1 if up else -1))
-        return str(t["label"]).lower()
-
-    a, b = ("above", "below") if dr > 0 else ("below", "above")
-    return {
-        "rating_vs_base": _r(dr, 2),
-        "hit_vs_base": _r(dh, 2),
-        "text": f"The rating is {a} this audience's average ({dr:+.2f}, mostly "
-        f"{top('points', dr > 0)}) while the hit chance is {b} it ({dh * 100:+.0f} points, mostly "
-        f"{top('logit', dh > 0)}). A rating is how much people who saw it liked it; a hit also "
-        "needs enough people to go.",
-    }
-
-
 # --------------------------------------------------------------------------------------------
 # One film, one persona
 # --------------------------------------------------------------------------------------------
@@ -616,7 +619,7 @@ def _mode(subject: Subject, persona: Persona, version: PersonaVersion | None, be
         and f is not None
         and film_in(f, persona)
         and version.window_start <= f.release < version.as_of
-        and (truth(f, lens.tax)[0] is not None or f.hit_label)
+        and truth(f, lens.tax)[0] is not None
     ):
         return "release", (
             "This film's own outcome is in the audience's data, so only what was known before "
@@ -639,7 +642,7 @@ def rate(
     with lens.sf() as s:
         subject = subject or movie_facts(s, movie_id, lens)
         version = ps.latest(s, persona_id)
-        model = model_for(s, persona_id, lens.cfg)
+        model = model_for(s, persona, lens.cfg, lens.tax, subject.whistle)
     if version is None:
         raise NotRatable(f"{persona.label} has not been built yet: run `amm persona rebuild`")
     mode, why = _mode(subject, persona, version, before_release, lens)
@@ -648,6 +651,8 @@ def rate(
         "persona_version": version.id,
         "model": model.version,
         "mae": model.mae,
+        "level": model.level,
+        "weights": model.weights,
         "facts": f.to_json(),
         "mode": mode,
         "taxonomies": [persona_rating_hash(), lens.tax.version, archetypes_hash()],
@@ -670,9 +675,13 @@ def rate(
         as_of = min(f.release, lens.today)
         traits = ps.persona_traits(lens.prepared(as_of), lens.tax, persona, lens.history(as_of))
     else:
-        traits = without_entity(version.traits, subject.entity, lens.tax)
+        traits = version.traits
+    traits = without_entity(traits, subject.entity, lens.tax)
     if traits["base"]["rating"].get("weighted") is None:
         raise NotRatable(f"Too few rated {persona.label} films before {as_of} to rate this one.")
+    if model.level is not None:
+        b = traits["base"]
+        traits = {**traits, "base": {**b, "rating": {**b["rating"], "weighted": model.level}}}
     result, inputs = _compute(lens, subject, persona, traits, as_of, model)
     result["basis"] = {"mode": mode, "why": why, "as_of": as_of.isoformat()}
     result["persona"] = {
@@ -693,7 +702,6 @@ def rate(
         "rating": result["rating"]["value"],
         "low": result["rating"]["low"],
         "high": result["rating"]["high"],
-        "p_hit": result["hit"]["hit"],
         "result": json.loads(json.dumps(result, default=str)),
         "inputs": json.loads(json.dumps(inputs, default=str)),
         "computed_at": datetime.now(UTC),
@@ -739,12 +747,10 @@ def _compute(
     base = float(traits["base"]["rating"]["weighted"])
     points = sum(a.share * a.points for a in audiences)
     value = min(10.0, max(1.0, points))
-    eta = sum(a.share * a.eta for a in audiences)
-    probs = hit_probs(eta, audiences[0].shares)
-    base_p = audiences[0].shares
     rated = rated_films(persona, as_of, sur.films, tax)
     mae = model.mae if model.mae is not None else 0.8 * float(traits["base"]["rating"]["sd"])
     half = cfg.interval_k * mae
+    peers = [r for _, r in rated] if model.peers is None else model.peers
     pooled = FilmTerms(traits, f, market, cfg, tax, None, people)
     loves, dislikes = love_and_dislike(breakdown, cfg)
     sims = similar_films(subject, rated, lens)
@@ -757,6 +763,7 @@ def _compute(
         "model": {
             "version": model.version,
             "status": model.status,
+            "note": model.note,
             "mae": _r(mae),
             "craft": None if est is None else est["status"],
         },
@@ -767,13 +774,11 @@ def _compute(
             "high": round(min(10.0, value + half), 1),
             "base": _r(base),
             "total": _r(points),
-            "percentile": percentile([r for _, r in rated], value),
-            "films": len(rated),
+            "scale": "imdb" if model.peers is None else "whistle",
+            "percentile": percentile(peers, value),
+            "films": len(peers),
             "clamped": abs(points - value) > 1e-9,
         },
-        "hit": {k: _r(probs[k]) for k in CLASSES}
-        | {"base": {k: _r(base_p[k]) for k in CLASSES}, "films": traits["base"]["hit"]["n"]},
-        "disagreement": disagreement(value, base, probs["hit"], base_p["hit"], breakdown, cfg),
         "breakdown": breakdown,
         "gate": {
             "factor": _r(pooled.gate()),
@@ -789,7 +794,6 @@ def _compute(
                 "status": "ok",
                 "posts": segs[a.id]["posts"] if a.id in segs else None,
                 "rating": round(a.rating, 1),
-                "hit": _r(a.probs["hit"]),
                 "difference": _r(a.rating - value, 2),
             }
             for a in audiences
@@ -802,7 +806,6 @@ def _compute(
                 "status": "not_enough_data",
                 "posts": b.get("posts", 0),
                 "rating": None,
-                "hit": None,
                 "difference": None,
             }
             for k, b in segs.items()
@@ -833,9 +836,8 @@ def _compute(
                 "id": a.id,
                 "share": a.share,
                 "rating": a.points,
-                "logit": a.eta,
                 "gate": a.gate,
-                "terms": {t.id: {"rating": _r(t.rating), "logit": _r(t.hit)} for t in a.terms},
+                "terms": {t.id: _r(t.rating) for t in a.terms},
             }
             for a in audiences
         ],
@@ -871,7 +873,6 @@ def across(
                 "status": "ok",
                 "persona": r["persona"],
                 "rating": r["rating"],
-                "hit": r["hit"],
                 "hype": {k: r["hype"][k] for k in ("expected", "delivered", "verdict")},
                 "model": r["model"],
                 "basis": r["basis"],

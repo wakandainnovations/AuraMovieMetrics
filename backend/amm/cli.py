@@ -924,7 +924,7 @@ def persona_rate(
     ),
     refresh: bool = typer.Option(False, "--refresh", help="Recompute a stored result."),
 ) -> None:
-    """A film's rating and hit chance under a persona, term by term."""
+    """A film's rating under a persona, term by term, against its Whistle."""
     from amm.core.db import _session_factory
     from amm.services import persona_rating as pr
 
@@ -932,16 +932,18 @@ def persona_rate(
     try:
         with lens.sf() as s:
             subject = pr.movie_facts(s, movie, lens)
+        real = subject.outlook["truth"]["best"]
+        if real:
+            console.print(f"Real rating: {real['value']} ({real['label']}, {real['why']})")
         ids = [persona] if persona else [p.id for p in lens.tax.enabled]
         for pid in ids:
             r = pr.rate(
                 lens, movie, pid, before_release=before_release, refresh=refresh, subject=subject
             )
-            x, h = r["rating"], r["hit"]
+            x = r["rating"]
             console.print(
                 f"[bold]{r['persona']['label']}[/] {x['value']} ({x['low']}-{x['high']}), "
-                f"percentile {x['percentile']}; hit {h['hit']:.0%} / average {h['avg']:.0%} / "
-                f"flop {h['flop']:.0%} (base hit {h['base']['hit']:.0%})"
+                f"percentile {x['percentile']}, {r['model']['status']} weights"
             )
             console.print(f"  base {x['base']:.2f}")
             for t in r["breakdown"]:
@@ -967,7 +969,7 @@ def persona_fit(
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD (default today)."),
     activate: bool = typer.Option(False, "--activate", help="Activate what beats the base rate."),
 ) -> None:
-    """Fit the rating and hit weights on the persona's rated films (takes minutes)."""
+    """Fit the rating weights on the persona's rated films (takes minutes)."""
     from datetime import date
 
     from amm.core.db import _session_factory
@@ -984,8 +986,7 @@ def persona_fit(
     )
     for v in vs:
         console.print(f"[bold]#{v.id} {v.version}[/]: {v.status}")
-        for t in ("rating", "hit"):
-            console.print(f"  {t}: {v.report[t]['why']}")
+        console.print(f"  {v.report['rating']['why']}")
         console.print(f"  hype: {v.report['hype_effect']['text']}")
         if activate and v.status == "proposed":
             with lens.sf.begin() as s:
@@ -1016,6 +1017,104 @@ def persona_rollback(persona: str = typer.Argument(..., help="Persona id.")) -> 
     with session_scope() as s:
         pfit.rollback(s, persona)
     console.print(f"[green]✓[/] {persona}: the default weights are used")
+
+
+whistle_app = typer.Typer(
+    help="Whistle, the score every rating is judged against: read it, fit to it.",
+    no_args_is_help=True,
+)
+app.add_typer(whistle_app, name="whistle")
+
+
+@whistle_app.command("sync")
+def whistle_sync(
+    feed: str | None = typer.Option(None, "--feed", help="Address or file (AMM_WHISTLE_FEED)."),
+) -> None:
+    """Read whistle-site's scores."""
+    from amm.core.db import _session_factory
+    from amm.services import whistle as wh
+
+    try:
+        res = wh.sync(_session_factory(), feed)
+    except wh.FeedError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(2) from None
+    console.print(
+        f"[green]✓[/] {res['films']} films, {res['scored']} with a score, "
+        f"as of {res['generated_at']}"
+    )
+
+
+@whistle_app.command("fit")
+def whistle_fit(
+    activate: bool = typer.Option(False, "--activate", help="Use it if it is accepted."),
+) -> None:
+    """Fit the ratings to every scored film and test them leave-one-out (about 1 minute)."""
+    from amm.core.db import _session_factory
+    from amm.services import persona_rating as pr
+    from amm.services import whistle_fit as wf
+
+    lens = pr.Lens(_session_factory())
+    v = wf.fit(lens, "cli", lambda f, m: console.print(f"  [dim]{f:4.0%}[/] {m}"))
+    console.print(f"[bold]#{v.id} {v.version}[/]: {v.status}\n  {v.report['why']}")
+    for x in v.report["skipped"]:
+        console.print(f"  [yellow]•[/] {x}")
+    for k, q in (v.report.get("languages") or {}).items():
+        console.print(
+            f"  {k}: {q['n']} films, level {q['level']}, miss {q['mae']} "
+            f"(without Whistle {q['plain_mae']})"
+        )
+    if activate and v.status == "proposed":
+        with lens.sf.begin() as s:
+            wf.activate(s, v.id)
+        console.print(f"  [green]✓[/] activated #{v.id}")
+
+
+@whistle_app.command("activate")
+def whistle_activate(version: int = typer.Argument(..., help="Model version id.")) -> None:
+    from amm.core.db import session_scope
+    from amm.services import whistle_fit as wf
+
+    with session_scope() as s:
+        try:
+            v = wf.activate(s, version)
+        except ValueError as exc:
+            console.print(f"[red]✗[/] {exc}")
+            raise typer.Exit(2) from None
+        console.print(f"[green]✓[/] {v.version} is active")
+
+
+@whistle_app.command("rollback")
+def whistle_rollback() -> None:
+    """Back to ratings that did not learn from Whistle."""
+    from amm.core.db import session_scope
+    from amm.services import whistle_fit as wf
+
+    with session_scope() as s:
+        wf.rollback(s)
+    console.print("[green]✓[/] the Whistle calibration is off")
+
+
+@whistle_app.command("status")
+def whistle_status() -> None:
+    """How close the predictions come to Whistle, film by film."""
+    from amm.core.db import session_scope
+    from amm.services import whistle_fit as wf
+
+    with session_scope() as s:
+        d = wf.status(s)
+    console.print(f"{d['scored']} scored films, {d['new_since_fit']} not in the calibration")
+    if d["calibration"] is None:
+        console.print("Never fitted: run `amm whistle fit`")
+        return
+    rep = d["calibration"]["report"]
+    console.print(f"[bold]{d['calibration']['version']}[/] {d['calibration']['status']}")
+    console.print(f"  {rep['why']}")
+    for f in sorted(rep.get("films") or [], key=lambda f: abs(f["miss"])):
+        console.print(
+            f"  {f['predicted']:4.1f} vs {f['whistle']:4.1f}  {f['miss']:+.2f}  "
+            f"{f['title']} [dim]({f['language']})[/]"
+        )
 
 
 @persona_app.command("schedule")

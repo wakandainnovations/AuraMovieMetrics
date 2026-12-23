@@ -735,6 +735,24 @@ class LlmCall(Base, TimestampMixin):
     __table_args__ = (Index("ix_llm_calls_created_at", "created_at"),)
 
 
+class WhistleScore(Base):
+    """The latest audience score of a film on whistle-site, in percent (services/whistle.py): the
+    target every rating is judged against. Null until enough people have posted."""
+
+    __tablename__ = "whistle_scores"
+
+    slug: Mapped[str] = mapped_column(String(160), primary_key=True)
+    aura_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    aura_name: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    aka: Mapped[list[Any]] = mapped_column(server_default="[]")
+    language: Mapped[str] = mapped_column(String(32))
+    release_date: Mapped[date | None] = mapped_column(Date)
+    score: Mapped[float | None] = mapped_column(Float)
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 ALL_TABLES = sorted(Base.metadata.tables)
 
 
@@ -851,7 +869,6 @@ class PersonaRating(Base):
     rating: Mapped[float] = mapped_column(Float)
     low: Mapped[float] = mapped_column(Float)
     high: Mapped[float] = mapped_column(Float)
-    p_hit: Mapped[float] = mapped_column(Float)
     result: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     inputs: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     computed_at: Mapped[datetime] = mapped_column(

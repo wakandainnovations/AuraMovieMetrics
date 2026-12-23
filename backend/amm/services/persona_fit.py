@@ -1,12 +1,14 @@
 """Fits a persona's term weights on the films it already rated (P25).
 
-- Backtest: for every rated or hit-labelled film in the window, the persona's traits are computed
+- Backtest: for every rated film in the window, the persona's traits are computed
   from films and posts **before its release day**, and the same term code as a live rating gives
   its unweighted terms. Its own outcome never enters its own terms.
 - Fit: the terms' weights by ridge towards the YAML defaults, within [0, max_weight]. Craft is not
   fitted (these films were not analysed); an average film is assumed.
-- Judgement: leave-one-out error of base rate alone, defaults and fit. A target's fit is accepted
+- Judgement: leave-one-out error of base rate alone, defaults and fit. A fit is accepted
   only when it beats the base rate by the YAML margin; a rejected one keeps the defaults.
+
+The Whistle calibration (services/whistle_fit.py) takes precedence over these fits when active.
 """
 
 from __future__ import annotations
@@ -18,7 +20,6 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import numpy as np
-from scipy.optimize import minimize
 from sqlalchemy.orm import Session
 
 from amm.db.models import ModelVersion
@@ -26,6 +27,7 @@ from amm.services import persona_capture as cap
 from amm.services import personas as ps
 from amm.services.persona_market import surround
 from amm.services.persona_rating import KIND, Lens, model_versions
+from amm.services.persona_ridge import Array, fit_rating
 from amm.services.persona_signals import composite_weights, film_in
 from amm.services.persona_source import (
     Film,
@@ -42,14 +44,10 @@ from amm.services.persona_source import (
     window,
 )
 from amm.services.persona_terms import (
-    CLASSES,
-    TARGETS,
     FilmTerms,
-    base_shares,
     default_weights,
     facts_of,
     features,
-    logit,
     percentile,
 )
 from amm.services.persona_traits import _r
@@ -123,11 +121,9 @@ class Case:
     """One historical film: its terms as of its release, and what happened."""
 
     film: Film
-    x: dict[str, dict[str, float]]  # target → term → unweighted value
+    x: dict[str, float]  # term → unweighted value
     base: float  # the persona's rating base rate then
-    shares: dict[str, float]  # … and its hit / average / flop shares
-    rating: float | None
-    label: str | None
+    rating: float
     weight: float  # review-bombed films count less, languages by market size
     bombed: bool
     expected: float | None  # hype level, 0-1
@@ -137,7 +133,7 @@ class Case:
 def backtest(
     lens: Lens, personas: Sequence[Persona], as_of: date, progress: Progress | None = None
 ) -> dict[str, list[Case]]:
-    """Every persona's films with an outcome, each with the terms known on the eve of release."""
+    """Every persona's rated films, each with the terms known on the eve of release."""
     tl = Timeline(lens, as_of)
     sur, tax, cfg = lens.surroundings, lens.tax, lens.cfg
     start, _ = window(as_of, tax.window_years)
@@ -145,7 +141,7 @@ def backtest(
     now = tl.prepare(as_of, list(personas))
     bombed = {p.id: set(ps.bombed(now.data, tax, p)) for p in personas}
     for f in tl.films:
-        if f.release < start or (truth(f, tax)[0] is None and f.hit_label not in CLASSES):
+        if f.release < start or truth(f, tax)[0] is None:
             continue
         for p in personas:
             if film_in(f, p):
@@ -161,7 +157,8 @@ def backtest(
         lens.forget(day)
         for p, f in pairs:
             tr = traits[p.id]
-            if tr["base"]["rating"].get("weighted") is None or not tr["base"]["hit"].get("counts"):
+            rating = truth(f, tax)[0]
+            if tr["base"]["rating"].get("weighted") is None or rating is None:
                 continue
             facts = facts_of(f, lens.tags.get(f.key), cfg)
             m = surround(facts, f.key, sur, p, tr, hist, lens.atax)
@@ -170,9 +167,7 @@ def backtest(
                     film=f,
                     x=features(FilmTerms(tr, facts, m, cfg, tax)),
                     base=float(tr["base"]["rating"]["weighted"]),
-                    shares=base_shares(tr),
-                    rating=truth(f, tax)[0],
-                    label=f.hit_label if f.hit_label in CLASSES else None,
+                    rating=rating,
                     weight=tax.rating_bombing.weight if f.key in bombed[p.id] else 1.0,
                     bombed=f.key in bombed[p.id],
                     expected=(m.hype or {}).get("level"),
@@ -190,79 +185,26 @@ def backtest(
 
 
 # --------------------------------------------------------------------------------------------
-# The two models
+# The model
 # --------------------------------------------------------------------------------------------
-Array = np.ndarray[Any, Any]
-
-
-def _penalty(X: Array, w: Array, films: float) -> Array:
-    """Ridge strength per term: `films` average films' worth of its own spread."""
-    return np.asarray(films * (w[:, None] * X * X).sum(0) / max(float(w.sum()), 1e-9))
-
-
-def fit_rating(X: Array, y: Array, w: Array, d: Array, cfg: PersonaRatingTaxonomy) -> Array:
-    """argmin Σ w (y - X b)² + λ (b - d)², 0 ≤ b ≤ max. A term that is always 0 stays put."""
-    lam = _penalty(X, w, cfg.fit.ridge_films)
-    H = (w[:, None] * X).T @ X + np.diag(lam)
-    g = (w[:, None] * X).T @ y + lam * d
-    b = d.copy()
-    live = np.diag(H) > 1e-12
-    for _ in range(500):
-        old = b.copy()
-        for k in np.flatnonzero(live):
-            r = g[k] - H[k] @ b + H[k, k] * b[k]
-            b[k] = min(cfg.max_weight, max(0.0, r / H[k, k]))
-        if float(np.abs(b - old).max(initial=0.0)) < 1e-9:
-            break
-    return b
-
-
-def class_probs(eta: Array, cuts: Array) -> Array:
-    """(n, 3) in CLASSES order; `cuts` = logits of flop and of flop-or-average per film."""
-    lo = 1 / (1 + np.exp(-(cuts[:, 0] - eta)))
-    hi = 1 / (1 + np.exp(-(cuts[:, 1] - eta)))
-    return np.asarray(np.clip(np.stack([1 - hi, hi - lo, lo], axis=1), 1e-9, 1.0))
-
-
-def fit_hit(X: Array, y: Array, cuts: Array, w: Array, d: Array,
-            cfg: PersonaRatingTaxonomy) -> Array:  # fmt: skip
-    """The ordered-logit weights: likelihood plus the same ridge towards the defaults."""
-    # a film carries p(1-p) ≈ 0.25 of information per squared logit
-    lam = 0.25 * _penalty(X, w, cfg.fit.ridge_films)
-    live = np.flatnonzero((X * X).sum(0) > 1e-12)
-    if not len(live):
-        return d.copy()
-    Z = X[:, live]
-    rest = X @ d - Z @ d[live]
-
-    def loss(b: Array) -> float:
-        p = class_probs(rest + Z @ b, cuts)[np.arange(len(y)), y]
-        return float(-(w * np.log(p)).sum() + 0.5 * (lam[live] * (b - d[live]) ** 2).sum())
-
-    res = minimize(loss, d[live], method="L-BFGS-B", bounds=[(0.0, cfg.max_weight)] * len(live))
-    out = d.copy()
-    out[live] = res.x
-    return out
-
-
 def _wmean(v: Array, w: Array) -> float:
     return float((v * w).sum() / w.sum())
 
 
-def _matrix(cases: Sequence[Case], target: str) -> Array:
-    return np.array([[c.x[target][k] for k in FITTED] for c in cases], dtype=float)
+def _matrix(cases: Sequence[Case]) -> Array:
+    return np.array([[c.x[k] for k in FITTED] for c in cases], dtype=float)
 
 
 def judge_rating(cases: Sequence[Case], d: Array, cfg: PersonaRatingTaxonomy) -> dict[str, Any]:
-    use = [c for c in cases if c.rating is not None]
+    use = cases
     out: dict[str, Any] = {"n": len(use), "accepted": False}
     if len(use) < cfg.fit.min_films:
         return out | {
             "status": "insufficient",
             "why": f"{len(use)} rated films with traits; {cfg.fit.min_films} needed.",
         }
-    X = _matrix(use, "rating")
-    y = np.array([float(c.rating or 0) - c.base for c in use])
+    X = _matrix(use)
+    y = np.array([c.rating - c.base for c in use])
     w = np.array([c.weight for c in use])
     loo = np.array(
         [
@@ -292,61 +234,18 @@ def judge_rating(cases: Sequence[Case], d: Array, cfg: PersonaRatingTaxonomy) ->
     }
 
 
-def judge_hit(cases: Sequence[Case], d: Array, cfg: PersonaRatingTaxonomy) -> dict[str, Any]:
-    use = [c for c in cases if c.label is not None]
-    out: dict[str, Any] = {"n": len(use), "accepted": False}
-    if len(use) < cfg.fit.min_films:
-        return out | {
-            "status": "insufficient",
-            "why": f"{len(use)} hit-labelled films with traits; {cfg.fit.min_films} needed.",
-        }
-    X = _matrix(use, "hit")
-    y = np.array([CLASSES.index(str(c.label)) for c in use])
-    w = np.array([c.weight for c in use])
-    cuts = np.array(
-        [[logit(c.shares["flop"]), logit(c.shares["flop"] + c.shares["avg"])] for c in use]
-    )
-    n = np.arange(len(use))
-    loo = np.array(
-        [
-            X[i]
-            @ fit_hit(np.delete(X, i, 0), np.delete(y, i), np.delete(cuts, i, 0), np.delete(w, i),
-                      d, cfg)
-            for i in n
-        ]
-    )  # fmt: skip
-    ll, acc = {}, {}
-    for k, eta in (("base", np.zeros(len(use))), ("default", X @ d), ("fitted", loo)):
-        p = class_probs(eta, cuts)
-        ll[k] = _wmean(-np.log(p[n, y]), w)
-        acc[k] = _wmean((p.argmax(1) == y).astype(float), w)
-    ok = ll["fitted"] <= ll["base"] - cfg.fit.accept_log_loss and acc["fitted"] >= acc["base"]
-    b = fit_hit(X, y, cuts, w, d, cfg)
-    return out | {
-        "status": "improves" if ok else "rejected",
-        "accepted": ok,
-        "log_loss": {k: _r(v) for k, v in ll.items()},
-        "accuracy": {k: _r(v) for k, v in acc.items()},
-        "weights": dict(zip(FITTED, (round(float(v), 4) for v in b), strict=True)),
-        "why": f"Leave-one-out log loss {ll['fitted']:.3f} against {ll['base']:.3f} for the base "
-        f"shares (defaults {ll['default']:.3f}); accuracy {acc['fitted']:.0%} against "
-        f"{acc['base']:.0%}; {len(use)} films. "
-        + ("Accepted." if ok else "Not better by enough, so the default weights stay."),
-    }
-
-
 # --------------------------------------------------------------------------------------------
 # Does hype cost rating?
 # --------------------------------------------------------------------------------------------
 def hype_effect(cases: Sequence[Case], cfg: PersonaRatingTaxonomy) -> dict[str, Any]:
     """Slope of the rating residual on the expected level (0 to 1), with a bootstrap interval.
     Craft is unknown for these films, so this says what expectation did to films on average."""
-    use = [c for c in cases if c.rating is not None and c.expected is not None]
+    use = [c for c in cases if c.expected is not None]
     out: dict[str, Any] = {"n": len(use)}
     if len(use) < cfg.fit.min_films:
         return out | {"status": "insufficient", "text": f"{len(use)} films with an expected level."}
     x = np.array([float(c.expected or 0) for c in use])
-    y = np.array([float(c.rating or 0) - c.base for c in use])
+    y = np.array([c.rating - c.base for c in use])
 
     def slope(i: Array) -> float:
         a = x[i] - x[i].mean()
@@ -371,11 +270,11 @@ def hype_penalties(cases: Sequence[Case], cfg: PersonaRatingTaxonomy, top: int =
                    ) -> list[dict[str, Any]]:  # fmt: skip
     """The films that fell furthest below their expectation. A sanity check, not an input: the
     delivered level here is the real rating's place among this audience's ratings."""
-    rated = [c for c in cases if c.rating is not None and c.expected is not None]
-    vals = [float(c.rating or 0) for c in rated]
+    rated = [c for c in cases if c.expected is not None]
+    vals = [c.rating for c in rated]
     rows = []
     for c in rated:
-        got = float(percentile(vals, float(c.rating or 0)) or 0) / 100
+        got = float(percentile(vals, c.rating) or 0) / 100
         gap = float(c.expected or 0) - got - cfg.hype.dead_zone
         if gap > 0:
             rows.append(
@@ -387,7 +286,7 @@ def hype_penalties(cases: Sequence[Case], cfg: PersonaRatingTaxonomy, top: int =
                     "rating": c.rating,
                     "expected": _r(c.expected),
                     "delivered": _r(got),
-                    "penalty": _r(-min(cfg.hype.cap, gap) * cfg.weights.rating["disappointment"]),
+                    "penalty": _r(-min(cfg.hype.cap, gap) * cfg.weights["disappointment"]),
                     "gap": _r(gap),
                 }
             )
@@ -400,16 +299,13 @@ def hype_penalties(cases: Sequence[Case], cfg: PersonaRatingTaxonomy, top: int =
 # --------------------------------------------------------------------------------------------
 def report_of(cases: Sequence[Case], cfg: PersonaRatingTaxonomy) -> dict[str, Any]:
     d = default_weights(cfg)
-    vec = {t: np.array([d[t][k] for k in FITTED], dtype=float) for t in TARGETS}
+    vec = np.array([d[k] for k in FITTED], dtype=float)
     return {
-        "rating": judge_rating(cases, vec["rating"], cfg),
-        "hit": judge_hit(cases, vec["hit"], cfg),
+        "rating": judge_rating(cases, vec, cfg),
         "films": len(cases),
         "bombed": sum(1 for c in cases if c.bombed),
         "with_posts": sum(1 for c in cases if c.posts),
-        "term_coverage": {
-            t: {k: sum(1 for c in cases if abs(c.x[t][k]) > 1e-9) for k in FITTED} for t in TARGETS
-        },
+        "term_coverage": {k: sum(1 for c in cases if abs(c.x[k]) > 1e-9) for k in FITTED},
         "hype_effect": hype_effect(cases, cfg),
         "hype_penalties": hype_penalties(cases, cfg),
     }
@@ -423,7 +319,7 @@ def fit(
     note: str | None = None,
     progress: Progress | None = None,
 ) -> list[ModelVersion]:
-    """One new model version per persona: `proposed` when a target's fit is accepted, else
+    """One new model version per persona: `proposed` when the fit is accepted, else
     `rejected` (kept for its report; it cannot be activated)."""
     cfg = lens.cfg
     personas = [lens.persona(x) for x in persona_ids or [p.id for p in lens.tax.enabled]]
@@ -434,18 +330,23 @@ def fit(
     with lens.sf.begin() as s:
         for p in personas:
             rep = report_of(cases[p.id], cfg)
-            acc = {t: bool(rep[t]["accepted"]) for t in TARGETS}
-            d = default_weights(cfg)
-            weights: dict[str, Any] = {"persona": p.id, "accepted": acc}
-            for t in TARGETS:
-                weights[t] = rep[t]["weights"] if acc[t] else d[t]
-            few = all(rep[t]["status"] == "insufficient" for t in TARGETS)
+            r = rep["rating"]
+            acc, d = bool(r["accepted"]), default_weights(cfg)
+            weights = {
+                "persona": p.id,
+                "accepted": {"rating": acc},
+                "rating": r["weights"] if acc else d,
+            }
             mv = ModelVersion(
                 kind=KIND,
                 version=f"pr-{p.id}-{stamp}"[:48],
-                status="proposed" if any(acc.values()) else "insufficient" if few else "rejected",
+                status="proposed"
+                if acc
+                else "insufficient"
+                if r["status"] == "insufficient"
+                else "rejected",
                 weights=weights,
-                baseline=d,
+                baseline={"rating": d},
                 report={
                     **rep,
                     "as_of": on.isoformat(),
@@ -470,7 +371,7 @@ def activate(s: Session, version_id: int) -> ModelVersion:
     mv = s.get(ModelVersion, version_id)
     if mv is None or mv.kind != KIND:
         raise ValueError(f"no persona rating version {version_id}")
-    if not any(mv.weights["accepted"].values()):
+    if not mv.weights["accepted"].get("rating"):
         raise ValueError(f"version {mv.version} did not beat the base rate; the defaults stay")
     for v in model_versions(s, mv.weights["persona"]):
         if v.status == "active" and v.id != mv.id:
@@ -494,8 +395,8 @@ def version_view(v: ModelVersion) -> dict[str, Any]:
         "version": v.version,
         "status": v.status,
         "persona": v.weights["persona"],
-        "accepted": v.weights["accepted"],
-        "weights": {t: v.weights[t] for t in TARGETS},
+        "accepted": bool(v.weights["accepted"].get("rating")),
+        "weights": v.weights["rating"],
         "n_samples": v.n_samples,
         "report": v.report,
         "note": v.note,
@@ -508,7 +409,7 @@ def status(s: Session, persona_id: str, cfg: PersonaRatingTaxonomy) -> dict[str,
     vs = model_versions(s, persona_id)
     act = next((v for v in vs if v.status == "active"), None)
     d = default_weights(cfg)
-    using = {t: "fitted" if act and act.weights["accepted"][t] else "default" for t in TARGETS}
+    using = "fitted" if act and act.weights["accepted"].get("rating") else "default"
     if act:
         text = f"Version {act.version} is active."
     elif not vs:
@@ -526,5 +427,5 @@ def status(s: Session, persona_id: str, cfg: PersonaRatingTaxonomy) -> dict[str,
         "using": using,
         "text": text,
         "terms": list(FITTED),
-        "accept": {"mae": cfg.fit.accept_mae, "log_loss": cfg.fit.accept_log_loss},
+        "accept": {"mae": cfg.fit.accept_mae},
     }
