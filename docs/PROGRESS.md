@@ -32,7 +32,7 @@
 | P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main (`fd765fa`) |
 | P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`458a702`) |
 | P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 4 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`73b76d8`); pre-showcase inputs only: `0ceda97`; Whistle target: branch `p25c-whistle-target` (`1436a13`); accuracy on watched films only: `f5636a7` |
-| P26 | Persona track record (monthly forward checks) | ✅ done, 27 films pending, none scored yet | 2026-12-23 | branch `p26-track-record` → main (`COMMIT`) |
+| P26 | Persona track record (monthly forward checks) | ✅ done, 27 films pending, none scored yet | 2026-12-23 | branch `p26-track-record` → main (`30766aa`) |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
 
@@ -310,7 +310,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
-### P26 — Persona track record (2026-12-23, `COMMIT`)
+### P26 — Persona track record (2026-12-23, `30766aa`)
 
 **Built**
 - `taxonomy/forward.yaml` (+ `.py`), `services/persona_forward.py` (upcoming films, predict, score, forward training cases, daily `track`), `services/persona_record.py` (maths, months, drift, hits and misses); migration 0020.
