@@ -76,11 +76,7 @@ export function PersonaCompare({
                       <>
                         <strong className="text-lg">
                           {q.data.persona_rating.rating.value.toFixed(1)}
-                        </strong>{' '}
-                        <span className="text-xs text-ink-muted">
-                          {q.data.persona_rating.rating.low.toFixed(1)}–
-                          {q.data.persona_rating.rating.high.toFixed(1)}
-                        </span>
+                        </strong>
                       </>
                     )}
                   </td>

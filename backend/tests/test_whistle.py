@@ -19,6 +19,7 @@ from amm.services import persona_rating as pr
 from amm.services import rating_outlook as ro
 from amm.services import whistle as wh
 from amm.services import whistle_fit as wf
+from amm.services.persona_terms import Facts
 from amm.taxonomy.outlook import load_outlook
 from amm.taxonomy.persona_rating import FITTED, load_persona_rating
 from amm.taxonomy.whistle import load_whistle
@@ -87,6 +88,21 @@ def test_before_the_release_there_is_no_rating() -> None:
     assert wh.rating_of(row, date(2026, 12, 9)) is None
 
 
+def test_unwatched_keeps_only_what_was_announced() -> None:
+    f = Facts(
+        title="A", release=None, language="tamil", genres=["Drama"], leads=["Star A"], runtime=140,
+        has_songs=True, cbfc="UA", cbfc_note="Ours.", tags=[{"id": "x", "weight": 1.0}],
+        themes={"politics": {"strength": 1.0}}, emotions={"joy": 1.0}, scores={"songs": 50},
+        craft_points=-0.4,
+    )  # fmt: skip
+    g = pr.unwatched(f)
+    assert (g.genres, g.leads, g.runtime) == (["Drama"], ["Star A"], 140)
+    assert g.craft_points is None and g.has_songs is None and g.cbfc is None
+    assert not (g.tags or g.themes or g.emotions or g.scores)
+    f.cbfc_note = ""  # the board's own certificate is public
+    assert pr.unwatched(f).cbfc == "UA"
+
+
 # -- the database ----
 def feed(tmp_path: Path, *films: dict[str, Any]) -> str:
     p = tmp_path / "whistle-scores.json"
@@ -141,6 +157,7 @@ def test_whistle_is_the_first_truth_and_the_calibration_leaves_the_film_out(
 ) -> None:
     url = f"/api/movies/{film}/outlook"
     before = client.get(url, params={"persona": "tamil"}).json()
+    assert client.get("/api/whistle").json()["watched"]["n"] == 0  # no Whistle yet
     assert before["truth"]["best"] is None or before["truth"]["best"]["source"] != "whistle"
 
     wh.sync(psf, feed(tmp_path, entry("thee-pidi", 72)))
@@ -169,12 +186,21 @@ def test_whistle_is_the_first_truth_and_the_calibration_leaves_the_film_out(
     o = client.get(url, params={"persona": "tamil"}).json()
     r = o["persona_rating"]
     assert o["truth"]["best"]["value"] == 7.2
-    assert r["model"]["status"] == "whistle" and "without this film's own" in r["model"]["note"]
+    assert r["model"]["status"] == "whistle" and "own score is left out" in r["model"]["note"]
     assert r["rating"]["scale"] == "whistle" and r["rating"]["films"] == 20
     assert r["rating"]["base"] == pytest.approx(  # its own 1.0 is not in it
         wh.level(others, "tamil", TAX.calibration.level_films), abs=1e-3
     )
-    assert client.get("/api/whistle").json()["new_since_fit"] == 0
+    d = client.get("/api/whistle").json()
+    assert d["new_since_fit"] == 0
+    # the accuracy counts only the film we watched, not the 31 of the starting level
+    w = d["watched"]
+    assert (w["n"], w["needed"], w["range"]) == (1, 8, None)
+    assert w["films"][0]["movie_id"] == film
+    assert w["films"][0]["predicted"] == r["rating"]["value"]
+    assert w["mae"] == pytest.approx(abs(r["rating"]["value"] - 7.2), abs=0.01)
+    x = r["rating"]
+    assert x["base"] + x["announced"] + x["watched"] == pytest.approx(x["total"], abs=0.01)
 
     with psf.begin() as s:
         wf.rollback(s)

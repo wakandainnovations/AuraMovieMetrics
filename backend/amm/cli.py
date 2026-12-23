@@ -942,6 +942,10 @@ def persona_rate(
             )
             x = r["rating"]
             console.print(
+                f"[dim]typical film {x['base']:.2f}, announced facts {x['announced']:+.2f}, "
+                f"watching it {x['watched']:+.2f}[/]"
+            )
+            console.print(
                 f"[bold]{r['persona']['label']}[/] {x['value']} ({x['low']}-{x['high']}), "
                 f"percentile {x['percentile']}, {r['model']['status']} weights"
             )
@@ -1097,12 +1101,23 @@ def whistle_rollback() -> None:
 
 @whistle_app.command("status")
 def whistle_status() -> None:
-    """How close the predictions come to Whistle, film by film."""
-    from amm.core.db import session_scope
+    """The accuracy on films we watched, then the test of the starting level."""
+    from amm.core.db import _session_factory, session_scope
+    from amm.services import persona_rating as pr
     from amm.services import whistle_fit as wf
 
     with session_scope() as s:
         d = wf.status(s)
+    w = wf.watched(pr.Lens(_session_factory()))
+    console.print(
+        f"[bold]Accuracy[/]: {w['n']} watched film(s) with a Whistle, average miss "
+        f"{'-' if w['mae'] is None else w['mae']} ({w['needed']} needed to test the likely range)"
+    )
+    for f in w["films"]:
+        console.print(
+            f"  {f['predicted']:4.1f} vs {f['whistle']:4.1f}  {f['miss']:+.2f}  {f['title']}"
+        )
+    console.print("\n[bold]Starting level[/]: guesses for films nobody here has watched")
     console.print(f"{d['scored']} scored films, {d['new_since_fit']} not in the calibration")
     if d["calibration"] is None:
         console.print("Never fitted: run `amm whistle fit`")
