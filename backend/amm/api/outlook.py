@@ -3,6 +3,13 @@ to improve. docs/API.md "Outlook".
 
 * `GET  /api/movies/{id}/outlook`: computed on request from the scorecard, the scenes, the story
   and the active `audience_rating` calibration (see `amm.services.rating_outlook`).
+* `GET  /api/movies/{id}/outlook?persona=<id>&before=release`: the same, plus `persona_rating`:
+  the film under that audience persona (P25, `amm.services.persona_rating`). `before=release`
+  uses only what was known before the release; `refresh=true` recomputes a stored result.
+* `GET  /api/movies/{id}/personas`: the rating under every enabled persona and what differs.
+* `GET  /api/personas/{id}/calibration`: the persona's term weights, fits and their errors;
+  `POST …/calibration/{version_id}/activate` and `POST …/calibration/rollback`. Fitting takes
+  minutes and is a command: `amm persona fit`.
 * `PUT  /api/movies/{id}/outlook/truth`: the film's real IMDb rating and vote count, the target
   the calibration learns from (`imdb_rating: null` clears it).
 * `GET  /api/outlook/calibration`: the active calibration, recent versions and how many rated
@@ -15,24 +22,97 @@ to improve. docs/API.md "Outlook".
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from amm.api.deps import get_session
+from amm.api.deps import get_session, get_sessionmaker
 from amm.api.movies import _get_movie
+from amm.api.personas import _persona
 from amm.db.models import RatingTruth
+from amm.services import persona_fit as fit
+from amm.services import persona_rating as pr
 from amm.services import rating_outlook as ro
+from amm.taxonomy.persona_rating import load_persona_rating
 
 router = APIRouter(tags=["outlook"])
 
 
 @router.get("/movies/{movie_id}/outlook")
-def get_outlook(movie_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
+def get_outlook(
+    movie_id: int,
+    persona: str | None = Query(None, max_length=32),
+    before: Literal["release"] | None = Query(None),
+    refresh: bool = Query(False),
+    session: Session = Depends(get_session),
+    sf: sessionmaker[Session] = Depends(get_sessionmaker),
+) -> dict[str, Any]:
     _get_movie(session, movie_id)
-    return ro.outlook(session, movie_id)
+    if persona is None:
+        return ro.outlook(session, movie_id)
+    p = _persona(persona)
+    lens = pr.Lens(sf)
+    try:
+        subject = pr.movie_facts(session, movie_id, lens)
+        r = pr.rate(
+            lens,
+            movie_id,
+            p.id,
+            before_release=before == "release",
+            refresh=refresh,
+            subject=subject,
+        )
+    except pr.NotRatable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return subject.outlook | {"persona_rating": r}
+
+
+@router.get("/movies/{movie_id}/personas")
+def get_movie_personas(
+    movie_id: int,
+    before: Literal["release"] | None = Query(None),
+    refresh: bool = Query(False),
+    session: Session = Depends(get_session),
+    sf: sessionmaker[Session] = Depends(get_sessionmaker),
+) -> dict[str, Any]:
+    _get_movie(session, movie_id)
+    try:
+        return pr.across(pr.Lens(sf), movie_id, before_release=before == "release", refresh=refresh)
+    except pr.NotRatable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/personas/{persona_id}/calibration")
+def get_persona_calibration(
+    persona_id: str, session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    p = _persona(persona_id)
+    return fit.status(session, p.id, load_persona_rating()) | {"label": p.label}
+
+
+@router.post("/personas/{persona_id}/calibration/rollback")
+def rollback_persona_calibration(
+    persona_id: str, session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    p = _persona(persona_id)
+    fit.rollback(session, p.id)
+    return fit.status(session, p.id, load_persona_rating()) | {"label": p.label}
+
+
+@router.post("/personas/{persona_id}/calibration/{version_id}/activate")
+def activate_persona_calibration(
+    persona_id: str, version_id: int, session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    p = _persona(persona_id)
+    if version_id not in {v.id for v in pr.model_versions(session, p.id)}:
+        raise HTTPException(status_code=404, detail=f"No version {version_id} of {p.label}")
+    try:
+        fit.activate(session, version_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return fit.status(session, p.id, load_persona_rating()) | {"label": p.label}
 
 
 class TruthIn(BaseModel):

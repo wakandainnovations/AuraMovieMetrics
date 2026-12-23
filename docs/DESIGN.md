@@ -342,6 +342,9 @@ axe (WCAG 2 A/AA, 2.1 A/AA) in both themes (`e2e/screening-v2.spec.ts`).
 | `Avatar` | Face thumbnail or initials, lead badge (crown for #1), speaking pulse |
 | `Menu` (+ `MenuItem/CheckboxItem/RadioGroup/RadioItem/Label/Separator`) | Radix DropdownMenu on `surface-3`; used for the timeline's Tracks and Follow menus and the panel `…` menus |
 
+Audience picker (P25): `src/features/outlook/persona-select.tsx`, an editable ARIA combobox (arrows,
+Home / End, type to filter, Enter, Escape; focus stays in the input). Used by Outlook and Compare.
+
 Library-specific pieces live in `src/features/library/`: `MovieCard`, `MoviePoster` (TMDB art, or
 generated key art from the movie's dominant emotions), `EmotionMix` (stacked share bar + legend),
 `StatusBadge`, `AnalyzeDialog`.

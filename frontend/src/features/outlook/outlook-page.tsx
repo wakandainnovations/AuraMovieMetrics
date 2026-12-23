@@ -19,21 +19,39 @@ import { Moments, ReportSection } from '@/features/report/report-ui';
 import {
   useCandidates,
   useOutlook,
+  usePersonaOutlook,
+  usePersonas,
   useSetTruth,
   type Expectation,
   type Finding,
   type Improvement,
   type Outlook,
+  type PersonaImprovement,
   type RatingEstimate,
   type Strength,
 } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useUiStore } from '@/lib/store';
+
+import { PersonaSelect, type AudienceOption } from './persona-select';
+import {
+  AcrossAudiences,
+  Breakdown,
+  HypeGauge,
+  PersonaHeadline,
+  SegmentStrip,
+  SimilarFilms,
+  Tastes,
+} from './persona-view';
 
 /* /movies/:id/outlook (P22): the film's IMDb-style audience rating with its range and how it was
  * mapped (provisional until films with real ratings calibrate it), the ranked fixes with their
  * estimated rating gain and timecodes, what worked very well, what a film of its genre usually has
  * that this one lacks, the story critic's notes, and what would make the estimate more accurate
- * (real ratings for this and other films). */
+ * (real ratings for this and other films). Since P25 the page is seen through one audience persona:
+ * the picker remembers the last choice and starts on the film's own language. */
+
+const GENERAL = 'general';
 
 const route = getRouteApi('/movies/$movieId/outlook');
 
@@ -43,6 +61,34 @@ export function OutlookPage() {
   const { movieId } = route.useParams();
   const id = Number(movieId);
   const q = useOutlook(id);
+  const personas = usePersonas();
+  const { audience, setAudience } = useUiStore();
+  const enabled = (personas.data?.items ?? []).filter((p) => p.enabled);
+  const lang = q.data?.estimate?.base_rate.language;
+  const own = enabled.find((p) => p.languages.length === 1 && p.languages[0] === lang);
+  const known = audience === GENERAL || enabled.some((p) => p.id === audience);
+  const ready = q.data != null && !personas.isPending;
+  const chosen = !ready
+    ? null
+    : known && audience
+      ? audience
+      : (own?.id ?? enabled[0]?.id ?? GENERAL);
+  const persona = chosen === GENERAL ? null : chosen;
+  const pq = usePersonaOutlook(id, q.data?.estimate ? persona : null);
+  const r = persona && !pq.isError ? pq.data?.persona_rating : undefined;
+  const options: AudienceOption[] = [
+    ...enabled.map((p) => ({
+      id: p.id,
+      label: p.label,
+      hint:
+        p.id === own?.id
+          ? 'This film’s language'
+          : p.languages.length > 1
+            ? 'All four languages together'
+            : undefined,
+    })),
+    { id: GENERAL, label: 'General', hint: 'Language average, no audience persona' },
+  ];
 
   if (q.isError)
     return (
@@ -77,10 +123,56 @@ export function OutlookPage() {
         </div>
       ) : (
         <div className="mt-8 space-y-12">
-          <Headline o={o} e={o.estimate} />
-          <Improvements id={id} items={o.improvements} potential={o.potential} />
+          <div className="space-y-6">
+            {chosen && (
+              <PersonaSelect
+                label="Rate it as"
+                options={options}
+                value={chosen}
+                onChange={setAudience}
+              />
+            )}
+            <p role="status" className="sr-only">
+              {r && !pq.isPlaceholderData
+                ? `${r.persona.label}: rating ${r.rating.value.toFixed(1)}, hit chance ${Math.round(r.hit.hit * 100)}%`
+                : ''}
+            </p>
+            {persona && pq.isError && (
+              <p role="alert" className="text-sm text-warn">
+                No rating for this audience: {pq.error.message} Showing the general estimate.
+              </p>
+            )}
+            {!chosen || (persona && pq.isPending) ? (
+              <Skeleton className="h-56" />
+            ) : r ? (
+              <div
+                aria-busy={pq.isPlaceholderData}
+                className={cn('space-y-6', pq.isPlaceholderData && 'opacity-60')}
+              >
+                <PersonaHeadline o={o} r={r} />
+                <SegmentStrip r={r} />
+                <HypeGauge r={r} />
+              </div>
+            ) : (
+              <Headline o={o} e={o.estimate} />
+            )}
+          </div>
+          {r && (
+            <>
+              <Breakdown r={r} />
+              <Tastes r={r} />
+              <SimilarFilms r={r} />
+            </>
+          )}
+          <AcrossAudiences movieId={id} selected={persona} onPick={setAudience} />
+          <Improvements
+            id={id}
+            items={r?.improvements ?? o.improvements}
+            potential={o.potential}
+            audience={r?.persona.label}
+          />
           <Worked id={id} items={o.strengths} critic={o.critic.what_worked} />
-          <Missing id={id} o={o} />
+          <Missing id={id} o={o} why={r?.missing.map((x) => x.persona_why).filter(Boolean)} />
           <CriticNotes id={id} items={o.critic.what_didnt} />
           <Accuracy id={id} o={o} />
         </div>
@@ -164,10 +256,12 @@ function Improvements({
   id,
   items,
   potential,
+  audience,
 }: {
   id: number;
-  items: Improvement[];
+  items: (Improvement | PersonaImprovement)[];
   potential: Outlook['potential'];
+  audience?: string | undefined;
 }) {
   return (
     <ReportSection
@@ -177,9 +271,10 @@ function Improvements({
       lede={
         potential && potential.gain > 0 ? (
           <>
-            With every fix landed the estimate would reach about{' '}
+            With every fix landed the {audience ? 'general estimate' : 'estimate'} would reach about{' '}
             <strong className="text-ink">{potential.value.toFixed(1)}</strong> (
-            {signed(potential.gain)}). {potential.why}.
+            {signed(potential.gain)}): {potential.why}.
+            {audience && ` The gains below are ranked for ${audience} audiences.`}
           </>
         ) : (
           'Each fix is the same rating formula with one weak area raised to target or one pacing penalty removed.'
@@ -216,13 +311,16 @@ function Improvements({
                     : `penalty −${x.current.toFixed(2)} → 0`}{' '}
                   · virtual audience {signed(x.impact_va)}
                 </p>
+                {'persona_why' in x && <p className="text-xs text-ink-muted">{x.persona_why}</p>}
                 <Moments movieId={id} moments={x.moments} max={6} />
               </div>
               <div className="text-right">
                 <p className="font-display text-xl font-semibold tabular-nums text-ok">
-                  {signed(x.impact_rating)}
+                  {signed('persona_impact' in x ? x.persona_impact : x.impact_rating)}
                 </p>
-                <p className="text-2xs text-ink-subtle">rating</p>
+                <p className="text-2xs text-ink-subtle">
+                  {audience ? `for ${audience}` : 'rating'}
+                </p>
               </div>
             </li>
           ))}
@@ -322,7 +420,7 @@ function NoteList({
 }
 
 // ---------------------------------------------------------------------------------------------
-function Missing({ id, o }: { id: number; o: Outlook }) {
+function Missing({ id, o, why }: { id: number; o: Outlook; why?: string[] | undefined }) {
   const ex = o.expectations;
   if (!ex) return null;
   const g = ex.genre;
@@ -340,6 +438,7 @@ function Missing({ id, o }: { id: number; o: Outlook }) {
           Genre from the story synthesis
           {g.secondary.length ? ` (also ${g.secondary.join(', ').replace(/_/g, ' ')})` : ''}; the
           checklist is taxonomy/outlook.yaml.
+          {why?.length ? ` ${[...new Set(why)].join(' ')}` : ''}
         </>
       }
     >

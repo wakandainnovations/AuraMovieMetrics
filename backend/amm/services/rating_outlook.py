@@ -644,6 +644,7 @@ def estimate(
         "status": status,
         "model_version": None if model is None else model.version,
         "va_rating": va,
+        "residual": _r(res, 3),
         "base_rate": prior.as_dict(),
         "percentile": prior.percentile(value),
         "why": why,

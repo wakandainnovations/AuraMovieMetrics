@@ -1160,3 +1160,36 @@ built before P24).
 CLI: `amm archetypes tag [--movie ID] [--limit N] [--retag KEYS] [--force]`,
 `amm archetypes override <film> --set id:weight,... | --clear [--note]`,
 `amm archetypes validate [--persona] [--top]`.
+
+
+## Persona rating (P25)
+
+A film's rating and hit chance under one audience persona. Terms, caps and acceptance rules:
+`taxonomy/persona_rating.yaml`. Every result is stored in `persona_ratings` with its inputs.
+
+### GET /api/movies/{id}/outlook?persona=tamil&before=release&refresh=true
+Without `persona`: the P22 outlook. With it: the same body plus `persona_rating`. `before=release`
+uses the persona as it was before the release day and only posts and views from before it.
+`refresh` recomputes. 404 unknown film or persona; 409 with a reason when it cannot be rated.
+`persona_rating`:
+- `rating` {value, low, high, base, total, percentile, films}, `hit` {hit, avg, flop, base, films},
+  `disagreement` (null, or a text when the two point different ways).
+- `breakdown[]` {id, label, status (ok | no_data | off), points, hit_points, logit, weight, gate, why,
+  parts[] {label, points, why, audience_share}}. `rating.base` + the points = `rating.total`.
+- `gate`, `hype` {expected, delivered, delivered_known, verdict, components[], missing[]},
+  `segments[]`, `split`, `similar` {loved[], disliked[], rule}, `loves[]`, `dislikes[]`,
+  `improvements[]` (P22's, re-ranked: `persona_impact`, `persona_why`), `missing[]`.
+- `persona` (with version), `model` {version, status {rating, hit: fitted | default}, mae, craft},
+  `basis` {mode newest | release, why, as_of}.
+
+### GET /api/movies/{id}/personas?before=release
+Every enabled persona side by side: `{movie_id, default, language, items[], differences[]}`. An item
+is `ok` or `not_ratable` with `why`; `differences` are the terms, widest spread first.
+
+### GET /api/personas/{id}/calibration
+The active weights, recent versions and their reports (leave-one-out errors, hype effect).
+`POST …/calibration/{version_id}/activate` and `POST …/calibration/rollback` switch them.
+
+CLI: `amm persona rate --movie 1 --persona tamil [--before-release] [--refresh]`,
+`amm persona fit [--persona] [--as-of] [--activate]`, `amm persona activate <id>`,
+`amm persona rollback <persona>`.

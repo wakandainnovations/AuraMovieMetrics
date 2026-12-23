@@ -915,6 +915,109 @@ def persona_diff(
         console.print(f"  {it['text']}")
 
 
+@persona_app.command("rate")
+def persona_rate(
+    movie: int = typer.Option(..., "--movie", help="Movie id."),
+    persona: str | None = typer.Option(None, "--persona", help="One persona (default: all)."),
+    before_release: bool = typer.Option(
+        False, "--before-release", help="Only what was known before the release day."
+    ),
+    refresh: bool = typer.Option(False, "--refresh", help="Recompute a stored result."),
+) -> None:
+    """A film's rating and hit chance under a persona, term by term."""
+    from amm.core.db import _session_factory
+    from amm.services import persona_rating as pr
+
+    lens = pr.Lens(_session_factory())
+    try:
+        with lens.sf() as s:
+            subject = pr.movie_facts(s, movie, lens)
+        ids = [persona] if persona else [p.id for p in lens.tax.enabled]
+        for pid in ids:
+            r = pr.rate(
+                lens, movie, pid, before_release=before_release, refresh=refresh, subject=subject
+            )
+            x, h = r["rating"], r["hit"]
+            console.print(
+                f"[bold]{r['persona']['label']}[/] {x['value']} ({x['low']}-{x['high']}), "
+                f"percentile {x['percentile']}; hit {h['hit']:.0%} / average {h['avg']:.0%} / "
+                f"flop {h['flop']:.0%} (base hit {h['base']['hit']:.0%})"
+            )
+            console.print(f"  base {x['base']:.2f}")
+            for t in r["breakdown"]:
+                console.print(f"  {t['points']:+.2f}  {t['label']} [dim]({t['status']})[/]")
+                for p in t["parts"][:4]:
+                    console.print(f"           {p['points']:+.2f} {p['label']}")
+            for g in r["segments"]:
+                val = "-" if g["rating"] is None else g["rating"]
+                console.print(f"  {g['label']}: {val} ({g['share']:.0%} of the audience)")
+            if r["split"]:
+                console.print(f"  {r['split']['text']}")
+    except LookupError:
+        console.print(f"[red]✗[/] movie {movie} or persona {persona!r} not found")
+        raise typer.Exit(2) from None
+    except pr.NotRatable as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(2) from None
+
+
+@persona_app.command("fit")
+def persona_fit(
+    persona: str | None = typer.Option(None, "--persona", help="One persona (default: all)."),
+    as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD (default today)."),
+    activate: bool = typer.Option(False, "--activate", help="Activate what beats the base rate."),
+) -> None:
+    """Fit the rating and hit weights on the persona's rated films (takes minutes)."""
+    from datetime import date
+
+    from amm.core.db import _session_factory
+    from amm.services import persona_fit as pfit
+    from amm.services import persona_rating as pr
+
+    lens = pr.Lens(_session_factory())
+    vs = pfit.fit(
+        lens,
+        [persona] if persona else None,
+        as_of=date.fromisoformat(as_of) if as_of else None,
+        note="cli",
+        progress=lambda f, m: console.print(f"  [dim]{f:4.0%}[/] {m}"),
+    )
+    for v in vs:
+        console.print(f"[bold]#{v.id} {v.version}[/]: {v.status}")
+        for t in ("rating", "hit"):
+            console.print(f"  {t}: {v.report[t]['why']}")
+        console.print(f"  hype: {v.report['hype_effect']['text']}")
+        if activate and v.status == "proposed":
+            with lens.sf.begin() as s:
+                pfit.activate(s, v.id)
+            console.print(f"  [green]✓[/] activated #{v.id}")
+
+
+@persona_app.command("activate")
+def persona_activate(version: int = typer.Argument(..., help="Model version id.")) -> None:
+    from amm.core.db import session_scope
+    from amm.services import persona_fit as pfit
+
+    with session_scope() as s:
+        try:
+            v = pfit.activate(s, version)
+        except ValueError as exc:
+            console.print(f"[red]✗[/] {exc}")
+            raise typer.Exit(2) from None
+        console.print(f"[green]✓[/] {v.version} is active")
+
+
+@persona_app.command("rollback")
+def persona_rollback(persona: str = typer.Argument(..., help="Persona id.")) -> None:
+    """Back to the default term weights."""
+    from amm.core.db import session_scope
+    from amm.services import persona_fit as pfit
+
+    with session_scope() as s:
+        pfit.rollback(s, persona)
+    console.print(f"[green]✓[/] {persona}: the default weights are used")
+
+
 @persona_app.command("schedule")
 def persona_schedule() -> None:
     """Queue what is due now (what the API does daily): a rebuild for stale personas, else a

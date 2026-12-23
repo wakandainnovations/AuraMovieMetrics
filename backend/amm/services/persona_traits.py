@@ -41,6 +41,7 @@ from amm.services.persona_source import Film, Post, RoleHistory, SourceData, tru
 from amm.taxonomy.personas import Persona, PersonaTaxonomy
 
 NED = "not_enough_data"
+ARCHETYPE_MEMBER = 0.3
 
 
 def _r(x: float | None, nd: int = 3) -> float | None:
@@ -449,6 +450,21 @@ def genre_pairs(c: Ctx) -> list[dict[str, Any]]:
     ]
 
 
+def archetype_traits(
+    c: Ctx, tags_of: Callable[[str], list[dict[str, Any]]]
+) -> list[dict[str, Any]]:
+    """Effects by film archetype (P24 tags). A film counts for every archetype that holds at least
+    `ARCHETYPE_MEMBER` of its weight."""
+
+    def ids(f: Film) -> list[str]:
+        return [t["id"] for t in tags_of(f.key) if t["weight"] >= ARCHETYPE_MEMBER]
+
+    return [
+        {"key": f"archetype:{k}", "id": k, **e, "rationale": _effect_text(k.replace("_", " "), e)}
+        for k, e in sorted(group_effects(c, ids).items(), key=lambda kv: -kv[1]["films"])
+    ]
+
+
 def format_traits(c: Ctx) -> dict[str, Any]:
     t = c.tax.traits
 
@@ -649,17 +665,19 @@ ROLE_OF = {
 }
 
 
-def _films_of(c: Ctx, role: str, name: str) -> list[FilmRow]:
-    def has(f: Film) -> bool:
-        if role == "lead":
-            return name in f.leads
-        if role == "director":
-            return f.director == name
-        if role == "music_director":
-            return f.music_director == name
-        return any(n == name for n, _ in f.supporting)
-
-    return [r for r in c.films if has(r.film)]
+def _films_by_person(c: Ctx, role: str) -> dict[str, list[FilmRow]]:
+    """name → the films they did in this role, release order."""
+    out: dict[str, list[FilmRow]] = defaultdict(list)
+    for r in c.films:
+        f = r.film
+        names = {
+            "lead": f.leads,
+            "director": [f.director] if f.director else [],
+            "music_director": [f.music_director] if f.music_director else [],
+        }.get(role) or ([n for n, _ in f.supporting] if role == "supporting" else [])
+        for n in dict.fromkeys(names):
+            out[n].append(r)
+    return out
 
 
 def person_row(
@@ -749,6 +767,43 @@ def person_row(
     return row
 
 
+def entity_sums(rows: Sequence[PostRow]) -> dict[str, list[float]]:
+    """Per tracked film: [labelled posts, Σw·sign, Σw, Σw²], so P25 can take a film's own posts
+    out of a person's or a language's sentiment when it rates that same film."""
+    out: dict[str, list[float]] = {}
+    for r in rows:
+        if r.post.polarity is None:
+            continue
+        a = out.setdefault(r.post.entity or "", [0, 0.0, 0.0, 0.0])
+        a[0] += 1
+        a[1] += r.w * sign(r.post.polarity)
+        a[2] += r.w
+        a[3] += r.w * r.w
+    return {k: [v[0], *(round(x, 4) for x in v[1:])] for k, v in out.items()}
+
+
+def person_index(row: dict[str, Any], posts: Sequence[PostRow]) -> dict[str, Any]:
+    """The part of a person's row a film rating needs. Every person with data has one; the table
+    `rows` are cut for display."""
+
+    def short(e: dict[str, Any]) -> dict[str, Any]:
+        return {"status": e["status"], "delta": e.get("delta")}
+
+    return {
+        "key": row["key"],
+        "name": row["name"],
+        "support": row["support"],
+        "films": row["films"],
+        "opinion_posts": row["opinion_posts"],
+        "rating": short(row["rating"]),
+        "hit": short(row["hit"]),
+        "sentiment": short(row["sentiment"]),
+        "flags": row.get("flags", []),
+        "rationale": row["rationale"],
+        "by_entity": entity_sums(posts) if row["sentiment"]["status"] == "ok" else {},
+    }
+
+
 def people_traits(
     c: Ctx, posts: list[PostRow] | None = None, fans: list[PostRow] | None = None
 ) -> dict[str, Any]:
@@ -767,10 +822,12 @@ def people_traits(
     mc = t.min_counts
     for table, role in ROLE_OF.items():
         names = {n for n, p in c.gaz.people.items() if role in p.roles}
+        filmography = _films_by_person(c, role)
         rows = []
+        index = []
         hidden = 0
         for n in names:
-            films = _films_of(c, role, n)
+            films = filmography.get(n, [])
             ps = by_person.get(n, [])
             if not films and not ps and not fan_by.get(n):
                 continue
@@ -803,6 +860,7 @@ def people_traits(
                 hidden += 1
                 continue
             rows.append(row)
+            index.append(person_index(row, ps))
         rows.sort(key=lambda x: (-(x["support"] or -99), -x["opinion_posts"]))
 
         def top_ok(x: dict[str, Any], role: str = role) -> bool:
@@ -815,6 +873,7 @@ def people_traits(
         top = [x for x in rows if top_ok(x)]
         out[table] = {
             "rows": rows[: t.traits.table_rows],
+            "index": sorted(index, key=lambda x: str(x["name"])),
             "shown": min(len(rows), t.traits.table_rows),
             "with_data": len(rows),
             "not_enough_data": hidden,
@@ -869,6 +928,7 @@ def cross_language(c: Ctx) -> dict[str, Any]:
                 "key": f"cross:{lang}",
                 "language": lang,
                 **st,
+                "by_entity": entity_sums(ps) if st.get("status") == "ok" else {},
                 "films_talked_about": len(ent),
                 "top_films": top,
                 "rationale": (
@@ -1147,8 +1207,10 @@ def segment_traits(c: Ctx) -> tuple[dict[str, Any], list[dict[str, Any]], list[d
         block |= {
             "genres": genres[: t.traits.table_rows],
             "heroes": ppl["heroes"]["rows"][:15],
+            "heroes_index": ppl["heroes"]["index"],
             "themes": themes,
             "emotions": emotion_traits(c, rows)[:8],
+            "topics": aspect_traits(c, rows)["topics"][:10],
             "rationale": f"{seg.label}: {st['posts']} opinion posts, net {st['net']:+.2f}.",
         }
         out[seg.id] = block
@@ -1301,9 +1363,8 @@ def coverage(
 # --------------------------------------------------------------------------------------------
 # Everything
 # --------------------------------------------------------------------------------------------
-def compute(
-    c: Ctx, bursts: list[Any], seg_counts: dict[str, int], link_stats: dict[str, int], tagged: int
-) -> dict[str, Any]:
+def compute_films(c: Ctx) -> dict[str, Any]:
+    """The traits that rest on film metadata and outcomes: all that P25's backtest needs."""
     t = c.tax
     traits: dict[str, Any] = {
         "persona": {
@@ -1326,6 +1387,13 @@ def compute(
     traits |= likes_dislikes(cands, t.traits.top_n)
     traits["rating_vs_hit"] = disagreements(cands, c.base, t.traits.disagreement_z)
     traits["people"] = people_traits(c)
+    return traits
+
+
+def compute(
+    c: Ctx, bursts: list[Any], seg_counts: dict[str, int], link_stats: dict[str, int], tagged: int
+) -> dict[str, Any]:
+    traits = compute_films(c)
     traits["cross_language"] = cross_language(c)
     traits["themes"] = theme_traits(c)
     traits["emotions"] = emotion_traits(c)

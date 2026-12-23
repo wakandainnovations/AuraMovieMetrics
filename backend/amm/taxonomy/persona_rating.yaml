@@ -1,0 +1,140 @@
+# Persona rating (P25): how one audience's rating and hit chance of a film are built up from terms.
+# Read by amm/taxonomy/persona_rating.py.
+#
+# Units. Rating terms are IMDb-style points added to the persona's base rate. Hit terms are logits
+# that shift the persona's own hit / average / flop shares. `weights` below are the DEFAULTS (a
+# judgement); `amm rating persona fit` replaces the fitted ones per persona only when the fit
+# beats the base rate out of sample. Defaults, caps and acceptance rules were written before any
+# fit was run. Bump `version` when a rule changes meaning: it is part of every stored result.
+version: "1.0.0"
+
+weights:
+  rating: {taste: 0.6, support: 0.6, image_break: 0.5, context: 0.4, freshness: 1.0, disappointment: 0.8, sleeper: 0.4}
+  hit:    {taste: 0.6, support: 0.6, image_break: 0.5, context: 0.4, freshness: 1.0, disappointment: 0.3, sleeper: 0.3}
+# The fit may move a weight within these bounds (never below 0: a term keeps its meaning).
+max_weight: 2.0
+
+craft:
+  hit_logit_per_point: 0.6      # a rating point of craft moves the hit logit by this much
+  unknown_level: 0.5            # history has no craft score: an average film is assumed
+points:
+  per_net: 0.6                  # rating points per unit of net sentiment (-1..1) against the audience's own
+  logit_per_point: 0.6          # rating points → hit logit, for terms with no box-office effect of their own
+
+taste:                          # block weights before the term weight; every effect is already shrunk
+  genre: 0.6                    # mean of the film's genre and genre-pair effects
+  archetype: 0.6                # weighted mean of its archetype effects
+  format: 0.4                   # sum of runtime, songs, certificate and remake effects
+  emotion_per_net: 0.8          # measured audience emotions × how this audience's posts feel about them
+  emotion_cap: 0.3
+  aspect_per_100: 2.0           # what this audience talks about × how we scored it, against the film's own mean
+  aspect_cap: 0.4
+  cap: 1.2
+
+# What posts talk about (topic_category) → our measured scores (0-100): `craft.<part>` or a rating component.
+aspects:
+  cast_performance: {label: performances, scores: [craft.performance]}
+  music_songs: {label: music and songs, scores: [songs, craft.bgm_fit]}
+  story_screenplay: {label: story and screenplay, scores: [first_act, interval, climax, engagement]}
+  direction_technical_craft: {label: direction and craft, scores: [craft.cinematography, craft.pacing, craft.sound]}
+# P22 fixes → the topic that says how much this audience cares; the factor on a fix's gain is
+# clipped to `rerank` (1 = as important as the average topic).
+improvement_topics:
+  engagement: story_screenplay
+  first_act: story_screenplay
+  interval: story_screenplay
+  climax: story_screenplay
+  variety: story_screenplay
+  repeat: cast_performance
+  craft: direction_technical_craft
+  songs: music_songs
+  drag_share: story_screenplay
+  sagging_middle: story_screenplay
+  second_half_drop: story_screenplay
+rerank: [0.5, 2.0]
+
+support:
+  roles: {lead_1: 1.0, lead_2: 0.4, director: 0.8, music_director: 0.5, supporting: 0.3}
+  supporting_max: 6             # supporting cast looked up, in billing order (their mean counts)
+  sentiment: 0.6                # share of the sentiment part beside the ratings part
+  post_only: 0.5                # a person known only from posts (no film in the window) counts half
+  cap: 0.8
+
+image_break_cap: 0.5
+
+themes:
+  per_net: 0.8
+  cap: 0.5
+  min_strength: 0.4             # a theme weaker than this in the film is ignored
+  # Which archetypes carry a sensitive theme (personas.yaml `themes`). Works for historical films too.
+  archetypes:
+    political_drama: {politics: 1.0}
+    social_message_drama: {caste: 0.4, politics: 0.3}
+    mythological_devotional: {religion: 1.0}
+    village_rural_drama: {caste: 0.3, regional_pride: 0.3}
+    gangster_saga: {violence: 0.8}
+    hero_mass_action: {violence: 0.5}
+    action_thriller: {violence: 0.5}
+    cop_action: {violence: 0.5}
+    family_entertainer: {family_friendly: 1.0}
+    family_drama: {family_friendly: 0.5}
+  # Scorecard certification dimensions (0-100) → theme; full strength at `full_at`
+  certification: {violence: violence, sensuality: vulgarity}
+  full_at: 60
+  # synthesis keyword mentions (the persona taxonomy's keywords) for full strength
+  mentions_full: 4
+  # synthesis keywords count only for these themes; the others' words are everyday words in a plot
+  keyword_themes: [politics, caste, religion]
+
+cross_language: {per_net: 0.8, cap: 0.6}
+buzz: {per_net: 0.6, cap: 0.4, min_posts: 15}
+context_cap: 0.4
+
+# Expected level = weighted mean of percentiles among the same market's films of the 3 years before.
+# Only what was known by release counts. AuraPredictor's trailer / teaser / song view and comment
+# totals were read long after release (September 2026), so they are never used; its point-in-time
+# snapshots (views 7 days before / on release) are.
+hype:
+  components: {budget: 0.35, hero_scale: 0.35, pre_release_views: 0.2, buzz_volume: 0.1}
+  hero_films: 3                 # hero scale = mean budget of the lead's last films
+  min_reference: 10             # fewer films with a value: the component is left out
+  reference_years: 3
+  dead_zone: 0.1                # expected and delivered this close: no term
+  cap: 0.8
+
+# support, buzz and freshness bonuses × (floor + (1 - floor) × ramp(craft level from lo to hi)).
+# Craft level = where base + craft falls in the persona's own ratings (0-1). Penalties are not scaled.
+gate: {floor: 0.3, lo: 0.2, hi: 0.7}
+
+segments:
+  # Share of each sub-audience: null = its share of the persona's genuine posts. The posts that fit
+  # no sub-audience keep the persona's pooled terms ("general").
+  shares: {mass: null, young_urban: null, family: null, diaspora: null}
+  mood_cap: 0.4                 # how much warmer or harsher a sub-audience rates overall
+  split_gap: 0.25               # rating points between two sub-audiences to call it a split
+
+disagreement: {rating: 0.15, hit: 0.04}   # both past these, in opposite directions
+
+interval_k: 1.25                # ± k × mean absolute error, as in outlook.yaml
+
+similar:
+  each: 3
+  # "rated highest / lowest" = the persona's top / bottom share of its own rated films
+  tail: 0.34
+  weights: {archetype: 0.35, genre: 0.25, hero_scale: 0.15, themes: 0.1, runtime: 0.15}
+  min_similarity: 0.15
+  runtime_scale: 30             # minutes apart for similarity 1/e
+  hero_scale_log: 1.0           # log budget ratio for similarity 1/e
+
+notes: {min_points: 0.02, max_items: 6}
+
+fit:
+  min_films: 15                 # films with an outcome and leakage-free traits
+  ridge_films: 10.0             # shrinkage towards the defaults, in films' worth of evidence
+  accept_mae: 0.02              # leave-one-out MAE must beat the base rate by this
+  accept_log_loss: 0.01         # …and hit log loss by this, with no loss of accuracy
+  hype_bootstrap: 2000
+  seed: 25
+
+# Point-in-time views (read only, the schema of personas.yaml `source`) and the tracked videos.
+source: {snapshots: movie_video_snapshots, videos: youtube_videos}

@@ -1,0 +1,140 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { useUiStore } from '@/lib/store';
+import { renderApp } from '@/test/render';
+
+describe('P25 persona rating on the Outlook tab', () => {
+  afterEach(() => useUiStore.setState({ audience: null }));
+
+  it('opens on the film’s own language with rating, hit chance, sub-audiences and hype', async () => {
+    renderApp('/movies/1/outlook');
+    const box = await screen.findByRole('combobox', { name: 'Rate it as' });
+    expect(box).toHaveValue('Tamil');
+    expect(await screen.findByText('Tamil rating')).toBeInTheDocument();
+    const head = screen.getByRole('region', { name: 'Predicted rating' });
+    expect(within(head).getByText('6.5')).toBeInTheDocument();
+    expect(within(head).getByRole('list', { name: 'Outcomes' })).toHaveTextContent('Hit 24%');
+    expect(within(head).getByRole('note')).toHaveTextContent('Rating and hit chance disagree.');
+    expect(within(head).getByRole('link', { name: /Tamil audience/ })).toHaveAttribute(
+      'href',
+      '/personas/tamil',
+    );
+
+    const seg = screen.getByRole('region', { name: 'Sub-audiences' });
+    expect(seg).toHaveTextContent('Mass7.4');
+    expect(seg).toHaveTextContent('Not enough data (12 posts)');
+    expect(seg).toHaveTextContent('the second half’s pace');
+
+    const hype = screen.getByRole('region', { name: 'Expected against delivered' });
+    expect(within(hype).getByRole('meter', { name: 'Expected level' })).toHaveAttribute(
+      'aria-valuenow',
+      '70',
+    );
+    expect(hype).toHaveTextContent('Falls short of what was expected');
+  });
+
+  it('explains every term, the notes, similar films and the re-ranked fixes', async () => {
+    renderApp('/movies/1/outlook');
+    const table = await screen.findByRole('table', { name: 'Rating and hit chance by term' });
+    const row = (name: RegExp) => within(table).getByRole('row', { name });
+    expect(row(/Craft and quality/)).toHaveTextContent('−0.40');
+    expect(row(/Pre-release buzz/)).toHaveTextContent('The film is already out.');
+    expect(row(/Pre-release buzz/)).toHaveTextContent('not used');
+    expect(row(/^Total/)).toHaveTextContent('6.46');
+    await userEvent.click(within(table).getByText('Taste fit'));
+    expect(within(table).getByText(/Drama: mean 7.0/)).toBeVisible();
+
+    expect(
+      within(screen.getByRole('region', { name: 'What Tamil audiences will love' })).getByText(
+        'Drama',
+      ),
+    ).toBeInTheDocument();
+    const loved = screen.getByRole('region', { name: 'Rated highest' });
+    expect(within(loved).getAllByText(/Same type: courtroom/)).toHaveLength(2);
+    expect(loved.querySelectorAll('img')).toHaveLength(1); // no poster: a placeholder
+    expect(screen.getByRole('region', { name: 'Rated lowest' })).toHaveTextContent(
+      'None of these films is close enough',
+    );
+    const fixes = screen.getByRole('region', { name: 'Fixes, ranked by rating gain' });
+    expect(within(fixes).getAllByText('for Tamil').length).toBeGreaterThan(0);
+    expect(within(fixes).getByText('+0.30')).toBeInTheDocument();
+  });
+
+  it('switches audience with the keyboard alone and remembers the choice', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderApp('/movies/1/outlook');
+    const box = await screen.findByRole('combobox', { name: 'Rate it as' });
+    await screen.findByText('Tamil rating');
+    box.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+    const list = screen.getByRole('listbox', { name: 'Rate it as' });
+    expect(within(list).getByRole('option', { name: /Tamil/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await user.keyboard('{ArrowDown}');
+    const active = document.getElementById(box.getAttribute('aria-activedescendant')!);
+    expect(active).toHaveTextContent('Telugu');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Telugu rating')).toBeInTheDocument();
+    expect(box).toHaveFocus();
+    expect(screen.getByRole('status', { name: '' })).toBeInTheDocument();
+    unmount();
+
+    renderApp('/movies/1/outlook');
+    expect(await screen.findByText('Telugu rating')).toBeInTheDocument();
+
+    // typing filters; Escape leaves the choice alone
+    const again = screen.getByRole('combobox', { name: 'Rate it as' });
+    await user.clear(again);
+    await user.type(again, 'mala');
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    await user.keyboard('{Escape}');
+    expect(again).toHaveValue('Telugu');
+  });
+
+  it('puts all audiences side by side and picks one from the table', async () => {
+    const user = userEvent.setup();
+    renderApp('/movies/1/outlook');
+    const table = await screen.findByRole('table', {
+      name: 'Rating, hit chance and terms per audience',
+    });
+    const heads = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    expect(heads).toEqual(['South Indian', 'Tamil', 'Telugu', 'Malayalam']);
+    expect(within(table).getByRole('row', { name: /^Taste fit/ })).toHaveTextContent('−0.20');
+    expect(within(table).queryByRole('row', { name: /^Craft/ })).toBeNull(); // the same for all
+    expect(screen.getByText(/Kannada: Too few rated/)).toBeInTheDocument();
+    await user.click(within(table).getByRole('button', { name: 'Show Malayalam' }));
+    expect(await screen.findByText('Malayalam rating')).toBeInTheDocument();
+  });
+
+  it('falls back to the general estimate when an audience cannot rate the film', async () => {
+    useUiStore.setState({ audience: 'kannada' });
+    renderApp('/movies/1/outlook');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too few rated Kannada films.');
+    expect(screen.getByText('IMDb-style rating')).toBeInTheDocument();
+  });
+
+  it('compares films under a persona', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/compare?ids=1,2');
+    const box = await screen.findByRole('combobox', { name: 'Audience' });
+    await user.click(box);
+    await screen.findByRole('option', { name: 'Tamil' }); // the persona list has loaded
+    await user.type(box, 'tam');
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ ids: '1,2', persona: 'tamil' }),
+    );
+    const table = await screen.findByRole('table', { name: 'Films rated by the Tamil audience' });
+    await waitFor(() =>
+      expect(within(table).getByRole('row', { name: /^Rating/ })).toHaveTextContent('6.5'),
+    );
+    expect(within(table).getByRole('row', { name: /^Taste fit/ })).toHaveTextContent('+0.31');
+  });
+});

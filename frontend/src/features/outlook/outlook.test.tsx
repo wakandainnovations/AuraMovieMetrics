@@ -1,12 +1,17 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { useUiStore } from '@/lib/store';
 import { resetMockOutlook } from '@/mocks/outlook';
 import { renderApp } from '@/test/render';
 
 describe('P22 Outlook page', () => {
-  afterEach(() => resetMockOutlook());
+  beforeEach(() => useUiStore.setState({ audience: 'general' })); // no persona: P22's estimate
+  afterEach(() => {
+    resetMockOutlook();
+    useUiStore.setState({ audience: null });
+  });
 
   it('shows the estimate, ranked fixes, strengths and the genre gaps', async () => {
     renderApp('/movies/1/outlook');
@@ -43,7 +48,7 @@ describe('P22 Outlook page', () => {
     renderApp('/movies/1/outlook');
     const form = await screen.findByRole('form', { name: 'Real rating' });
     expect(
-      within(screen.getByRole('region', { name: 'Predicted rating' })).getByText('none yet'),
+      within(await screen.findByRole('region', { name: 'Predicted rating' })).getByText('none yet'),
     ).toBeInTheDocument();
     await user.type(within(form).getByLabelText('IMDb rating'), '7.1');
     await user.click(within(form).getByRole('button', { name: 'Save real rating' }));

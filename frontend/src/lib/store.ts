@@ -14,6 +14,10 @@ interface UiState {
   commandOpen: boolean;
   analyzeOpen: boolean;
   shortcutsOpen: boolean;
+  /** The Outlook tab's audience: a persona id, `general` (no persona), or null = the film's own
+   * language (until the user picks one). */
+  audience: string | null;
+  setAudience: (id: string | null) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
   setMotion: (m: MotionPref) => void;
@@ -32,6 +36,8 @@ export const useUiStore = create<UiState>()(
       commandOpen: false,
       analyzeOpen: false,
       shortcutsOpen: false,
+      audience: null,
+      setAudience: (audience) => set({ audience }),
       setTheme: (theme) => set({ theme }),
       toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
       setMotion: (motion) => set({ motion }),
@@ -42,7 +48,12 @@ export const useUiStore = create<UiState>()(
     }),
     {
       name: 'amm-ui',
-      partialize: ({ theme, motion, navCollapsed }) => ({ theme, motion, navCollapsed }),
+      partialize: ({ theme, motion, navCollapsed, audience }) => ({
+        theme,
+        motion,
+        navCollapsed,
+        audience,
+      }),
     },
   ),
 );

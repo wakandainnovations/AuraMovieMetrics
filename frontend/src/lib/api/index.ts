@@ -20,4 +20,5 @@ export * from './validation';
 export * from './predictor';
 export * from './outlook';
 export * from './archetypes';
+export * from './persona-rating';
 export * from './personas';

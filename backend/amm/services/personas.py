@@ -37,7 +37,7 @@ from amm.services import persona_signals as sig
 from amm.services.freshness import History
 from amm.services.persona_llm import Tagger, resolve_provider, write_profile
 from amm.services.persona_source import SourceData, imdb_truths, load_all
-from amm.services.persona_traits import build_ctx, compute
+from amm.services.persona_traits import archetype_traits, build_ctx, compute, compute_films
 from amm.services.social_source import read_only
 from amm.taxonomy.archetypes import archetypes_hash, load_archetypes
 from amm.taxonomy.personas import Persona, PersonaTaxonomy, load_personas, personas_hash
@@ -332,22 +332,38 @@ def film_sentiment(data: SourceData) -> dict[str, tuple[float, int]]:
     return {k: (sum(v) / len(v), len(v)) for k, v in by.items()}
 
 
-def persona_traits(
-    prep: Prepared, tax: PersonaTaxonomy, persona: Persona, history: History
-) -> dict[str, Any]:
-    data = prep.data
-    pfilms = [
+def bombed(data: SourceData, tax: PersonaTaxonomy, persona: Persona) -> dict[str, dict[str, Any]]:
+    """The persona's review-bombed films in the window, with the evidence."""
+    films = [
         f
         for f in data.films
         if sig.film_in(f, persona) and data.window_start <= f.release < data.as_of
     ]
-    bombing = sig.rating_bombing(pfilms, tax, film_sentiment(data))
+    return sig.rating_bombing(films, tax, film_sentiment(data))
+
+
+def persona_traits(
+    prep: Prepared,
+    tax: PersonaTaxonomy,
+    persona: Persona,
+    history: History,
+    *,
+    films_only: bool = False,
+) -> dict[str, Any]:
+    """One persona's traits. `films_only` leaves out what only posts can tell (themes, emotions,
+    sub-audiences…): P25's backtest computes hundreds of these."""
+    data = prep.data
+    bombing = bombed(data, tax, persona)
     ctx = build_ctx(tax, persona, data, prep.gaz, prep.fanwar, bombing, prep.clash)
-    traits = compute(
-        ctx, prep.bursts, prep.seg_counts, prep.link_stats, int(prep.tag_stats.get("pool", 0))
-    )
-    traits["coverage"]["llm_tagger"] = prep.tag_stats
-    traits["coverage"]["text_signals"] = prep.capture_stats
+    if films_only:
+        traits = compute_films(ctx)
+    else:
+        traits = compute(
+            ctx, prep.bursts, prep.seg_counts, prep.link_stats, int(prep.tag_stats.get("pool", 0))
+        )
+        traits["coverage"]["llm_tagger"] = prep.tag_stats
+        traits["coverage"]["text_signals"] = prep.capture_stats
+    traits["archetypes"] = archetype_traits(ctx, history.tags.get)
     pf.add_traits(traits, history, tax, persona, data.as_of, [r.post for r in ctx.home])
     return traits
 
@@ -826,4 +842,19 @@ def segment_view(traits: dict[str, Any], segment: str) -> dict[str, Any]:
     seg = traits.get("segments", {}).get(segment)
     if seg is None:
         raise KeyError(segment)
-    return dict(seg)
+    return {k: v for k, v in seg.items() if k != "heroes_index"}
+
+
+def public_traits(traits: dict[str, Any]) -> dict[str, Any]:
+    """Traits for the API, without the lookup tables only the persona rating reads."""
+    out = dict(traits)
+    out["people"] = {
+        k: {a: b for a, b in t.items() if a != "index"} for k, t in traits.get("people", {}).items()
+    }
+    out["segments"] = {k: segment_view(traits, k) for k in traits.get("segments", {})}
+    if ib := traits.get("image_break"):
+        out["image_break"] = {k: v for k, v in ib.items() if k != "index"}
+    if cl := traits.get("cross_language"):
+        rows = [{k: v for k, v in r.items() if k != "by_entity"} for r in cl["languages"]]
+        out["cross_language"] = {**cl, "languages": rows}
+    return out
