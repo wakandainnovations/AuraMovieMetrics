@@ -1172,7 +1172,8 @@ Without `persona`: the P22 outlook. With it: the same body plus `persona_rating`
 uses the persona as it was before the release day. Nothing shown to an audience (trailers, teasers,
 posts about the film) is ever an input. `refresh` recomputes. 404 unknown film or persona; 409 with a reason when it cannot be rated.
 `persona_rating`:
-- `rating` {value, low, high, base, total, scale, percentile, films}. `scale` = `whistle` (base and
+- `rating` {value, low, high, base, announced, watched, total, scale, percentile, films}.
+  `base` + `announced` (known without watching) + `watched` (what our analysis changed) = `total`. `scale` = `whistle` (base and
   percentile rest on Whistle scores) or `imdb` (no Whistle calibration is active).
 - `breakdown[]` {id, label, status (ok | no_data | off), points, weight, gate, why,
   parts[] {label, points, why, audience_share}}. `rating.base` + the points = `rating.total`.
@@ -1193,10 +1194,13 @@ The active weights, recent versions and their reports (leave-one-out errors, hyp
 ### Whistle: GET /api/whistle
 Whistle is whistle-site's audience score in percent; / 10 it is the film's real rating and the target
 of every prediction. It is the first source in the outlook's `truth`, only from the release day on,
-and never an input: a film's own score is left out of its own prediction. Returns `{synced_at, films,
-scored, new_since_fit, calibration {id, version, status, created_at, report}}`; `report` has `mae`,
+and never an input: a film's own score is left out of its own prediction. Returns:
+- `watched` {n, needed, mae, range, films[] {movie_id, title, language, whistle, predicted, miss}}: the
+  accuracy. Only films we analysed count. `range` (half the likely range) is null until `needed` films.
+- `synced_at, films, scored, new_since_fit, calibration {id, version, status, created_at, report}`: the
+  starting level, tested on films **not watched here**; not an accuracy. `report` has `mae`,
 `within_1`, `loo_mae` {average, level, plain, default, fitted}, `languages`, `gain`, `why` and
-`films[]` {title, language, release, whistle, predicted, miss}, each predicted from all the others.
+`films[]` {title, language, release, whistle, predicted, miss}, each guessed from all the others.
 
 CLI: `amm whistle sync [--feed]` (also daily with the persona scheduler; `AMM_WHISTLE_FEED`),
 `amm whistle fit [--activate]`, `amm whistle status`, `amm whistle activate <id>`,

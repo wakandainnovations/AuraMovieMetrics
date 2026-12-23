@@ -1,4 +1,7 @@
-"""Fits the ratings to Whistle and tests them on films they did not learn from.
+"""Learns the starting level of each language from Whistle, and measures the accuracy.
+
+`watched` is the accuracy: analysed films against their Whistle. The rest of this module tests the
+starting level on films nobody here has watched, which says nothing about how a film is judged.
 
 Every released film with a Whistle score is rated by the persona of its language with only what
 was known before its release: no post about the film itself, and no craft, since those films were
@@ -18,16 +21,33 @@ import numpy as np
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from amm.db.models import ModelVersion, WhistleScore
+from amm.db.models import ModelVersion, Movie, WhistleScore
 from amm.services import persona_freshness as pf
 from amm.services import personas as ps
 from amm.services.persona_market import surround, without_entity
-from amm.services.persona_rating import Lens, persona_model
+from amm.services.persona_rating import (
+    Lens,
+    NotRatable,
+    default_persona,
+    persona_model,
+    rate,
+)
 from amm.services.persona_source import Film, split_list
 from amm.services.persona_terms import FilmTerms, default_weights, facts_of, features
 from amm.services.persona_traits import _r
+from amm.services.rating_outlook import latest_scorecard
 from amm.services.social_source import read_only
-from amm.services.whistle import KIND, Scored, active, level, rating_of, term_weights, versions
+from amm.services.whistle import (
+    KIND,
+    Scored,
+    active,
+    find,
+    level,
+    rating_of,
+    term_weights,
+    versions,
+)
+from amm.taxonomy.outlook import load_outlook
 from amm.taxonomy.persona_rating import FITTED, PersonaRatingTaxonomy, persona_rating_hash
 from amm.taxonomy.whistle import WhistleTaxonomy, load_whistle, whistle_hash
 
@@ -198,7 +218,8 @@ def judge(
             }
             for f, p in zip(films, guess[use], strict=True)
         ],
-        "why": f"Each film predicted from the other {n - 1}: average miss {mae[use]:.2f}, "
+        "why": f"Unwatched films, each guessed from the other {n - 1}: "
+        f"average miss {mae[use]:.2f}, "
         f"against {mae['plain']:.2f} without Whistle, {mae['level']:.2f} for the language's level "
         f"alone and {mae['average']:.2f} for one average. "
         + (
@@ -270,8 +291,54 @@ def rollback(s: Session) -> None:
     s.flush()
 
 
+def watched(lens: Lens) -> dict[str, Any]:
+    """The accuracy: films we analysed that have a Whistle, each rated by the persona of its
+    language without its own score. Only these say how well the software judges a film."""
+    tax, films = load_outlook(), []
+    with lens.sf() as s:
+        todo = []
+        for m in s.scalars(select(Movie).order_by(Movie.id)):
+            row = find(s, m)
+            y = rating_of(row, lens.today) if row else None
+            persona = default_persona(lens.tax, row.language if row else None)
+            if row is None or y is None or persona is None:
+                continue
+            if lens.tax.persona(persona).languages != [row.language]:
+                continue  # no audience for this language
+            sc = latest_scorecard(s, m.id)
+            if ((sc.metrics if sc else None) or {}).get("rating", {}).get("value") is not None:
+                todo.append((m.id, row.title, row.language, y, persona))
+    for mid, title, language, y, persona in todo:
+        try:
+            r = rate(lens, mid, persona)["rating"]
+        except NotRatable as exc:
+            log.info("movie %s has no rating to compare: %s", mid, exc)
+            continue
+        films.append(
+            {
+                "movie_id": mid,
+                "title": title,
+                "language": language,
+                "whistle": y,
+                "predicted": r["value"],
+                "miss": _r(r["value"] - y, 2),
+            }
+        )
+    n, need = len(films), tax.calibration.min_films
+    mae = float(np.mean([abs(f["miss"]) for f in films])) if films else None
+    return {
+        "n": n,
+        "needed": need,
+        "mae": _r(mae),
+        # half the width of the likely range, once enough watched films have tested it
+        "range": _r(lens.cfg.interval_k * mae) if mae is not None and n >= need else None,
+        "films": films,
+    }
+
+
 def status(s: Session, today: date | None = None) -> dict[str, Any]:
-    """The track record: the active calibration, or the newest one, and what is new since."""
+    """The starting level: the active calibration, or the newest one, and what is new since. Its
+    films were never watched, so its errors are not the software's accuracy (`watched` is)."""
     vs = versions(s)
     v = next((x for x in vs if x.status == "active"), vs[0] if vs else None)
     rows = list(s.scalars(select(WhistleScore)))

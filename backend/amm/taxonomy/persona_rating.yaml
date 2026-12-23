@@ -5,7 +5,7 @@
 # judgement); `amm whistle fit` (or, without Whistle scores, `amm persona fit`) replaces them only
 # when the fit beats the simpler guesses out of sample. Defaults, caps and acceptance rules were written before any
 # fit was run. Bump `version` when a rule changes meaning: it is part of every stored result.
-version: "2.0.0"
+version: "2.1.0"
 
 weights: {taste: 0.6, support: 0.6, image_break: 0.5, context: 0.4, freshness: 1.0, disappointment: 0.8, sleeper: 0.4}
 # The fit may move a weight within these bounds (never below 0: a term keeps its meaning).

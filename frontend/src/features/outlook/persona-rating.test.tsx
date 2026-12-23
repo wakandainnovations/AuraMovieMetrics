@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { MovieSummary } from '@/lib/api';
 import { useUiStore } from '@/lib/store';
 import { mockOutlook } from '@/mocks/outlook';
-import { mockPersonaRating } from '@/mocks/persona-rating';
+import { mockPersonaRating, mockWhistle } from '@/mocks/persona-rating';
 import { server } from '@/mocks/node';
 import { renderApp } from '@/test/render';
 
@@ -66,18 +66,33 @@ describe('P25 persona rating on the Outlook tab', () => {
     expect(within(fixes).getByText('+0.30')).toBeInTheDocument();
   });
 
-  it('shows how close the predictions come to Whistle, the largest miss first', async () => {
+  it('measures accuracy only on watched films and calls the range untested until then', async () => {
     renderApp('/movies/1/outlook');
-    const table = await screen.findByRole('table', { name: 'Predicted rating against Whistle' });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows.map((x) => x.textContent)).toEqual([
-      'Harbour Lights Telugu7.04.7+2.3',
-      'Ninth Gate Road Kannada6.87.2−0.4',
-      'Monsoon Ledger Tamil6.46.3+0.1',
-    ]);
-    expect(screen.getByRole('region', { name: 'Predictions against Whistle' })).toHaveTextContent(
-      '67% are within 1 point',
+    const rec = await screen.findByRole('region', { name: 'Watched films against Whistle' });
+    const table = await within(rec).findByRole('table', {
+      name: 'Predicted rating against Whistle',
+    });
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent(
+      'Monsoon Ledger Tamil6.57.2−0.7',
     );
+    expect(rec).toHaveTextContent('1 film watched, missed by 0.7 out of 10.');
+    expect(rec).toHaveTextContent('Too few to judge');
+    await screen.findByText('Tamil rating');
+    const head = screen.getByRole('region', { name: 'Predicted rating' });
+    expect(head).toHaveTextContent('likely 5.5–7.5 (untested)');
+    expect(head).toHaveTextContent(/Typical Tamil film6\.80/);
+    expect(head).toHaveTextContent(/Known without watching\+0\.05/);
+    expect(head).toHaveTextContent(/What watching this film changed−0\.39/);
+  });
+
+  it('takes the range from watched films once enough have tested it', async () => {
+    server.use(
+      http.get('/api/whistle', () =>
+        HttpResponse.json({ watched: { ...mockWhistle.watched, n: 8, range: 0.5 } }),
+      ),
+    );
+    renderApp('/movies/1/outlook');
+    expect(await screen.findByText(/likely 6\.0–7\.0/)).not.toHaveTextContent('untested');
   });
 
   it('puts the film’s Whistle beside the prediction and says how far off it is', async () => {

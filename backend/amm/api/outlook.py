@@ -10,8 +10,9 @@ to improve. docs/API.md "Outlook".
 * `GET  /api/personas/{id}/calibration`: the persona's term weights, fits and their errors;
   `POST …/calibration/{version_id}/activate` and `POST …/calibration/rollback`. Fitting takes
   minutes and is a command: `amm persona fit`.
-* `GET  /api/whistle`: how close the predictions come to Whistle (whistle-site's audience score,
-  the target), film by film. Fitting is a command: `amm whistle fit`.
+* `GET  /api/whistle`: the accuracy: `watched` films against their Whistle (whistle-site's audience
+  score, the target), and the starting level learned from films not watched here.
+  Fitting is a command: `amm whistle fit`.
 * `PUT  /api/movies/{id}/outlook/truth`: the film's real IMDb rating and vote count, the target
   the calibration learns from (`imdb_rating: null` clears it).
 * `GET  /api/outlook/calibration`: the active calibration, recent versions and how many rated
@@ -88,8 +89,11 @@ def get_movie_personas(
 
 
 @router.get("/whistle")
-def get_whistle(session: Session = Depends(get_session)) -> dict[str, Any]:
-    return wf.status(session)
+def get_whistle(
+    session: Session = Depends(get_session),
+    sf: sessionmaker[Session] = Depends(get_sessionmaker),
+) -> dict[str, Any]:
+    return wf.status(session) | {"watched": wf.watched(pr.Lens(sf))}
 
 
 @router.get("/personas/{persona_id}/calibration")

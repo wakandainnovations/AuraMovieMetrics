@@ -31,7 +31,7 @@
 | P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (`bc22c56`) |
 | P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main (`fd765fa`) |
 | P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`458a702`) |
-| P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 4 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`73b76d8`); pre-showcase inputs only: `0ceda97`; Whistle target: branch `p25c-whistle-target` (`1436a13`) |
+| P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 4 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`73b76d8`); pre-showcase inputs only: `0ceda97`; Whistle target: branch `p25c-whistle-target` (`1436a13`); accuracy on watched films only: `HASH` |
 | P26 | Persona track record (monthly forward checks) | ⬜ todo | | |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
@@ -299,8 +299,15 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-23 | A film's own Whistle never enters its own prediction: level and weights are recomputed without it. Before the release day the site's number is buzz and is ignored | Otherwise the comparison would prove nothing |
 | 2026-12-23 | **The Whistle acceptance rule was changed after its first result.** First rule: level + *fitted* weights must beat one average, no Whistle and the level alone by 0.02. It was rejected (1.03 against 1.04 for the level alone). Now two questions at the same margin: (1) level + default weights against one average and no Whistle: accepted, 1.02 against 1.17 and 1.25; (2) fitted against default weights: 1.03 against 1.02, so the **defaults stay** | One verdict for two questions threw away a clear gain in the level because the weights did not improve. The weights the first rule rejected are still rejected. Logged because it was decided on seen output, and earlier exploration on the same films preceded it |
 | 2026-12-23 | The feed is whistle-site's built file, not `localhost:4321` | That port is a dev server running since 2026-11-19; it served 44 stale films, the build has 56 |
+| 2026-12-23 | **Accuracy counts only films the software has watched** (user decision). The 28-film leave-one-out table is off the Outlook page: those films were guessed from metadata, so it only tests the starting level. The likely range is marked "untested" until 8 watched films have a Whistle (`outlook.yaml` calibration.min_films); then it comes from their misses. The rating is shown as typical film + known without watching + what watching changed, measured by rating the film twice (with and without everything our analysis produced) | "The score should be given only by running the movie" |
 
 ## Hand-off notes (latest first)
+
+### P25 follow-up — Accuracy on watched films only (2026-12-23, `HASH`)
+
+**Built**: `whistle_fit.watched`, GET /api/whistle `watched`, `persona_rating.unwatched` and `rating.announced` / `rating.watched` (`persona_rating.yaml` 2.1.0); Outlook headline split and "Watched films against Whistle"; ranges removed from the across-audiences and Compare tables; `amm whistle status` prints the accuracy first.
+
+**Accuracy: 1 watched film, missed by 1.6** (Satyavan Savitri, Tamil: 5.6 against 7.2). Typical Tamil film 6.38, known without watching −0.26 (mostly the expected level), watching −0.48. No craft calibration is possible until 8 watched films have a Whistle.
 
 ### P25 follow-up — Whistle as the target (2026-12-23, `1436a13`)
 
@@ -308,7 +315,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 **Verify**: `make test`, `make lint`; `uv run amm whistle status`; `uv run amm persona rate --movie 1 --persona tamil`; `/movies/1/outlook`.
 
-**Accuracy** (28 released films, active version #19, each predicted from the other 27; craft unknown)
+**Starting level, not accuracy** (28 released films nobody here has watched, active version #19, each guessed from the other 27 by metadata)
 
 | | Films | Average miss | Without Whistle | Whistle level |
 |---|---|---|---|---|

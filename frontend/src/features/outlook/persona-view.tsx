@@ -13,6 +13,7 @@ import { Badge, EmptyState, Skeleton } from '@/components/ui';
 import { ReportSection } from '@/features/report/report-ui';
 import {
   useMoviePersonas,
+  useWhistle,
   type AcrossRow,
   type AudienceNote,
   type HypeGaugeData,
@@ -53,6 +54,9 @@ function Points({ v, className }: { v: number | null; className?: string }) {
 export function PersonaHeadline({ o, r, own }: { o: Outlook; r: PersonaRating; own: boolean }) {
   const truth = o.truth.best;
   const x = r.rating;
+  const half = useWhistle().data?.watched.range;
+  const low = half == null ? x.low : Math.max(1, x.value - half);
+  const high = half == null ? x.high : Math.min(10, x.value + half);
   return (
     <section
       aria-label="Predicted rating"
@@ -67,7 +71,8 @@ export function PersonaHeadline({ o, r, own }: { o: Outlook; r: PersonaRating; o
           <span className="ml-1 text-2xl font-normal text-ink-subtle">/ 10</span>
         </p>
         <p className="text-sm tabular-nums text-ink-muted">
-          likely {x.low.toFixed(1)}–{x.high.toFixed(1)}
+          likely {low.toFixed(1)}–{high.toFixed(1)}
+          {half == null && <span className="text-warn"> (untested)</span>}
         </p>
         <Badge tone={r.model.craft === 'calibrated' ? 'ok' : 'warn'}>
           {r.model.craft === 'calibrated'
@@ -104,7 +109,44 @@ export function PersonaHeadline({ o, r, own }: { o: Outlook; r: PersonaRating; o
               : 'Default term weights: no fit is active for this audience.'}
         </p>
       </div>
+      <Split r={r} />
     </section>
+  );
+}
+
+/** How much of the rating is a starting point and how much comes from watching this film. */
+function Split({ r }: { r: PersonaRating }) {
+  const x = r.rating;
+  const steps = [
+    {
+      label: `Typical ${r.persona.label} film`,
+      note: 'Average of other films. The starting point, not from this film.',
+      value: <span className="text-ink">{x.base.toFixed(2)}</span>,
+    },
+    {
+      label: 'Known without watching',
+      note: 'Genre, cast, length, timing and how much is expected of it.',
+      value: <Points v={x.announced} />,
+    },
+    {
+      label: 'What watching this film changed',
+      note: 'Craft, emotions, themes and story type.',
+      value: <Points v={x.watched} />,
+    },
+  ];
+  return (
+    <dl
+      aria-label="Where the rating comes from"
+      className="grid gap-4 border-t border-border pt-5 sm:grid-cols-3 lg:col-span-3"
+    >
+      {steps.map((s) => (
+        <div key={s.label}>
+          <dt className="text-sm font-medium text-ink">{s.label}</dt>
+          <dd className="font-display text-2xl font-semibold tabular-nums">{s.value}</dd>
+          <dd className="text-xs text-ink-muted">{s.note}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -495,9 +537,6 @@ export function AcrossAudiences({
                     >
                       <span className="font-display text-2xl font-semibold text-ink">
                         {x.rating.value.toFixed(1)}
-                      </span>
-                      <span className="block text-2xs text-ink-muted">
-                        {x.rating.low.toFixed(1)}–{x.rating.high.toFixed(1)}
                       </span>
                     </td>
                   ))}

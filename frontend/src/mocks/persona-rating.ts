@@ -69,8 +69,8 @@ export function mockPersonaRating(m: MovieSummary, id: string): PersonaRating {
     computed_at: '2026-12-23T09:00:00+00:00',
     persona: { id, label: p.label, version: '2026-12.5', version_id: 7, as_of: '2026-12-22' },
     basis: { mode: 'newest', why: '', as_of: '2026-12-22' },
-    model: { version: 'whistle-20261223', status: 'whistle', note: 'Learned from 27 films with a Whistle score, without this film’s own.', mae: 0.84, craft: 'provisional' },
-    rating: { value, low: value - 1, high: value + 1, base: p.base, total, scale: 'whistle', percentile: 31, films: 9, clamped: false },
+    model: { version: 'whistle-20261223', status: 'whistle', note: 'Starts from the Whistle of 27 other films, not watched here; this film’s own score is left out.', mae: 0.84, craft: 'provisional' },
+    rating: { value, low: value - 1, high: value + 1, base: p.base, total, announced: 0.05, watched: total - p.base - 0.05, scale: 'whistle', percentile: 31, films: 9, clamped: false },
     breakdown,
     gate: { factor: 0.51, craft_level: 0.35, why: 'Support and freshness bonuses count in full only for a well-made film.' },
     hype: {
@@ -130,21 +130,10 @@ function mockAcross(m: MovieSummary): MoviePersonas {
   };
 }
 
-const scored = (title: string, language: string, predicted: number, whistle: number) => ({
-  slug: title.toLowerCase().replaceAll(' ', '-'), title, language, release: '2026-12-04',
-  whistle, predicted, miss: Math.round((predicted - whistle) * 100) / 100,
-}); // prettier-ignore
-
-const mockWhistle: WhistleStatus = {
-  synced_at: '2026-12-23T09:00:00+00:00', films: 56, scored: 3, new_since_fit: 0,
-  calibration: {
-    id: 9, version: 'whistle-20261223', status: 'active', created_at: '2026-12-23T09:00:00+00:00',
-    report: {
-      status: 'improves', n: 3, mae: 0.93, within_1: 0.67,
-      loo_mae: { average: 1.17, level: 1.04, plain: 1.25, default: 0.93, fitted: 0.95 },
-      why: 'Each film predicted from the others: average miss 0.93.',
-      films: [scored('Monsoon Ledger', 'tamil', 6.4, 6.3), scored('Harbour Lights', 'telugu', 7.0, 4.7), scored('Ninth Gate Road', 'kannada', 6.8, 7.2)],
-    },
+export const mockWhistle: WhistleStatus = {
+  watched: {
+    n: 1, needed: 8, mae: 0.7, range: null,
+    films: [{ movie_id: 1, title: 'Monsoon Ledger', language: 'tamil', whistle: 7.2, predicted: 6.5, miss: -0.7 }],
   },
 }; // prettier-ignore
 

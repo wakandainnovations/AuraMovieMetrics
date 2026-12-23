@@ -24,7 +24,7 @@ import logging
 import math
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -356,8 +356,10 @@ def model_for(
     use = cal.without(whistle, tax.language_weights(persona), cfg) if cal else None
     if cal is None or use is None:
         return persona_model(s, persona.id, cfg)
-    note = f"Learned from {len(cal.films) - use.left_out} films with a Whistle score"
-    note += ", without this film's own." if use.left_out else "."
+    note = (
+        f"Starts from the Whistle of {len(cal.films) - use.left_out} other films, not watched here"
+    )
+    note += "; this film's own score is left out." if use.left_out else "."
     return Model(cal.version, use.weights, "whistle", cal.mae, note, use.level, use.peers)
 
 
@@ -717,6 +719,15 @@ def rate(
     return {**values["result"], "id": rid, "computed_at": at_.isoformat()}
 
 
+def unwatched(f: Facts) -> Facts:
+    """The film as its announcement describes it: nothing our analysis measured."""
+    ours = bool(f.cbfc_note)  # our indicative certificate, not the board's
+    return replace(
+        f, craft_points=None, craft_why="", emotions={}, scores={}, themes={}, tags=[],
+        has_songs=None, cbfc=None if ours else f.cbfc, cbfc_note="",
+    )  # fmt: skip
+
+
 def _compute(
     lens: Lens,
     subject: Subject,
@@ -727,22 +738,32 @@ def _compute(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     cfg, tax, f = lens.cfg, lens.tax, subject.facts
     sur = lens.surroundings
-    market: Market = surround(f, subject.key, sur, persona, traits, lens.history(as_of), lens.atax)
 
+    def around(x: Facts) -> Market:
+        return surround(x, subject.key, sur, persona, traits, lens.history(as_of), lens.atax)
+
+    market = around(f)
     people = PersonIndex(traits)
     shares = segment_shares(traits, cfg)
     segs = traits.get("segments") or {}
     center = sum(w * float(segs[k].get("delta") or 0.0) for k, w in shares.items())
     rest = max(0.0, 1 - sum(shares.values()))
-    audiences = [
-        score_audience(traits, f, market, cfg, tax, model.weights, {"id": k, **segs[k]}, w,
-                       people, center)
-        for k, w in shares.items()
-    ]  # fmt: skip
-    if rest > 1e-9 or not audiences:
-        audiences.append(
-            score_audience(traits, f, market, cfg, tax, model.weights, None, rest, people, center)
-        )
+
+    def score(x: Facts, m: Market) -> list[Scored]:
+        out = [
+            score_audience(traits, x, m, cfg, tax, model.weights, {"id": k, **segs[k]}, w,
+                           people, center)
+            for k, w in shares.items()
+        ]  # fmt: skip
+        if rest > 1e-9 or not out:
+            out.append(
+                score_audience(traits, x, m, cfg, tax, model.weights, None, rest, people, center)
+            )
+        return out
+
+    audiences = score(f, market)
+    blind = unwatched(f)
+    before = sum(a.share * a.points for a in score(blind, around(blind)))
     breakdown = combine(audiences)
     base = float(traits["base"]["rating"]["weighted"])
     points = sum(a.share * a.points for a in audiences)
@@ -774,6 +795,9 @@ def _compute(
             "high": round(min(10.0, value + half), 1),
             "base": _r(base),
             "total": _r(points),
+            # base + announced + watched = total
+            "announced": _r(before - base),
+            "watched": _r(points - before),
             "scale": "imdb" if model.peers is None else "whistle",
             "percentile": percentile(peers, value),
             "films": len(peers),

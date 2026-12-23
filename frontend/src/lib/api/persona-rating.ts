@@ -94,6 +94,9 @@ interface RatingBlock {
   high: number;
   base: number;
   total: number;
+  /** `base` + `announced` (genre, cast, timing) + `watched` (our analysis of the film) = `total`. */
+  announced: number;
+  watched: number;
   /** What `base` and `percentile` rest on: Whistle scores, or IMDb-style ratings without them. */
   scale: 'whistle' | 'imdb';
   percentile: number | null;
@@ -208,38 +211,27 @@ export function usePersonaOutlooks(movieIds: number[], persona: string | undefin
   });
 }
 
-export interface WhistleFilm {
-  slug: string;
+export interface WatchedFilm {
+  movie_id: number;
   title: string;
   language: string;
-  release: string;
   /** Whistle out of 10. */
   whistle: number;
   predicted: number;
   miss: number;
 }
 
-/** GET /api/whistle: how close the predictions come to Whistle (docs/API.md "Whistle"). */
+/** GET /api/whistle (docs/API.md "Whistle"). Only `watched` films measure the accuracy; the rest
+ * of the body tests the starting level on films that were never watched. */
 export interface WhistleStatus {
-  synced_at: string | null;
-  films: number;
-  scored: number;
-  new_since_fit: number;
-  calibration: {
-    id: number;
-    version: string;
-    status: string;
-    created_at: string;
-    report: {
-      status: 'improves' | 'rejected' | 'insufficient';
-      n: number;
-      why: string;
-      mae?: number;
-      within_1?: number;
-      loo_mae?: Record<'average' | 'level' | 'plain' | 'default' | 'fitted', number>;
-      films?: WhistleFilm[];
-    };
-  } | null;
+  watched: {
+    n: number;
+    needed: number;
+    mae: number | null;
+    /** Half the width of the likely range once `needed` films have tested it, else null. */
+    range: number | null;
+    films: WatchedFilm[];
+  };
 }
 
 export function useWhistle() {
