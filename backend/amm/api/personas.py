@@ -99,7 +99,7 @@ def get_persona(
     out: dict[str, Any] = {
         "persona": _card(session, p),
         "version": ps.version_summary(v),
-        "traits": v.traits,
+        "traits": ps.public_traits(v.traits),
     }
     if segment and segment != "all":
         try:

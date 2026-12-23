@@ -31,7 +31,7 @@
 | P22 | Rating outlook (IMDb-style rating, fixes, missing elements) | ⚠️ done, uncalibrated | 2026-12-22 | branch `p22-rating-outlook` → main (`bc22c56`) |
 | P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main (`fd765fa`) |
 | P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`458a702`) |
-| P25 | Persona rating (persona selector) | ⬜ todo | | |
+| P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 3 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`PENDING`) |
 | P26 | Persona track record (monthly forward checks) | ⬜ todo | | |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
@@ -289,8 +289,71 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-23 | Saturation compares a type's share of releases with its **usual share**, not raw counts. Raw 12- and 36-month counts are stored and shown beside it | The source tables hold ~4× more films per year now than in 2005–10, so raw counts would call every type saturated today |
 | 2026-12-23 | Telugu ratings pass the pre-set rule only just (CI +0.009 to +1.480) and are **kept on**, with the note on the board saying it is one of 10 tests. The rule was not tightened afterwards | Same reason: no tuning on results. P25 should treat this bonus as weak evidence |
 | 2026-12-23 | The LLM never sees ratings, revenue or hit labels when tagging, and the prompt forbids using a film's reception. Manual overrides live in `archetype_overrides` and win over the analysis tag, which wins over the metadata tag of the same film (by TMDB id) | Otherwise the tags would leak the outcome that freshness is tested against |
+| 2026-12-23 | **P25 defaults, caps and acceptance rules were written before any fit was run** (persona_rating.yaml). A fit is accepted per persona and per output only if leave-one-out beats the base rate (MAE by 0.02; hit log loss by 0.01 with no accuracy loss). Rejected outputs keep the defaults even where the defaults themselves score better | No tuning on results |
+| 2026-12-23 | Trailer / teaser view totals in AuraPredictor were all read in 2026-09, after most releases, so they are **never used**. Hype uses only dated snapshots and tracked videos read by release day. A film with a teaser reading but no trailer reading counts as "views unknown" | The totals leak success. A teaser alone compared with trailer + teaser totals looks like low interest. The teaser rule was added after the first run (it had put movie 1 at the 8th percentile of views); all five fits were re-run with it and no verdict changed |
+| 2026-12-23 | **Two display / filter settings were changed after seeing movie 1's first ratings**: `themes.min_strength` 0.25 → 0.4 and `notes.min_points` 0.05 → 0.02. The first removed a weak "vulgarity" term worth −0.04 to −0.11 (0 for Kannada) from movie 1; the second only shows more love / dislike notes. Neither is fitted, so the leave-one-out results do not test them | The theme was faint in the film, and nothing passed the old note threshold. Logged because it was a choice made on seen output |
+| 2026-12-23 | Craft, themes, buzz and cross-language weights are not fitted | The historical films were never analysed, and too few have pre-release posts |
+| 2026-12-23 | A film's own posts are taken out of people support, segment heroes and cross-language sentiment. When the film's own outcome is in the persona's data, the rating automatically uses the before-release persona | The rating must not see its own answer |
+| 2026-12-23 | The Outlook picker remembers the choice in the browser (`useUiStore.audience`); "General" is P22's estimate. The Compare persona lives in the URL (`?persona=`) | The prompt asks for memory on Outlook; Compare is already URL-driven and shareable |
 
 ## Hand-off notes (latest first)
+
+### P25 — Persona rating (2026-12-23, `PENDING`)
+
+**Built**
+- `taxonomy/persona_rating.yaml` (+ `.py`); `services/persona_terms.py` (the terms, sub-audiences, hit model), `persona_market.py` (hype, clash, buzz, own-post removal), `persona_rating.py` (rate, similar films, across audiences, storage), `persona_fit.py` (leakage-free backtest, fit, activate, rollback).
+- Migration 0018 `persona_ratings` (each result with its inputs); fits in `model_versions`, kind `persona_rating`.
+- API and CLI: docs/API.md "Persona rating (P25)".
+- UI: `features/outlook/persona-select.tsx`, `persona-view.tsx`; `features/compare/persona-compare.tsx`.
+
+**Verify**: `make test`, `make lint`; `uv run amm persona rate --movie 1 --persona tamil`; open `/movies/1/outlook`, Tab to "Rate it as", arrows + Enter. `uv run amm persona fit --persona tamil` stores a proposal and activates nothing (about 20 s; all five in parallel about 2 min).
+
+**Movie 1 (Satyavan Savitri), persona version 2026-12.5, active fits**
+
+| Persona | Rating (interval) | Base | Hit chance (base) | Biggest terms besides craft (−0.40 for all) |
+|---|---|---|---|---|
+| South Indian | 5.7 (4.7–6.7) | 6.48 | 14% (35%) | hype −0.44, taste +0.14, people −0.14 |
+| Tamil | 6.0 (5.0–7.1) | 6.76 | 16% (36%) | hype −0.34, taste +0.05 |
+| Telugu | 5.4 (4.4–6.4) | 6.05 | 24% (31%) | hype −0.33, taste +0.22, Tamil films −0.22 |
+| Kannada | 5.6 (4.2–7.0) | 6.42 | 14% (21%) | hype −0.30, taste −0.10 |
+| Malayalam | 6.3 (5.5–7.1) | 6.73 | 16% (50%) | hype −0.42, taste +0.20, Tamil films +0.15 |
+
+**Leave-one-out on the 3-year films** (metadata terms, traits as of before each release; "base" = the persona's base rate or base shares)
+
+| Persona | Rating MAE: base → fitted (defaults) | n | Hit log loss: base → fitted (defaults) | Accuracy: base → fitted | n | Active |
+|---|---|---|---|---|---|---|
+| South Indian | 0.871 → **0.802** (0.800) | 164 | 1.021 → **1.000** (1.012) | 42% → 50% | 263 | both fitted |
+| Tamil | 0.872 → 0.907 (0.834) | 40 | 1.013 → **0.989** (1.045) | 36% → 43% | 56 | hit fitted, rating defaults |
+| Telugu | 0.884 → 0.876 (0.810) | 53 | 1.018 → 1.006 (0.984) | 51% → 48% | 77 | defaults |
+| Kannada | 1.046 → 1.109 (1.145) | 20 | 0.992 → 1.025 (0.970) | 57% → 57% | 59 | defaults, **worse than the base rate on ratings** |
+| Malayalam | 0.673 → **0.635** (0.636) | 51 | 1.030 → **0.964** (1.003) | 51% → 58% | 71 | both fitted |
+
+The gains are small. The rating is mostly the base rate plus a modest correction.
+
+**Hype**: rating points per unit of expected level (95% CI): South Indian −1.38 (−1.95 to −0.81), Tamil −1.59 (−2.59 to −0.61), Telugu −1.94 (−2.97 to −1.01); Malayalam −0.85 (−1.72 to +0.16) and Kannada −0.08 (−2.29 to +2.11) are not settled. This does not separate hype from craft.
+
+**5 biggest hype penalties** (South Indian; delivered = percentile of the *real* rating, so a diagnostic, not a prediction)
+
+| Film | Expected | Delivered | Real rating | Penalty |
+|---|---|---|---|---|
+| The Raja Saab (2026) | 99% | 2% | 3.1 | −0.64 |
+| Indian 2 (2024) | 97% | 2% | 3.7 | −0.64 |
+| Toxic (2026) | 98% | 3% | 4.0 | −0.64 |
+| Kanguva (2024) | 95% | 5% | 4.4 | −0.64 |
+| Martin (2024) | 90% | 1% | 2.1 | −0.63 |
+
+The first four tie at the cap; order = the gap.
+
+**Tests**: `test_persona_terms.py`, `test_persona_rating_api.py`; frontend `persona-rating.test.tsx` (6). Backend 563 passed, 2 skipped (run as 4 parallel parts); frontend 250 passed; lint clean. In the running app with Chrome: all 5 audiences switched by keyboard only, the choice survived a reload, and axe found nothing new in dark or light.
+
+**Known issues**
+- **Movie 1's expected level rests on one signal** (hero scale, 88th percentile); the page says so. With the fitted hit weights this one term takes 13 to 16 points off the hit chance.
+- **The hit weight of "disappointment" sits at its bound (2.0) in all three active fits**, so its true size is unknown. In the backtest craft is assumed average, so "delivered" is a constant there: the fit learns "big films flop more", not "badly made big films flop more".
+- Craft still comes from P22's provisional mapping: the same −0.40 for every audience.
+- Genre, theme, emotion and topic traits still include the film's own posts (a small share). Post counts per author and earlier films' final ratings are not cut in time.
+- The certificate is our indicative band when no source has one.
+- The real library has one analysed film, so the Compare persona view was checked only on mock data.
+- The shell does not fit phones (fixed 240 px sidebar; the Report page overflows more than Outlook): for P28.
 
 ### P24 — Film archetypes and freshness (2026-12-23, `458a702`)
 

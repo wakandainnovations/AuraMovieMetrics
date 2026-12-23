@@ -29,6 +29,7 @@ import { archetypeHandlers } from './archetypes';
 import { personaHandlers } from './personas';
 import { validationHandlers } from './validation';
 import { outlookHandlers } from './outlook';
+import { personaRatingHandlers } from './persona-rating';
 import { predictorHandlers } from './predictor';
 import { mockSongs } from './songs';
 import {
@@ -942,6 +943,7 @@ export function createHandlers(db: MockDb) {
     ...archetypeHandlers((id) => db.movies.some((m) => m.id === id)),
     ...personaHandlers(),
     ...predictorHandlers(() => db.movies),
+    ...personaRatingHandlers(() => db.movies),
     ...outlookHandlers(() => db.movies),
     http.get('/api/movies', async ({ request }) => {
       await delay(db.latencyMs);

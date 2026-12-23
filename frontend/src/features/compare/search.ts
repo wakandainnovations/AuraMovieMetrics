@@ -2,6 +2,8 @@
  * At most four; anything that is not a positive integer is dropped. */
 export interface CompareSearch {
   ids?: string;
+  /** An audience persona id: also compare the films' ratings under it (P25). */
+  persona?: string;
 }
 
 export const MAX_COMPARE = 4;
@@ -20,5 +22,8 @@ export function validateCompareSearch(raw: Record<string, unknown>): CompareSear
   const ids = parseIds(
     typeof raw.ids === 'string' || typeof raw.ids === 'number' ? String(raw.ids) : undefined,
   );
-  return ids.length ? { ids: ids.join(',') } : {};
+  const out: CompareSearch = ids.length ? { ids: ids.join(',') } : {};
+  if (typeof raw.persona === 'string' && /^[a-z_]{2,32}$/.test(raw.persona))
+    out.persona = raw.persona;
+  return out;
 }

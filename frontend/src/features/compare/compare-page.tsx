@@ -29,7 +29,8 @@ import { cn } from '@/lib/cn';
 import { formatFeature } from '@/features/predictor/format';
 
 import { OverlayChart } from './overlay-chart';
-import { MAX_COMPARE, parseIds } from './search';
+import { PersonaCompare } from './persona-compare';
+import { MAX_COMPARE, parseIds, type CompareSearch } from './search';
 
 /* /compare?ids=… (P19, PLAN.md §9): 2–4 analysed films side by side. Overlaid emotional arcs
  * (audience fortune) and engagement curves on a common story axis, scorecard deltas against the
@@ -43,7 +44,21 @@ export function ComparePage() {
   const navigate = useNavigate({ from: '/compare' });
   const ids = useMemo(() => parseIds(search.ids), [search.ids]);
   const setIds = (next: number[]) =>
-    void navigate({ search: next.length ? { ids: next.join(',') } : {}, replace: true });
+    void navigate({
+      search: ({ persona }: CompareSearch) => ({
+        ...(next.length ? { ids: next.join(',') } : {}),
+        ...(persona ? { persona } : {}),
+      }),
+      replace: true,
+    });
+  const setPersona = (persona: string | undefined) =>
+    void navigate({
+      search: ({ ids }: CompareSearch) => ({
+        ...(ids ? { ids } : {}),
+        ...(persona ? { persona } : {}),
+      }),
+      replace: true,
+    });
   const cmp = useCompare(ids);
   return (
     <Page wide>
@@ -72,7 +87,14 @@ export function ComparePage() {
           <Skeleton className="h-48" />
         </div>
       ) : (
-        <Results data={cmp.data} />
+        <>
+          <PersonaCompare
+            movies={cmp.data.movies}
+            persona={search.persona}
+            onPersona={setPersona}
+          />
+          <Results data={cmp.data} />
+        </>
       )}
     </Page>
   );

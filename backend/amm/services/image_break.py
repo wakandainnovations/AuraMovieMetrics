@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 
 from amm.services.archetype_tags import Tag
+from amm.services.aura_history import letters
 from amm.services.freshness import TARGETS, History, Outcome
 from amm.services.persona_signals import sign
 from amm.services.persona_source import Post
@@ -152,6 +153,16 @@ def image_break_trait(
     return {
         "status": "ok" if rows else NED,
         "rows": rows[: cfg.table_rows],
+        # what for_film needs, for every lead with a measured effect (rows are cut for display)
+        "index": [
+            {
+                "name": r["name"],
+                "usual": [u["id"] for u in r["usual"]],
+                **{t: {"status": r[t]["status"], "delta": r[t].get("delta")} for t in TARGETS},
+                "rationale": r["rationale"],
+            }
+            for r in rows
+        ],
         "with_data": len(rows),
         "leads": len(by_hero),
         "leads_with_image": with_image,
@@ -206,10 +217,11 @@ def for_film(
 ) -> dict[str, Any] | None:
     """For P25: is this film an image break for its hero, and what did past ones do? None when
     the hero has no measured trait."""
-    row = next((r for r in trait.get("rows", []) if r["name"] == hero), None)
+    rows = trait.get("index") or trait.get("rows", [])
+    row = next((r for r in rows if letters(r["name"]) == letters(hero)), None)
     if row is None or not row["usual"] or not tags:
         return None
-    share = overlap(tags, [u["id"] for u in row["usual"]])
+    share = overlap(tags, [u if isinstance(u, str) else u["id"] for u in row["usual"]])
     return {
         "hero": hero,
         "overlap": _r(share),
