@@ -47,6 +47,7 @@ export function OverlayChart({
   domain,
   format,
   reference,
+  labels,
 }: {
   title: string;
   x: number[];
@@ -55,7 +56,10 @@ export function OverlayChart({
   format: (v: number) => string;
   /** A dashed reference line (e.g. fortune 0). */
   reference?: number;
+  /** What each x is called, when x is not a share of the story (P26: months). */
+  labels?: string[];
 }) {
+  const name = (i: number) => labels?.[i] ?? `${Math.round((x[i] ?? 0) * 100)}%`;
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const [table, setTable] = useState(false);
@@ -101,12 +105,18 @@ export function OverlayChart({
   const hx = hover != null ? xs[hover] : null;
   const steps = x
     .map((p, i) => ({ p, i }))
-    .filter(({ i }) => i % Math.max(1, Math.round((x.length - 1) / 10)) === 0);
+    .filter(({ i }) => labels || i % Math.max(1, Math.round((x.length - 1) / 10)) === 0);
+  // at most six month labels, always with the last one
+  const every = Math.max(1, Math.ceil((x.length - 1) / 5));
+  const marks = labels
+    ? x.flatMap((p, i) => ((x.length - 1 - i) % every === 0 ? [{ p, text: name(i) }] : []))
+    : [0, 0.25, 0.5, 0.75, 1].map((p) => ({ p, text: `${p * 100}%` }));
 
   return (
     <figure aria-labelledby={capId} className="mt-4">
       <figcaption id={capId} className="sr-only">
-        {title}: {drawn.map((s) => s.label).join(', ')} over 0–100% of the story.
+        {title}: {drawn.map((s) => s.label).join(', ')}{' '}
+        {labels ? `from ${labels[0]} to ${labels.at(-1)}` : 'over 0–100% of the story'}.
         {missing.length > 0 && ` No arc yet for ${missing.map((s) => s.label).join(', ')}.`}
       </figcaption>
       <ul aria-label="Legend" className="flex flex-wrap gap-4 text-sm text-ink">
@@ -165,7 +175,7 @@ export function OverlayChart({
               </text>
             </g>
           ))}
-          {[0, 0.25, 0.5, 0.75, 1].map((p) => (
+          {marks.map(({ p, text }) => (
             <text
               key={p}
               x={sx(p)}
@@ -173,7 +183,7 @@ export function OverlayChart({
               textAnchor="middle"
               className="fill-ink-subtle text-2xs"
             >
-              {Math.round(p * 100)}%
+              {text}
             </text>
           ))}
           {reference != null && reference > lo && reference < hi && (
@@ -248,7 +258,10 @@ export function OverlayChart({
             className="pointer-events-none absolute top-2 z-10 min-w-40 rounded-lg bg-surface-3 px-3 py-2 text-xs text-ink shadow-2"
             style={{ left: Math.min(hx + 12, Math.max(0, width - 180)) }}
           >
-            <p className="font-medium">{Math.round((x[hover] ?? 0) * 100)}% of the story</p>
+            <p className="font-medium">
+              {name(hover)}
+              {!labels && ' of the story'}
+            </p>
             <ul>
               {drawn.map((s) => {
                 const v = s.values?.[hover];
@@ -281,11 +294,13 @@ export function OverlayChart({
       {table && (
         <div className="mt-2 overflow-x-auto">
           <table className="text-xs">
-            <caption className="sr-only">{title} every 10% of the story</caption>
+            <caption className="sr-only">
+              {title} {labels ? 'by month' : 'every 10% of the story'}
+            </caption>
             <thead>
               <tr>
                 <th scope="col" className="px-2 py-1 text-left font-medium text-ink-subtle">
-                  Story
+                  {labels ? 'Month' : 'Story'}
                 </th>
                 {drawn.map((s) => (
                   <th
@@ -299,10 +314,10 @@ export function OverlayChart({
               </tr>
             </thead>
             <tbody>
-              {steps.map(({ p, i }) => (
+              {steps.map(({ i }) => (
                 <tr key={i} className="border-t border-border">
                   <th scope="row" className="px-2 py-1 text-left font-normal text-ink-muted">
-                    {Math.round(p * 100)}%
+                    {name(i)}
                   </th>
                   {drawn.map((s) => {
                     const v = s.values?.[i];

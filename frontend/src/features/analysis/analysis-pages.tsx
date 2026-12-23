@@ -3,7 +3,8 @@ import { Activity, Plus } from 'lucide-react';
 
 import { Page, PageHeader } from '@/components/layout/page-header';
 import { Badge, Button, Card, EmptyState, Meter, Skeleton } from '@/components/ui';
-import { useJobs, useMovie, type Job } from '@/lib/api';
+import { AlertList } from '@/features/personas/track-record';
+import { useJobs, useMovie, usePersonas, type Job } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { useUiStore } from '@/lib/store';
@@ -21,6 +22,7 @@ export function AnalysisPage() {
   const { job: selected } = analysisRoute.useSearch();
   const navigate = useNavigate();
   const jobs = useJobs('all');
+  const personas = usePersonas();
   const items = jobs.data?.items ?? [];
   const current =
     selected ??
@@ -38,6 +40,12 @@ export function AnalysisPage() {
         title="Analysis Monitor"
         description="Live stage DAG, progress, ETA and logs for every analysis. Retry, rerun or cancel any job."
         actions={<AnalyzeButton />}
+      />
+      <AlertList
+        label="Persona alerts"
+        items={(personas.data?.items ?? []).flatMap((persona) =>
+          persona.alerts.map((alert) => ({ key: `${persona.id}-${alert.kind}`, persona, alert })),
+        )}
       />
       <div className="mt-8 grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <JobRail jobs={items} loading={jobs.isLoading} current={current} onSelect={select} />

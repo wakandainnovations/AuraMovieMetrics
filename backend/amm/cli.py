@@ -972,8 +972,15 @@ def persona_fit(
     persona: str | None = typer.Option(None, "--persona", help="One persona (default: all)."),
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD (default today)."),
     activate: bool = typer.Option(False, "--activate", help="Activate what beats the base rate."),
+    include_forward: bool = typer.Option(
+        False, "--include-forward", help="Add films predicted before release and since scored."
+    ),
 ) -> None:
-    """Fit the rating weights on the persona's rated films (takes minutes)."""
+    """Fit the rating weights on the persona's rated films (takes minutes). With forward films the
+    result is only ever a proposal: activate it yourself with `amm persona activate <id>`."""
+    if include_forward and activate:
+        console.print("[red]✗[/] a fit with forward films is never activated automatically")
+        raise typer.Exit(2)
     from datetime import date
 
     from amm.core.db import _session_factory
@@ -987,15 +994,120 @@ def persona_fit(
         as_of=date.fromisoformat(as_of) if as_of else None,
         note="cli",
         progress=lambda f, m: console.print(f"  [dim]{f:4.0%}[/] {m}"),
+        include_forward=include_forward,
     )
     for v in vs:
         console.print(f"[bold]#{v.id} {v.version}[/]: {v.status}")
+        if include_forward:
+            console.print(f"  {v.report['forward']['n']} forward films in the training set")
         console.print(f"  {v.report['rating']['why']}")
         console.print(f"  hype: {v.report['hype_effect']['text']}")
         if activate and v.status == "proposed":
             with lens.sf.begin() as s:
                 pfit.activate(s, v.id)
             console.print(f"  [green]✓[/] activated #{v.id}")
+
+
+@persona_app.command("predict")
+def persona_predict(
+    persona: str | None = typer.Option(None, "--persona", help="One persona (default: all)."),
+    no_llm: bool = typer.Option(False, "--no-llm", help="Do not tag the types of new films."),
+) -> None:
+    """Freeze ratings of the films about to be released (also done by every rebuild and daily)."""
+    from amm.core.db import _session_factory
+    from amm.services import persona_forward as fw
+
+    try:
+        res = fw.predict(
+            _session_factory(),
+            [persona] if persona else None,
+            provider=None if no_llm else "auto",
+            progress=lambda f, m: console.print(f"  [dim]{f:4.0%}[/] {m}"),
+        )
+    except (KeyError, ValueError) as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(2) from None
+    console.print(f"{res['films']} films release after {res['day']}, up to {res['until']}")
+    for pid, n in res["personas"].items():
+        console.print(f"  [bold]{pid}[/]: {n['new']} new, {n['unchanged']} already predicted")
+    for x in res["skipped"]:
+        console.print(f"  [yellow]•[/] {x}")
+    if tg := res["tagging"]:
+        console.print(f"  [dim]types: {tg['tagged_now']} tagged, ${tg['cost_usd']:.3f}[/]")
+        for e in tg["errors"]:
+            console.print(f"  [yellow]•[/] tagging: {e}")
+
+
+@persona_app.command("score")
+def persona_score(
+    no_sync: bool = typer.Option(False, "--no-sync", help="Use the Whistle scores already here."),
+) -> None:
+    """Compare the predictions of released films with their Whistle (also done daily)."""
+    from amm.core.db import _session_factory
+    from amm.services import persona_forward as fw
+    from amm.services import whistle as wh
+
+    sf = _session_factory()
+    if not no_sync:
+        try:
+            wh.sync(sf)
+        except wh.FeedError as exc:
+            console.print(f"[yellow]•[/] {exc}; using the scores already here")
+    r = fw.score(sf)
+    console.print(
+        f"[green]✓[/] {r['new']} predictions scored, {r['updated']} updated, "
+        f"{r['waiting']} released without a Whistle yet"
+    )
+    if r["films"]:
+        console.print(f"  {', '.join(r['films'])}")
+
+
+@persona_app.command("track-record")
+def persona_track_record(persona: str = typer.Argument(..., help="Persona id.")) -> None:
+    """How close a persona's predictions came, by group, month and sub-audience."""
+    from amm.core.db import session_scope
+    from amm.services import persona_forward as fw
+    from amm.services import persona_record as rec
+    from amm.taxonomy.forward import load_forward
+    from amm.taxonomy.personas import load_personas
+
+    try:
+        p = load_personas().persona(persona)
+    except KeyError:
+        console.print(f"[red]✗[/] unknown persona {persona!r}")
+        raise typer.Exit(2) from None
+    cfg = load_forward()
+    with session_scope() as s:
+        d = rec.record(s, p.id, cfg, fw.day_of(fw.now(), cfg))
+    pend = d["pending"]
+    console.print(f"[bold]{p.label}[/] {d['accuracy']['text']}")
+    console.print(
+        f"  {pend['upcoming']} films ahead (next {pend['next_release'] or '-'}, last "
+        f"{pend['last_release'] or '-'}), {pend['waiting']} released without a Whistle yet"
+    )
+    t = Table("", "films", "miss", "average Whistle", "gain", "in range")
+
+    def num(v: float | None, spec: str = ".2f") -> str:
+        return "-" if v is None else format(v, spec)
+
+    for label, x in [
+        *((g["label"], g) for g in d["groups"]),
+        *((f"  {g['label']}", g) for g in d["segments"]),
+        *((m["month"], m) for m in d["months"]),
+        *((f"{m['month']} rolling", m["rolling"]) for m in d["months"][-1:]),
+    ]:
+        t.add_row(label, str(x["n"]), num(x["mae"]), num(x["baseline_mae"]),
+                  num(x["gain"], "+.2f"), num(x["coverage"], ".0%"))  # fmt: skip
+    console.print(t)
+    for head, items in (("Closest", d["hits"]), ("Furthest off", d["misses"])):
+        for i, e in enumerate(items):
+            why = ", ".join(f"{q['label']} {q['points']:+.2f}" for q in e["drivers"])
+            console.print(
+                f"  {head if i == 0 else '':12} {e['predicted']:4.1f} vs {e['actual']:4.1f}  "
+                f"{e['title']} [dim]{why or 'no term stands out'}[/]"
+            )
+    for a in d["alerts"]:
+        console.print(f"[yellow]![/] {a['text']}")
 
 
 @persona_app.command("activate")

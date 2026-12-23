@@ -12,6 +12,7 @@ import { FRESHNESS, IMAGE_BREAK } from './archetypes';
 // (tests/test_persona_pipeline.py: invented films, heroes and posts), so the mock is real
 // output shape without any real data.
 import sample from './persona-traits.json';
+import { TRACK } from './track-record';
 
 /* Personas (P23) mocks: five enabled personas and two disabled ones; Tamil has two versions
  * (the newer with a diff), the others one or none. Rebuild queues a job and 409s while it is
@@ -38,7 +39,7 @@ export const SEGMENTS: PersonaSegmentInfo[] = [
   { id: 'diaspora', label: 'Diaspora', description: 'Posts from outside India' },
 ];
 
-const PERSONAS: Omit<PersonaCard, 'latest' | 'rebuild_due' | 'rebuild_reason'>[] = [
+const PERSONAS: Omit<PersonaCard, 'latest' | 'rebuild_due' | 'rebuild_reason' | 'alerts'>[] = [
   {
     id: 'south_indian',
     label: 'South Indian',
@@ -190,6 +191,7 @@ export function personaHandlers() {
     return {
       ...p,
       latest,
+      alerts: p.id === 'tamil' ? TRACK.alerts : [],
       rebuild_due: p.enabled && latest == null,
       rebuild_reason: !p.enabled ? 'disabled' : latest ? 'current (2026-12)' : 'never built',
     };

@@ -443,10 +443,12 @@ def rebuild(
     archetype_provider: Any = "auto",
     source_engine: Engine | None = None,
     data_dir: Path | None = None,
+    predict: bool = True,
 ) -> list[BuildResult]:
     """Build the named (or every enabled) persona as of `as_of` (default today). Skips a persona
     already built for that month unless `force`. Providers: "auto" = personas.yaml `llm`, None =
-    no LLM, or a provider object (tests)."""
+    no LLM, or a provider object (tests). A build as of today then rates the films about to be
+    released (P26, `predict`); a failure there is logged and leaves the build as it is."""
     tax = tax or load_personas()
     soc = load_social()
     on = as_of or today()
@@ -537,7 +539,20 @@ def rebuild(
                 v.status, v.error = "failed", f"{type(exc).__name__}: {exc}"[:2000]
             out.append(BuildResult(p.id, "failed", stamp, vid, str(exc)[:300]))
         if progress:
-            progress(0.5 + 0.5 * (i + 1) / len(todo), f"{p.label}: {out[-1].status}")
+            progress(0.5 + 0.4 * (i + 1) / len(todo), f"{p.label}: {out[-1].status}")
+    built = [r.persona_id for r in out if r.status == "built"]
+    if predict and built and on == today():
+        from amm.services import persona_forward as fw
+
+        try:
+            res = fw.predict(sf, built, tax=tax, provider=archetype_provider,
+                             source_engine=source_engine)  # fmt: skip
+            msg = f"forward predictions: {res['new']} new for films out by {res['until']}"
+        except Exception as exc:  # the daily run tries again
+            log.exception("forward predictions failed")
+            msg = f"forward predictions failed: {type(exc).__name__}: {exc}"[:300]
+        if progress:
+            progress(0.95, msg)
     return out
 
 
@@ -618,7 +633,9 @@ def queue_job(
     from amm.pipeline.queue import emit
 
     label = (
-        "Persona text-signal capture" if capture_only else "Persona rebuild: " + ", ".join(personas)
+        "Persona text-signal capture and track record"
+        if capture_only
+        else "Persona rebuild: " + ", ".join(personas)
     )
     job = Job(
         movie_id=None,
@@ -711,6 +728,7 @@ def run_job(
     results: list[BuildResult] = []
     error = None
     captured: dict[str, Any] | None = None
+    tracked: dict[str, Any] | None = None
     try:
         if params.get("capture_only"):
             captured = capture(sf, progress=progress)
@@ -726,6 +744,16 @@ def run_job(
     except Exception as exc:
         log.exception("persona job %s failed", job_id)
         error = f"{type(exc).__name__}: {exc}"
+    try:  # also after a failed build: films come out whether or not it worked
+        from amm.services import persona_forward as fw
+
+        tracked = fw.track(sf, tax=load_personas(), progress=progress)
+        with sf.begin() as s:
+            for a in tracked["alerts"]:
+                emit(s, job_id, f"Track record: {a}", level="warning")
+    except Exception as exc:
+        log.exception("track record in job %s failed", job_id)
+        error = "; ".join(x for x in (error, f"track record: {type(exc).__name__}: {exc}") if x)
     finally:
         stop.set()
     failed = [r for r in results if r.status == "failed"]
@@ -740,6 +768,8 @@ def run_job(
             if captured is not None
             else "; ".join(f"{r.persona_id} {r.status} {r.version or ''}".strip() for r in results)
         )
+        if tracked is not None:
+            summary += f"; {tracked['summary']}"
         if error or failed:
             j.status, j.error = (
                 "failed",

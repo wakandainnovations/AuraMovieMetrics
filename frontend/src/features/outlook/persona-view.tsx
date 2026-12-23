@@ -13,6 +13,7 @@ import { Badge, EmptyState, Skeleton } from '@/components/ui';
 import { ReportSection } from '@/features/report/report-ui';
 import {
   useMoviePersonas,
+  useTrackRecord,
   useWhistle,
   type AcrossRow,
   type AudienceNote,
@@ -55,6 +56,7 @@ export function PersonaHeadline({ o, r, own }: { o: Outlook; r: PersonaRating; o
   const truth = o.truth.best;
   const x = r.rating;
   const half = useWhistle().data?.watched.range;
+  const accuracy = useTrackRecord(r.persona.id).data?.accuracy;
   const low = half == null ? x.low : Math.max(1, x.value - half);
   const high = half == null ? x.high : Math.min(10, x.value + half);
   return (
@@ -90,6 +92,11 @@ export function PersonaHeadline({ o, r, own }: { o: Outlook; r: PersonaRating; o
           <Users className="size-3.5" aria-hidden />
           {r.persona.label} audience · {r.persona.version}
         </Link>
+        {accuracy && (
+          <p className={accuracy.status === 'ok' ? 'text-ink' : 'text-ink-muted'}>
+            {accuracy.text}
+          </p>
+        )}
         {x.percentile != null && (
           <p className="text-ink-muted">
             {x.scale === 'whistle'

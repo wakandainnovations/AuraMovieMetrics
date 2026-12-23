@@ -345,6 +345,10 @@ axe (WCAG 2 A/AA, 2.1 A/AA) in both themes (`e2e/screening-v2.spec.ts`).
 Audience picker (P25): `src/features/outlook/persona-select.tsx`, an editable ARIA combobox (arrows,
 Home / End, type to filter, Enter, Escape; focus stays in the input). Used by Outlook and Compare.
 
+Track record (P26): `src/features/personas/track-record.tsx`. `OverlayChart` takes `labels` for an x
+axis that is not story time (months). `AlertList` is the warning banner on the persona page and the
+Analysis Monitor: `warn/15` with `ink` text and an underlined `ink` link (accent text fails AA there).
+
 Library-specific pieces live in `src/features/library/`: `MovieCard`, `MoviePoster` (TMDB art, or
 generated key art from the movie's dominant emotions), `EmotionMix` (stacked share bar + legend),
 `StatusBadge`, `AnalyzeDialog`.

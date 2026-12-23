@@ -8,13 +8,16 @@
 - Judgement: leave-one-out error of base rate alone, defaults and fit. A fit is accepted
   only when it beats the base rate by the YAML margin; a rejected one keeps the defaults.
 
+With `include_forward`, films this persona predicted before their release and whose Whistle is known
+(P26) join the training set with the terms frozen then. That fit is only ever proposed.
+
 The Whistle calibration (services/whistle_fit.py) takes precedence over these fits when active.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -25,6 +28,7 @@ from sqlalchemy.orm import Session
 from amm.db.models import ModelVersion
 from amm.services import persona_capture as cap
 from amm.services import personas as ps
+from amm.services.aura_history import norm_name
 from amm.services.persona_market import surround
 from amm.services.persona_rating import KIND, Lens, model_versions
 from amm.services.persona_ridge import Array, fit_rating
@@ -130,10 +134,22 @@ class Case:
     posts: int  # opinion posts the traits rested on
 
 
+def merge_forward(cases: Sequence[Case], forward: Sequence[Case]) -> list[Case]:
+    own = {(norm_name(c.film.title), c.film.language) for c in forward}
+    return [c for c in cases if (norm_name(c.film.title), c.film.language) not in own] + list(
+        forward
+    )
+
+
 def backtest(
-    lens: Lens, personas: Sequence[Persona], as_of: date, progress: Progress | None = None
+    lens: Lens,
+    personas: Sequence[Persona],
+    as_of: date,
+    progress: Progress | None = None,
+    forward: Mapping[str, list[Case]] | None = None,
 ) -> dict[str, list[Case]]:
-    """Every persona's rated films, each with the terms known on the eve of release."""
+    """Every persona's rated films, each with the terms known on the eve of release. A `forward`
+    case replaces the reconstructed one of the same film."""
     tl = Timeline(lens, as_of)
     sur, tax, cfg = lens.surroundings, lens.tax, lens.cfg
     start, _ = window(as_of, tax.window_years)
@@ -177,7 +193,7 @@ def backtest(
         if progress and i % 10 == 0:
             progress(i / len(todo), f"traits before {day} ({i + 1} of {len(todo)} dates)")
     for p in personas:  # each language counts by its market, as in the persona itself
-        cs = out[p.id]
+        cs = out[p.id] = merge_forward(out[p.id], (forward or {}).get(p.id, []))
         ws = composite_weights(cs, lambda c: c.film.language, tax.language_weights(p))
         for c, k in zip(cs, ws, strict=True):
             c.weight *= k
@@ -318,13 +334,20 @@ def fit(
     as_of: date | None = None,
     note: str | None = None,
     progress: Progress | None = None,
+    include_forward: bool = False,
 ) -> list[ModelVersion]:
     """One new model version per persona: `proposed` when the fit is accepted, else
     `rejected` (kept for its report; it cannot be activated)."""
     cfg = lens.cfg
     personas = [lens.persona(x) for x in persona_ids or [p.id for p in lens.tax.enabled]]
     on = as_of or lens.today
-    cases = backtest(lens, personas, on, progress)
+    forward: dict[str, list[Case]] = {}
+    if include_forward:
+        from amm.services.persona_forward import training_cases
+
+        with lens.sf() as s:
+            forward = {p.id: training_cases(s, p.id) for p in personas}
+    cases = backtest(lens, personas, on, progress, forward)
     stamp = f"{datetime.now(UTC):%Y%m%d-%H%M%S%f}"[:18]
     out = []
     with lens.sf.begin() as s:
@@ -352,6 +375,11 @@ def fit(
                     "as_of": on.isoformat(),
                     "taxonomy": {"version": cfg.version, "hash": persona_rating_hash()},
                     "note": "Craft is not fitted: these films were not analysed.",
+                    **(
+                        {"forward": {"n": len(fw), "films": sorted(c.film.key for c in fw)}}
+                        if (fw := forward.get(p.id)) is not None
+                        else {}
+                    ),
                 },
                 n_samples=int(rep["films"]),
                 note=note,

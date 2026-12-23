@@ -89,7 +89,7 @@ test('every route renders inside the shell', async ({ page }) => {
     ['/settings', 'Settings'],
     ['/settings/health', 'System health'],
     ['/movies/2/screening', 'Screening Room'],
-    ['/movies/2/report', 'Movie Report'],
+    ['/movies/2/report', 'Neelakasham'],
     ['/movies/2/scenes', 'Scenes Explorer'],
     ['/movies/2/songs', 'Songs'],
     ['/movies/2/cast', 'Cast & Crew'],

@@ -55,6 +55,7 @@ export const KIND_LABEL: Record<string, string> = {
   llm: 'LLM understanding',
   export: 'Export',
   studio: 'Studio',
+  persona_rebuild: 'Personas',
 };
 
 /** "1h 02m", "3m 05s", "42s". */

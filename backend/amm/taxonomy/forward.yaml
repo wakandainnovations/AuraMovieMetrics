@@ -1,0 +1,22 @@
+# Forward checks (P26): predictions frozen before a release, scored once the film has a Whistle.
+# Read by amm/taxonomy/forward.py. These rules were written before any prediction was scored.
+version: "1.0.0"
+
+horizon_days: 60                # films releasing within this many days are predicted
+timezone: Asia/Kolkata          # a film is out when its release day starts here, not in UTC
+
+min_films: 8                    # fewer scored films: no accuracy is quoted (as in outlook.yaml)
+# Which films the Outlook chip counts. `watched`: only films this software analysed before their
+# release (user decision, 2026-12-23: metadata guesses are not its accuracy). `all`: also films
+# predicted from announced facts only. The persona page always shows both, apart.
+outlook_basis: watched
+rolling_months: 6               # by release month
+examples: 5                     # closest and furthest predictions listed
+
+drift:
+  min_films: 8                  # films in a rolling window before it can raise an alert
+  months: 2                     # finished months in a row in which the rolling error got worse
+  min_rise: 0.02                # points out of 10 that count as worse, per month
+
+# Weights are fitted again, as a proposal only, after this many newly scored films.
+refit: {new_films: 5}

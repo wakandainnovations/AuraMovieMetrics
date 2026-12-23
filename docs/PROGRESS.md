@@ -32,7 +32,7 @@
 | P23 | Audience personas: data, traits, monthly rebuild | ⚠️ done, thin post coverage | 2026-12-22 | branch `p23-personas` → main (`fd765fa`) |
 | P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`458a702`) |
 | P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 4 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`73b76d8`); pre-showcase inputs only: `0ceda97`; Whistle target: branch `p25c-whistle-target` (`1436a13`); accuracy on watched films only: `f5636a7` |
-| P26 | Persona track record (monthly forward checks) | ⬜ todo | | |
+| P26 | Persona track record (monthly forward checks) | ✅ done, 27 films pending, none scored yet | 2026-12-23 | branch `p26-track-record` → main (`COMMIT`) |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
 
@@ -300,8 +300,44 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-23 | **The Whistle acceptance rule was changed after its first result.** First rule: level + *fitted* weights must beat one average, no Whistle and the level alone by 0.02. It was rejected (1.03 against 1.04 for the level alone). Now two questions at the same margin: (1) level + default weights against one average and no Whistle: accepted, 1.02 against 1.17 and 1.25; (2) fitted against default weights: 1.03 against 1.02, so the **defaults stay** | One verdict for two questions threw away a clear gain in the level because the weights did not improve. The weights the first rule rejected are still rejected. Logged because it was decided on seen output, and earlier exploration on the same films preceded it |
 | 2026-12-23 | The feed is whistle-site's built file, not `localhost:4321` | That port is a dev server running since 2026-11-19; it served 44 stale films, the build has 56 |
 | 2026-12-23 | **Accuracy counts only films the software has watched** (user decision). The 28-film leave-one-out table is off the Outlook page: those films were guessed from metadata, so it only tests the starting level. The likely range is marked "untested" until 8 watched films have a Whistle (`outlook.yaml` calibration.min_films); then it comes from their misses. The rating is shown as typical film + known without watching + what watching changed, measured by rating the film twice (with and without everything our analysis produced) | "The score should be given only by running the movie" |
+| 2026-12-23 | Forward rules live in `taxonomy/forward.yaml`, not persona_rating.yaml | Editing that file would invalidate every stored rating |
+| 2026-12-23 | **The freeze is in the database**: a trigger refuses any UPDATE or DELETE of `persona_predictions`, a CHECK refuses one made on or after the release day in India; scores have their own table | A forward check is worth nothing if it can be edited |
+| 2026-12-23 | **Deviation: the daily job also predicts** films with no prediction yet, not only the monthly rebuild | AuraSocialMediaService tracks releases about two weeks ahead, so a monthly run would miss most films |
+| 2026-12-23 | A film counts once per persona (its last prediction before release). Its score follows the Whistle; the first one is kept. A Whistle generated before the release is ignored | Rebuilds must not count a film twice; early Whistles move; before release the number is buzz |
+| 2026-12-23 | **Deviation: the Outlook accuracy line counts only watched films** (`outlook_basis: watched`). Metadata-only forward films are on the persona page, as their own group | The user's decision of the same day: accuracy counts only films the software has watched. The P26 prompt predates it; `all` switches back |
+| 2026-12-23 | The baseline is frozen with the prediction: the audience's average Whistle that day, language-weighted, without the film. Drift needs 8 films in every window compared and only finished months | Otherwise the baseline would know the future, or one film would raise an alert |
+| 2026-12-23 | Excluded tracked films are skipped unless whistle-site lists them; TMDB details are ignored when their date is over 60 days off | Postponed films; wrong TMDB matches ("Gentleman") |
 
 ## Hand-off notes (latest first)
+
+### P26 — Persona track record (2026-12-23, `COMMIT`)
+
+**Built**
+- `taxonomy/forward.yaml` (+ `.py`), `services/persona_forward.py` (upcoming films, predict, score, forward training cases, daily `track`), `services/persona_record.py` (maths, months, drift, hits and misses); migration 0020.
+- Hooks: `personas.rebuild` predicts after building; the daily capture job predicts new films, scores, alerts and proposes fits. `persona_fit.fit(include_forward=)`.
+- API and CLI: docs/API.md "Track record (P26)". UI: `features/personas/track-record.tsx` on the persona page, the accuracy line by the Outlook chip, alerts in the Analysis Monitor.
+
+**Verify**: `make test`, `make lint`; `uv run amm persona predict` (a second run adds nothing), `uv run amm persona track-record tamil`; `/personas/tamil`, `/movies/1/outlook`.
+
+**Pending forward films** (frozen 2026-12-23 by persona 2026-12.5, Whistle calibration #19)
+
+| Persona | Pending | First release | Last release |
+|---|---|---|---|
+| South Indian | 27 | 2026-12-24 | 2027-01-08 |
+| Tamil | 10 | 2026-12-24 | 2027-01-01 |
+| Telugu | 8 | 2026-12-24 | 2027-01-08 |
+| Kannada | 6 | 2026-12-24 | 2027-01-01 |
+| Malayalam | 3 | 2026-12-24 | 2027-01-08 |
+
+**First scores: from 2026-12-24**, when 9 of them release, as soon as whistle-site shows a Whistle for one. All 27 were predicted from announced facts; none was watched, so Outlook says "0 of 8 watched forward films".
+
+**Known issues**
+- **The predictions barely differ from the average guess**: Tamil 6.3–6.5 against 6.48. Metadata terms are small, so little gain over the baseline should be expected until films are watched before release.
+- On the real data the predictions were written with `amm persona predict`, the function a rebuild calls. The rebuild itself is covered by a fixture test, not run again for real.
+- The daily job needs the backend running (`AMM_PERSONA_SCHEDULER`); a film released while it is off gets no prediction and cannot get one later.
+- The Whistle calibration takes precedence over P25 fits: activating a forward proposal changes ratings only when that calibration is rolled back. `amm whistle fit` already learns from released films with a Whistle.
+- Whistle has no sub-audiences: each is compared with the whole film.
+- Light theme: the "Pending" labels in the Analysis Monitor's stage graph fail contrast, and the Jobs button's label does not match its text (both older than P26).
 
 ### P25 follow-up — Accuracy on watched films only (2026-12-23, `f5636a7`)
 

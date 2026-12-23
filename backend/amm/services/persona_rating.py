@@ -131,6 +131,14 @@ class Lens:
             self._sur = Surroundings(h.films, self.tax, self.cfg, self.today)
         return self._sur
 
+    def add_films(self, films: Sequence[Film]) -> None:
+        """Announced films the film table does not have yet: they clash with each other."""
+        have = {(norm_name(f.title), f.language, f.year) for f in self.surroundings.films}
+        new = [f for f in films if (norm_name(f.title), f.language, f.year) not in have]
+        self._sur = Surroundings([*self.surroundings.films, *new], self.tax, self.cfg, self.today)
+        self._hist.clear()
+        self._tags = None
+
     def history(self, before: date) -> History:
         if before not in self._hist:
             self._hist[before] = build_history(
@@ -172,7 +180,7 @@ class Lens:
 # --------------------------------------------------------------------------------------------
 @dataclass
 class Subject:
-    movie_id: int
+    movie_id: int | None  # None: a film we have not analysed (P26)
     facts: Facts
     entity: str | None
     outlook: dict[str, Any]
@@ -681,10 +689,8 @@ def rate(
     traits = without_entity(traits, subject.entity, lens.tax)
     if traits["base"]["rating"].get("weighted") is None:
         raise NotRatable(f"Too few rated {persona.label} films before {as_of} to rate this one.")
-    if model.level is not None:
-        b = traits["base"]
-        traits = {**traits, "base": {**b, "rating": {**b["rating"], "weighted": model.level}}}
-    result, inputs = _compute(lens, subject, persona, traits, as_of, model)
+    traits = leveled(traits, model)
+    result, inputs = compute(lens, subject, persona, traits, as_of, model)
     result["basis"] = {"mode": mode, "why": why, "as_of": as_of.isoformat()}
     result["persona"] = {
         "id": persona.id,
@@ -719,6 +725,14 @@ def rate(
     return {**values["result"], "id": rid, "computed_at": at_.isoformat()}
 
 
+def leveled(traits: dict[str, Any], model: Model) -> dict[str, Any]:
+    """The traits with the audience's Whistle level, when there is one, as the base rate."""
+    if model.level is None:
+        return traits
+    b = traits["base"]
+    return {**traits, "base": {**b, "rating": {**b["rating"], "weighted": model.level}}}
+
+
 def unwatched(f: Facts) -> Facts:
     """The film as its announcement describes it: nothing our analysis measured."""
     ours = bool(f.cbfc_note)  # our indicative certificate, not the board's
@@ -728,14 +742,17 @@ def unwatched(f: Facts) -> Facts:
     )  # fmt: skip
 
 
-def _compute(
+def compute(
     lens: Lens,
     subject: Subject,
     persona: Persona,
     traits: dict[str, Any],
     as_of: date,
     model: Model,
+    *,
+    similar: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The result and what it was computed from. `similar` looks up similar films and posters."""
     cfg, tax, f = lens.cfg, lens.tax, subject.facts
     sur = lens.surroundings
 
@@ -774,8 +791,10 @@ def _compute(
     peers = [r for _, r in rated] if model.peers is None else model.peers
     pooled = FilmTerms(traits, f, market, cfg, tax, None, people)
     loves, dislikes = love_and_dislike(breakdown, cfg)
-    sims = similar_films(subject, rated, lens)
-    add_posters(sims, lens)
+    sims: dict[str, Any] = {"loved": [], "disliked": [], "pool": 0, "rule": ""}
+    if similar:
+        sims = similar_films(subject, rated, lens)
+        add_posters(sims, lens)
     est = subject.outlook.get("estimate")
     cov = traits.get("coverage") or {}
     result: dict[str, Any] = {

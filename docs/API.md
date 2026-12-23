@@ -1052,7 +1052,7 @@ short `rationale`; a trait below its minimum counts has `status: "not_enough_dat
 ### GET /api/personas
 Every persona in personas.yaml, enabled or not: `{items, segments, taxonomy_version, cadence,
 window_years, active_job}`. Each item: `{id, label, enabled, languages, regions, composite,
-latest, rebuild_due, rebuild_reason}`. `latest` is the newest ready version's summary (below) or
+latest, rebuild_due, rebuild_reason, alerts}` (`alerts`: P26 drift alerts `{kind, text}`). `latest` is the newest ready version's summary (below) or
 null. `segments` are the sub-audiences `{id, label, description}`. `active_job` is the queued or
 running rebuild `{id, status, personas}` or null.
 
@@ -1114,7 +1114,7 @@ The scheduler (`AMM_PERSONA_SCHEDULER`, on by default) checks on backend start-u
 It queues one rebuild job for every enabled persona whose newest version is older than the
 cadence; otherwise, when the last text-signal capture is older than personas.yaml
 `capture.every_hours`, a capture job (`params.capture_only`, label "Persona text-signal
-capture"). AuraSocialMediaService deletes post text after 28 days and keeps labels and metadata,
+capture and track record"). AuraSocialMediaService deletes post text after 28 days and keeps labels and metadata,
 so names, keyword themes / emotions, sub-audience cues, LLM tags and burst membership are
 captured into `persona_post_signals` while the text exists (never the text itself) and read back
 by later builds. `coverage.text_signals` = `{with_text, from_capture, text_lost_uncaptured}`.
@@ -1209,3 +1209,32 @@ CLI: `amm whistle sync [--feed]` (also daily with the persona scheduler; `AMM_WH
 CLI: `amm persona rate --movie 1 --persona tamil [--before-release] [--refresh]`,
 `amm persona fit [--persona] [--as-of] [--activate]`, `amm persona activate <id>`,
 `amm persona rollback <persona>`.
+
+## Track record (P26)
+
+Ratings frozen before a film's release, scored against its Whistle / 10. Rules: `taxonomy/forward.yaml`.
+A rebuild predicts every film in the persona's languages releasing in the next 60 days; the daily
+job adds newly announced films, scores released ones, checks for drift and, after 5 newly scored
+films, proposes a weight fit (never activated). `persona_predictions` rows cannot be updated or
+deleted (trigger) nor written on or after the release day in India (CHECK); scores are kept apart in
+`persona_prediction_scores` and follow the Whistle as it moves (`first_actual` is the first one).
+A film counts once per persona: its last prediction before release.
+
+### GET /api/personas/{id}/track-record
+- `accuracy` {basis, status ok | not_enough, n, needed, mae, text}: the Outlook line. `basis: watched`
+  counts only films analysed before release (`outlook_basis` in forward.yaml).
+- `groups[]` (all | watched | announced), `segments[]`, `months[]` (+ `rolling` over `rolling_months`):
+  each {n, mae, bias, coverage, baseline_mae, gain}. The baseline is the audience's average Whistle on
+  the prediction day; `gain` > 0 means the persona is the better guess. Sub-audiences are compared
+  with the whole film's Whistle.
+- `pending` {upcoming, waiting, next_release, last_release}, `hits[]`, `misses[]` (predictions),
+  `alerts[]` {kind drift | below_baseline, text}, `proposal` {id, version, status, forward_films, why} or null.
+
+### GET /api/personas/{id}/predictions?status=pending|waiting|scored
+`{items[]}`, newest release first: `{id, title, language, release_date, status, watched, movie_id,
+predicted, low, high, baseline, actual, first_actual, error, covered, predicted_at, persona_version,
+model_version, earlier_predictions, segments[], terms[], drivers[]}`. `error` is predicted minus actual.
+
+CLI: `amm persona predict [--persona tamil] [--no-llm]`, `amm persona score [--no-sync]`,
+`amm persona track-record <id>`, `amm persona fit --include-forward` (a proposal only: it refuses
+`--activate`).
