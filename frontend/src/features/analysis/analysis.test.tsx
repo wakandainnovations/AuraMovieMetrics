@@ -141,4 +141,27 @@ describe('Analysis Monitor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show all stages' }));
     expect(log).toHaveTextContent('ingest: done');
   });
+
+  it('a job without pipeline stages (a persona rebuild) shows its log only', async () => {
+    const base = jobFor('Raat Ke Saaye');
+    mockDb.current.jobs.push({
+      ...base,
+      id: 900,
+      movie_id: null,
+      movie_title: null,
+      label: 'Persona rebuild: tamil',
+      kind: 'persona_rebuild',
+      status: 'done',
+      error: null,
+      stages: [],
+      force: [],
+    });
+    renderApp('/analysis?job=900');
+    expect(
+      await screen.findByRole('heading', { name: 'Persona rebuild: tamil' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('log', { name: 'Log lines' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Pipeline' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Stages' })).not.toBeInTheDocument();
+  });
 });

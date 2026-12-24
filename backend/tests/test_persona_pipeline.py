@@ -767,6 +767,10 @@ def test_personas_api(client: TestClient) -> None:
     r = client.post("/api/personas/tamil/rebuild", json={"force": True})
     assert r.status_code == 202 and r.json()["personas"] == ["tamil"]
     assert client.post("/api/personas/telugu/rebuild", json={}).status_code == 409  # one at a time
+    # the Analysis Monitor opens it like any job, though it has no stages and `force` is a boolean
+    detail = client.get(f"/api/jobs/{r.json()['job_id']}")
+    assert detail.status_code == 200
+    assert detail.json()["stages"] == [] and detail.json()["params"]["force"] is True
     assert client.post("/api/personas/bollywood/rebuild", json={}).status_code == 422
     jobs = client.get("/api/jobs", params={"status": "active"}).json()["items"]
     assert jobs[0]["kind"] == "persona_rebuild" and jobs[0]["label"] == "Persona rebuild: tamil"
