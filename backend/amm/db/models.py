@@ -935,3 +935,41 @@ class PersonaPredictionScore(Base):
     covered: Mapped[bool] = mapped_column(Boolean)  # the interval held it
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class OutcomeObservation(Base, TimestampMixin):
+    """What an audience source said about a film on one day (P26d). Whistle and the feedback
+    summaries only hold their latest value, so the history is kept here. Labels, never inputs."""
+
+    __tablename__ = "outcome_observations"
+
+    source: Mapped[str] = mapped_column(String(16), primary_key=True)  # whistle | feedback
+    # the Whistle slug, or AuraSocialMediaService's managed_entity_id
+    film_ref: Mapped[str] = mapped_column(String(160), primary_key=True)
+    metric: Mapped[str] = mapped_column(String(48), primary_key=True)  # score, or an aspect
+    observed_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    title: Mapped[str | None] = mapped_column(Text)
+    value: Mapped[float | None] = mapped_column(Float)  # percent, or net liking -1..1
+    n: Mapped[int | None] = mapped_column(Integer)  # posts behind it, when known
+    data: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+
+class TrainingSample(Base, TimestampMixin):
+    """Everything measured on a film that a rating model may use, frozen (P26d). A film whose
+    analysis changes gets another row; a DB trigger refuses updates and deletes. No foreign key:
+    it outlives the film's row in `movies`."""
+
+    __tablename__ = "training_samples"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    movie_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    title: Mapped[str] = mapped_column(Text)
+    tmdb_id: Mapped[int | None] = mapped_column(Integer)
+    file_hash: Mapped[str | None] = mapped_column(String(128))
+    language: Mapped[str | None] = mapped_column(String(32))
+    release_date: Mapped[date | None] = mapped_column(Date)
+    version: Mapped[str] = mapped_column(String(16))  # training.yaml
+    schema_version: Mapped[str] = mapped_column(String(32))  # predictor.yaml
+    content_hash: Mapped[str] = mapped_column(String(64))
+    inputs: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    lineage: Mapped[dict[str, Any]] = mapped_column(server_default="{}")

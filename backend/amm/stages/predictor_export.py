@@ -114,6 +114,19 @@ class PredictorExportStage(Stage):
 
         return {"predictor": predictor_hash()}
 
+    @staticmethod
+    def _keep_for_training(ctx: StageContext) -> None:
+        """Freeze what was measured (P26d). The export does not depend on it."""
+        from amm.services.training_data import snapshot
+
+        if ctx._sessions is None:
+            return
+        try:
+            sid, new = snapshot(ctx._sessions, ctx.movie.id, ctx.movie_dir.parent)
+            ctx.log(f"training sample #{sid} {'stored' if new else 'unchanged'}")
+        except Exception as exc:
+            ctx.log(f"no training sample: {type(exc).__name__}: {exc}", "warning")
+
     def run(self, ctx: StageContext) -> dict[str, Any]:
         from amm.taxonomy.predictor import load_predictor
 
@@ -187,6 +200,7 @@ class PredictorExportStage(Stage):
                 with ctx.atomic(rel) as tmp:
                     Path(tmp).write_bytes(fn(schema, level, rows, lead))
                 files.append(rel)
+        self._keep_for_training(ctx)
         cov = report["coverage"]
         msg = (
             f"schema {schema.version}: {cov['filled']}/{cov['total']} movie features, "

@@ -83,13 +83,15 @@ def _row(f: Mapping[str, Any], at: datetime | None) -> dict[str, Any] | None:
 
 
 def sync(sf: sessionmaker[Session], feed: str | None = None) -> dict[str, Any]:
-    """Mirror the feed. A film that left it (postponed, withdrawn) loses its row; an empty feed
-    changes nothing."""
+    """Mirror the feed and keep the day's scores (training_data). A film that left it (postponed,
+    withdrawn) loses its row; an empty feed changes nothing."""
     data = read_feed(feed)
     raw = data.get("generatedAt")
     at = datetime.fromisoformat(str(raw).replace("Z", "+00:00")) if raw else None
     rows = {r["slug"]: r for f in data["films"] if (r := _row(f, at))}
     if rows:
+        from amm.services.training_data import observe_whistle
+
         with sf.begin() as s:
             stmt = insert(WhistleScore).values(list(rows.values()))
             keep = [k for k in next(iter(rows.values())) if k != "slug"]
@@ -99,6 +101,7 @@ def sync(sf: sessionmaker[Session], feed: str | None = None) -> dict[str, Any]:
                 )
             )
             s.execute(delete(WhistleScore).where(WhistleScore.slug.not_in(list(rows))))
+            observe_whistle(s, rows.values())
     return {
         "films": len(rows),
         "scored": sum(1 for r in rows.values() if r["score"] is not None),
