@@ -42,6 +42,7 @@ from amm.services.persona_traits import archetype_traits, build_ctx, compute, co
 from amm.services.social_source import read_only
 from amm.taxonomy.archetypes import archetypes_hash, load_archetypes
 from amm.taxonomy.personas import Persona, PersonaTaxonomy, load_personas, personas_hash
+from amm.taxonomy.reception import reception_hash
 from amm.taxonomy.social import SocialTaxonomy, load_social, social_hash
 
 log = logging.getLogger(__name__)
@@ -377,6 +378,7 @@ def input_hashes(tax: PersonaTaxonomy, data: SourceData) -> dict[str, Any]:
     digest = hashlib.sha256(json.dumps([films, posts], default=str).encode()).hexdigest()[:16]
     return {
         "personas_yaml": personas_hash(),
+        "reception_yaml": reception_hash(),
         "taxonomy_version": tax.version,
         "social_yaml": social_hash(),
         "archetypes_yaml": archetypes_hash(),
@@ -729,6 +731,19 @@ def run_job(
     error = None
     captured: dict[str, Any] | None = None
     tracked: dict[str, Any] | None = None
+    learned: dict[str, Any] | None = None
+    try:  # first, so that this build's predictions already use what was learned
+        from amm.services import whistle_fit as wf
+        from amm.services.persona_rating import Lens
+
+        learned = wf.learn(Lens(sf))
+        with sf.begin() as s:
+            emit(s, job_id, f"Learning from Whistle: {learned['why']}")
+    except Exception as exc:  # the version in use stays; the build does not depend on it
+        log.exception("learning in job %s failed", job_id)
+        with sf.begin() as s:
+            msg = f"Learning from Whistle failed: {type(exc).__name__}: {exc}"[:300]
+            emit(s, job_id, msg, level="warning")
     try:
         if params.get("capture_only"):
             captured = capture(sf, progress=progress)
@@ -770,6 +785,8 @@ def run_job(
         )
         if tracked is not None:
             summary += f"; {tracked['summary']}"
+        if learned is not None and learned["status"] in ("adopted", "kept"):
+            summary += f"; calibration {learned['status']}"
         if error or failed:
             j.status, j.error = (
                 "failed",
@@ -891,6 +908,8 @@ def public_traits(traits: dict[str, Any]) -> dict[str, Any]:
     out["segments"] = {k: segment_view(traits, k) for k in traits.get("segments", {})}
     if ib := traits.get("image_break"):
         out["image_break"] = {k: v for k, v in ib.items() if k != "index"}
+    if fb := traits.get("fanbase"):
+        out["fanbase"] = {k: v for k, v in fb.items() if k != "index"}
     if cl := traits.get("cross_language"):
         rows = [{k: v for k, v in r.items() if k != "by_entity"} for r in cl["languages"]]
         out["cross_language"] = {**cl, "languages": rows}

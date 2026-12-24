@@ -18,6 +18,7 @@ from typing import Any
 from amm.services.aura_history import letters, norm_name
 from amm.services.freshness import History
 from amm.services.image_break import for_film
+from amm.services.persona_reception import without_film
 from amm.services.persona_signals import is_big
 from amm.services.persona_source import Film
 from amm.services.persona_terms import Facts, Market
@@ -235,6 +236,8 @@ def without_entity(
         k: {**s, "heroes_index": [person(r, mc.person_posts) for r in s.get("heroes_index", [])]}
         for k, s in (traits.get("segments") or {}).items()
     }
+    if traits.get("fanbase"):
+        out["fanbase"] = without_film(traits["fanbase"], entity)
     cl = traits.get("cross_language") or {}
     rows = []
     for r in cl.get("languages", []):

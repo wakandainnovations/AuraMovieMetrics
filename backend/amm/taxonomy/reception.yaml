@@ -1,0 +1,66 @@
+# What real audiences said about released films, and how it teaches the personas. Read by
+# amm/taxonomy/reception.py. Sources (read only): `film_audience_feedback` (AuraSocialMediaService's
+# summary of a film's genuine posts) and the posts themselves.
+#
+# A film's own reception exists only after its release: it describes the audience and checks our
+# ratings, and is never an input to that film's rating.
+version: "1.0.0"
+
+summaries:
+  min_film_posts: 20            # liked + disliked posts behind a film's summary to use it
+  min_films: 3                  # films behind an aspect of a persona
+  clear_net: 0.2                # (liked - disliked) / both, at least this: clearly liked / disliked
+  clear_posts: 3                # with at least this many posts
+  examples: 2                   # summary lines kept per aspect and side
+
+# Was a film liked by everyone, or mostly by fans? A fan = an author with at least one fan post.
+fans:
+  min_posts: 10                 # opinion posts on each side
+  gap: 0.25                     # fans warmer (or colder) than everyone else by this much net sentiment
+
+# Following a film brings with it: fan posts about its people, never about the film itself.
+fanbase:
+  roles: {lead_1: 1.0, lead_2: 0.5, director: 0.6, music_director: 0.4}
+  table_rows: 40
+  min_fan_posts: 5              # to be listed
+  cap: 0.8                      # most points out of 10 it may move a rating
+  # Tested at every fit. It counts in ratings only when it lowers the leave-one-out miss by
+  # whistle.yaml `accept_mae` AND the gain is above 0 in 95% of resamples (it is tested again and
+  # again, so one lucky result must not be enough).
+  min_films: 10                 # scored films with any earlier fan post about their people
+  ridge_films: 10.0
+
+# Every persona build and daily run learns from new Whistle scores.
+learning:
+  min_new_films: 3              # newly scored films since the version in use
+  # A new version replaces the one in use only when it is accepted (whistle.yaml) and its average
+  # miss on the same films is not larger, each film predicted without its own score.
+  max_worse: 0.0
+
+# Summary aspect → our measured scores (0-100, their mean). No scores = we do not measure it.
+# At or above outlook.yaml `improvements` target we say it works, below it that it needs work.
+aspects:
+  overall: {label: Overall, scores: []}
+  story: {label: Story, scores: []}
+  screenplay: {label: Screenplay, scores: [engagement]}
+  direction: {label: Direction, scores: []}
+  lead_performance: {label: Lead performance, scores: [craft.performance]}
+  supporting_performance: {label: Supporting cast, scores: []}
+  villain_performance: {label: Villain, scores: []}
+  introduction_scene: {label: Introduction scene, scores: []}
+  first_half: {label: First half, scores: [first_act]}
+  interval_scene: {label: Interval, scores: [interval]}
+  second_half: {label: Second half, scores: []}
+  climax: {label: Climax, scores: [climax]}
+  pacing: {label: Pacing, scores: [craft.pacing]}
+  music: {label: Music, scores: [songs]}
+  song: {label: Songs, scores: [songs]}
+  background_score: {label: Background score, scores: [craft.bgm_fit]}
+  visuals: {label: Visuals, scores: [craft.cinematography]}
+  dialogues: {label: Dialogues, scores: [craft.dialogue]}
+  emotion: {label: Emotion, scores: []}
+  comedy: {label: Comedy, scores: []}
+  action: {label: Action, scores: []}
+  message: {label: Message, scores: []}
+  scene: {label: Single scenes, scores: []}
+  other: {label: Other, scores: []}

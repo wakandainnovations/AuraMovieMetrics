@@ -22,10 +22,12 @@ from typing import Any
 import numpy as np
 
 from amm.services.aura_history import letters
+from amm.services.persona_reception import for_film
 from amm.services.persona_source import Film
 from amm.services.persona_traits import _r
 from amm.taxonomy.persona_rating import FITTED, PersonaRatingTaxonomy
 from amm.taxonomy.personas import PersonaTaxonomy
+from amm.taxonomy.reception import load_reception
 
 GATED = ("support", "freshness")
 LABELS = {
@@ -34,6 +36,7 @@ LABELS = {
     "craft": "Craft and quality",
     "taste": "Taste fit",
     "support": "People support",
+    "fanbase": "Fanbase",
     "image_break": "Image break",
     "themes": "Sensitive themes",
     "cross_language": "Cross-language taste",
@@ -151,6 +154,18 @@ class Term:
     def finish(self, weights: Mapping[str, float], gate: float) -> None:
         """Weight, cap and gate the term; spread the result over its parts."""
         self.weight = float(weights.get(self.id, 1.0)) if self.id in FITTED else 1.0
+        if self.id == "fanbase":  # points per unit of strength above the average scored film
+            k = float(weights.get("fanbase", 0.0))
+            center = float(weights.get("fanbase_center", 0.0))
+            if k and self.parts:
+                self.weight = k
+                self.rating = self.parts[0].points = clip(
+                    k * (self.parts[0].rating - center), self.cap or 10.0
+                )
+            else:
+                self.weight, self.parts = 0.0, []
+                self.status = "off"
+            return
         # a fit says nothing about the kind of part it never saw: those get their own weight
         other = float(weights.get(f"{self.id}_unseen", self.weight))
         total = sum(p.rating for p in self.parts)
@@ -454,6 +469,22 @@ class FilmTerms:
             r = c.post_only * s
         return r, str(row["rationale"]) + note
 
+    def fanbase(self) -> Term:
+        """What the fans of its people say elsewhere. No rating points until the Whistle fit
+        shows that it helps (reception.yaml `fanbase`); its raw strength is kept for that test."""
+        t = Term("fanbase", cap=load_reception().fanbase.cap)
+        x, found = for_film(
+            self.t.get("fanbase") or {}, self.f.leads, self.f.director, self.f.music_director
+        )
+        who = ", ".join(f"{n} ({k:,} fan posts)" for _, n, k in found)
+        t.why = (
+            f"Fan posts not about this film: {who}."
+            if found
+            else "No fan posts about its lead, director or music director outside this film."
+        )
+        t.parts.append(Part("fanbase", "Following of its people", x, t.why))
+        return t
+
     def image_break(self) -> Term:
         t = Term("image_break", cap=self.cfg.image_break_cap)
         b = self.m.image_break
@@ -649,8 +680,8 @@ class FilmTerms:
     def all(self) -> tuple[list[Term], dict[str, Any]]:
         hype, gauge = self.hype()
         terms = [
-            self.mood(), self.craft(), self.taste(), self.support(), self.image_break(),
-            self.themes(), self.cross_language(), hype, self.context(),
+            self.mood(), self.craft(), self.taste(), self.support(), self.fanbase(),
+            self.image_break(), self.themes(), self.cross_language(), hype, self.context(),
             self.freshness(),
         ]  # fmt: skip
         return terms, gauge
@@ -800,12 +831,15 @@ def combine(audiences: Sequence[Scored]) -> list[dict[str, Any]]:
 
 
 def features(s: FilmTerms) -> dict[str, float]:
-    """Unweighted term values for the fit, gated and capped as they are when scored."""
+    """Unweighted term values for the fit, gated and capped as they are when scored, and the raw
+    strength of the fanbase, which is tested apart."""
     terms, _ = s.all()
     out: dict[str, float] = dict.fromkeys(FITTED, 0.0)
     gate = s.gate()
     for t in terms:
-        if t.id in out:
+        if t.id == "fanbase":
+            out["fanbase"] = t.parts[0].rating  # raw strength, not points
+        elif t.id in out:
             t.finish(dict.fromkeys(out, 1.0), gate)
             out[t.id] = t.rating
     return out
