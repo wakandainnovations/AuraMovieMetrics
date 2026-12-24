@@ -7,6 +7,7 @@ import type {
   MoviePersonas,
   PersonaRating,
   RatingTerm,
+  AudienceCheck,
   WhistleStatus,
 } from '@/lib/api/persona-rating';
 
@@ -133,8 +134,28 @@ function mockAcross(m: MovieSummary): MoviePersonas {
 export const mockWhistle: WhistleStatus = {
   watched: {
     n: 1, needed: 8, mae: 0.7, range: null,
-    films: [{ movie_id: 1, title: 'Monsoon Ledger', language: 'tamil', whistle: 7.2, predicted: 6.5, miss: -0.7 }],
+    films: [{ movie_id: 1, title: 'Monsoon Ledger', language: 'tamil', whistle: 7.2, predicted: 6.5, miss: -0.7, imdb: 7.8, imdb_miss: -1.3 }],
   },
+  learning: [
+    { version: 'whistle-20261224', created_at: '2026-12-24T01:45:05Z', films: 31, new_mae: 1.06, active_mae: 1.08, adopted: true,
+      why: 'On the same 31 films it misses by 1.06, the version in use by 1.08: now in use.', fanbase: null },
+  ],
+}; // prettier-ignore
+
+const line = (text: string, posts: number) => ({ film: null, subject: null, text, posts });
+
+export const mockAudienceCheck: AudienceCheck = {
+  status: 'ok', analysed_at: '2026-12-15T02:35:53', posts: 187, liked: 166, disliked: 21, net: 0.78,
+  compared: 2, agreed: 1, good_at: 65,
+  fans: { fan_posts: 14, other_posts: 44, fan_net: 0.86, other_net: 0.83, gap: 0.03, driver: 'everyone' },
+  aspects: [
+    { aspect: 'climax', label: 'Climax', liked: 18, disliked: 3, audience: 'liked', score: 72, verdict: 'works', agree: true,
+      praise: [line('A surprising and satisfying peak.', 18)], criticism: [line('Predictable for some.', 3)] },
+    { aspect: 'pacing', label: 'Pacing', liked: 0, disliked: 3, audience: 'disliked', score: 80.8, verdict: 'works', agree: false,
+      praise: [], criticism: [line('Boring stretches in the first half.', 3)] },
+    { aspect: 'comedy', label: 'Comedy', liked: 9, disliked: 0, audience: 'liked', score: null, verdict: null, agree: null,
+      praise: [line('The one-liners worked.', 9)], criticism: [] },
+  ],
 }; // prettier-ignore
 
 export function personaRatingHandlers(movies: () => MovieSummary[]) {
@@ -149,6 +170,7 @@ export function personaRatingHandlers(movies: () => MovieSummary[]) {
         return HttpResponse.json({ detail: 'Too few rated Kannada films.' }, { status: 409 });
       return HttpResponse.json({ ...mockOutlook(m), persona_rating: mockPersonaRating(m, id) });
     }),
+    http.get('/api/movies/:id/audience-check', () => HttpResponse.json(mockAudienceCheck)),
     http.get('/api/whistle', () => HttpResponse.json(mockWhistle)),
     http.get('/api/movies/:id/personas', ({ params }) => {
       const m = find(params.id);

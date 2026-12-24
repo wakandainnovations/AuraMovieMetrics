@@ -33,6 +33,7 @@
 | P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`458a702`) |
 | P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 4 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`73b76d8`); pre-showcase inputs only: `0ceda97`; Whistle target: branch `p25c-whistle-target` (`1436a13`); accuracy on watched films only: `f5636a7` |
 | P26 | Persona track record (monthly forward checks) | ✅ done, 27 films pending, none scored yet | 2026-12-23 | branch `p26-track-record` → main (`30766aa`) |
+| P26b | Personas learn from audience summaries and fanbases; guarded learning from Whistle; Analysis Monitor fix | ✅ done, fanbase not predictive yet | 2026-12-24 | branches `fix-persona-job-monitor`, `p26b-persona-learning` → main |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
 
@@ -307,8 +308,36 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-23 | **Deviation: the Outlook accuracy line counts only watched films** (`outlook_basis: watched`). Metadata-only forward films are on the persona page, as their own group | The user's decision of the same day: accuracy counts only films the software has watched. The P26 prompt predates it; `all` switches back |
 | 2026-12-23 | The baseline is frozen with the prediction: the audience's average Whistle that day, language-weighted, without the film. Drift needs 8 films in every window compared and only finished months | Otherwise the baseline would know the future, or one film would raise an alert |
 | 2026-12-23 | Excluded tracked films are skipped unless whistle-site lists them; TMDB details are ignored when their date is over 60 days off | Postponed films; wrong TMDB matches ("Gentleman") |
+| 2026-12-24 | **A following counts in a rating only once it predicts Whistle**: the `fanbase` term is 0 until ≥ 10 films have earlier fan posts, the miss improves by the usual margin and the bootstrap's low end is above 0 | User asked for fanbase as a signal. On 31 films (6 with fan posts) adding it made the miss worse, 1.09 → 1.15 |
+| 2026-12-24 | **Automatic learning is guarded, not guaranteed to improve**: every persona job refits on Whistle when ≥ 3 new films are scored, and adopts the new weights only if they miss by no more than the active ones on the same films | "Better every build" cannot be promised; never adopting a worse fit can |
+| 2026-12-24 | Audience summaries describe the audience and check our scores; a film's own summary never feeds its own rating | Predict before showcase |
+| 2026-12-24 | Whistle stays the target; IMDb is shown beside it only when it has enough votes | The user named either; Whistle was already decided |
 
 ## Hand-off notes (latest first)
+
+### P26b — Personas learn from summaries, fanbases and Whistle (2026-12-24)
+
+**Built**
+- Analysis Monitor 500: persona jobs store `force` as a bool, which `jobs.job_detail` iterated. Jobs without stages now show only their log.
+- `taxonomy/reception.yaml`, `services/persona_reception.py`: traits `reception` (what audiences praised and criticised per aspect, each film once; fans against everyone else per film) and `fanbase` (accounts and posts per lead, director, music director).
+- `whistle_fit.learn` (run by every persona job; `amm whistle learn [--force]`), the fanbase test, IMDb beside Whistle in `watched`.
+- `GET /api/movies/{id}/audience-check`: our scores against the film's audience summary.
+- UI: `features/personas/reception-sections.tsx`, Heroes and Heroines tabs (gender from the cast table, never guessed), `features/outlook/audience-check.tsx`, IMDb column and last lesson in `whistle-record.tsx`.
+
+**Verify**: `make test`, `make lint`; `/analysis`, `/personas/tamil`, `/movies/1/outlook`; `uv run amm whistle status`.
+
+**Recorded** (all five personas rebuilt as 2026-12.6)
+- Calibration `whistle-20261224-014505165` adopted: miss 1.06 against 1.08 for the previous one on the same 31 films, none of them watched.
+- Movie 1: 5.6 → 6.1 against Whistle 7.2 (miss −1.6 → −1.1). All of it is the new calibration (hype weight fitted to 0, starting level +0.16), not the new traits. It is one film.
+- Movie 1 against its audience: 4 of 7 aspects agree. Differs on interval, screenplay (we score them too low) and pacing (too high).
+- Summary balance against Whistle: Spearman 0.69 (27 films); lead performance 0.69, screenplay 0.60. Fans are about 0.2 warmer than others.
+- Fanbase: 7 of 31 films have earlier fan posts, 10 needed. Not counted.
+
+**Known issues**
+- Craft cannot be calibrated until 8 watched films have a Whistle; there is 1.
+- The CLI `persona rebuild` does not call `learn`; the job does.
+- `amm worker` does not reload code: restart `make dev` after an upgrade.
+- Summaries exist only since 2026-11 (49 films), so older films teach through ratings, genres and people only.
 
 ### P26 — Persona track record (2026-12-23, `30766aa`)
 

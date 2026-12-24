@@ -194,4 +194,30 @@ describe('P25 persona rating on the Outlook tab', () => {
     );
     expect(within(table).getByRole('row', { name: /^Taste fit/ })).toHaveTextContent('+0.31');
   });
+
+  it('checks our scores against the real audience, and shows IMDb beside Whistle', async () => {
+    renderApp('/movies/1/outlook');
+    const table = await screen.findByRole('table', { name: 'Our scores against the audience' });
+    const row = (name: string) => within(table).getByRole('rowheader', { name }).closest('tr')!;
+    expect(row('Climax')).toHaveTextContent('Agrees');
+    expect(row('Pacing')).toHaveTextContent('Differs');
+    expect(row('Pacing')).toHaveTextContent('Boring stretches in the first half.');
+    expect(row('Comedy')).toHaveTextContent('Not measured');
+    expect(screen.getByRole('region', { name: 'Did the audience agree?' })).toHaveTextContent(
+      'We agree with the audience on 1 of 2 aspects',
+    );
+    const watched = await screen.findByRole('table', { name: 'Predicted rating against Whistle' });
+    expect(watched).toHaveTextContent('7.8 (−1.3)');
+    expect(screen.getByText(/On the same 31 films it misses by 1.06/)).toBeInTheDocument();
+  });
+
+  it('says so when the audience has not been summarised', async () => {
+    server.use(
+      http.get('/api/movies/:id/audience-check', () =>
+        HttpResponse.json({ status: 'no_summary', why: 'There is no summary yet.' }),
+      ),
+    );
+    renderApp('/movies/1/outlook');
+    expect(await screen.findByText('No audience summary yet')).toBeInTheDocument();
+  });
 });

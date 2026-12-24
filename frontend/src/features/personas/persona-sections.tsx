@@ -23,6 +23,7 @@ import {
 import type {
   TraitEffect,
   TraitLevel,
+  PersonaPeopleBlock,
   PersonaPersonRow,
   PersonaTraits,
   PersonaVersionSummary,
@@ -391,7 +392,28 @@ function peopleColumns(kind: string): Column<PersonaPersonRow>[] {
   return cols;
 }
 
+type PeopleTab = { id: string; label: string; kind: string; block: PersonaPeopleBlock };
+
+/** Heroes and heroines get a table each where the cast data says who is who. */
+function peopleTabs(t: PersonaTraits): PeopleTab[] {
+  return PEOPLE_TABS.flatMap(([k, label]): PeopleTab[] => {
+    const block = t.people[k];
+    const women = new Set(block.rows.filter((r) => r.gender === 'female').map((r) => r.key));
+    if (k !== 'heroes' || women.size === 0) return [{ id: k, label, kind: k, block }];
+    const pick = (female: boolean) => ({
+      ...block,
+      rows: block.rows.filter((r) => women.has(r.key) === female),
+      top: block.top.filter((r) => women.has(r.key) === female),
+    });
+    return [
+      { id: 'heroes', label: 'Heroes', kind: k, block: pick(false) },
+      { id: 'heroines', label: 'Heroines', kind: k, block: pick(true) },
+    ];
+  });
+}
+
 export function PeopleSection({ t }: { t: PersonaTraits }) {
+  const tabs = peopleTabs(t);
   return (
     <Section
       title="People"
@@ -400,17 +422,15 @@ export function PeopleSection({ t }: { t: PersonaTraits }) {
     >
       <Tabs defaultValue="heroes">
         <TabsList aria-label="People tables">
-          {PEOPLE_TABS.map(([k, label]) => (
-            <TabsTrigger key={k} value={k}>
-              {label}{' '}
-              <span className="tabular text-2xs text-ink-subtle">{t.people[k].rows.length}</span>
+          {tabs.map(({ id, label, block }) => (
+            <TabsTrigger key={id} value={id}>
+              {label} <span className="tabular text-2xs text-ink-subtle">{block.rows.length}</span>
             </TabsTrigger>
           ))}
         </TabsList>
-        {PEOPLE_TABS.map(([k, label]) => {
-          const b = t.people[k];
+        {tabs.map(({ id, label, kind, block: b }) => {
           return (
-            <TabsContent key={k} value={k}>
+            <TabsContent key={id} value={id}>
               {b.top.length > 0 && (
                 <p className="mb-2 text-xs text-ink-muted">
                   Top supported: {b.top.map((x) => `${x.name} (${signed(x.support)})`).join(', ')}{' '}
@@ -420,7 +440,7 @@ export function PeopleSection({ t }: { t: PersonaTraits }) {
               <DataTable
                 label={label}
                 rows={b.rows}
-                columns={peopleColumns(k)}
+                columns={peopleColumns(kind)}
                 rowKey={(r) => r.key}
                 initialSort={{ id: 'support', dir: 'desc' }}
                 height={Math.min(420, 52 * (b.rows.length + 1) + 8)}

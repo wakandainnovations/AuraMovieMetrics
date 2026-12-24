@@ -36,8 +36,12 @@ def fb(film: int, polarity: str, aspect: str, n: int, detail: str = "", **kw: An
 
 def post(kind: str, author: str | None, pol: float | None, entity: str = "Film 1", day: int = 5,
          people: tuple[str, ...] = ()) -> Post:  # fmt: skip
-    p = Post(f"x:{author}{day}{kind}{pol}", "x", "1", "t", datetime(2026, 12, day), author,
-             entity, "tamil", None, None, None, None, False, False, None, None, None, None, 0, None)  # fmt: skip
+    p = Post(
+        uid=f"x:{author}{day}{kind}{pol}", platform="x", post_id="1", text="t",
+        at=datetime(2026, 12, day), author=author, entity=entity, language="tamil", region=None,
+        raw_region=None, intent=None, author_type=None, promo=False, repost=False, topic=None,
+        category=None, label=None, label_score=None, engagement=0, permalink=None,
+    )  # fmt: skip
     p.kind, p.polarity, p.people = kind, pol, set(people)
     return p
 

@@ -1090,6 +1090,11 @@ genuine_opinion_posts, rating_base, hit_rate, top_like, top_hero, summary}`. `di
 - `themes`: `{id, key, label, verdict (rewards / punishes / neutral / not_enough_data), posts,
   net, delta, evidence_sources, certificate, examples, rationale}`.
 - `emotions`, `aspects {topics, feedback}`.
+- `reception` (absent before 2026-12-24): `films[] {film, liked, disliked, net, praise[], criticism[],
+  fan_posts, other_posts, fan_net, other_net, gap, driver}` (`driver`: `fans`, `critics`, `everyone`,
+  `not_enough_data`), `aspects[] {key, label, status, films, net, liked_in, disliked_in, praise[],
+  criticism[]}` (each film counts once) and `fan_gap {films, mean, fan_driven}`.
+- `fanbase` (same): `rows[] {name, roles, gender, fan_posts, accounts, films}`, `with_fans`.
 - `segments` (per sub-audience: post stats + `genres`, `heroes`, `themes`, `emotions`),
   `segment_splits`, `segment_agreements` (`{key, label, gap, text, segments {id: {n, net}}}`).
 - `flags`: `rival_fan {rule, posts, by_hero}`, `bursts {rule, posts, clusters, items}`,
@@ -1195,14 +1200,23 @@ The active weights, recent versions and their reports (leave-one-out errors, hyp
 Whistle is whistle-site's audience score in percent; / 10 it is the film's real rating and the target
 of every prediction. It is the first source in the outlook's `truth`, only from the release day on,
 and never an input: a film's own score is left out of its own prediction. Returns:
-- `watched` {n, needed, mae, range, films[] {movie_id, title, language, whistle, predicted, miss}}: the
-  accuracy. Only films we analysed count. `range` (half the likely range) is null until `needed` films.
+- `watched` {n, needed, mae, range, films[] {movie_id, title, language, whistle, predicted, miss, imdb,
+  imdb_miss}}: the accuracy. `imdb` is null with too few votes. Only films we analysed count. `range` (half the likely range) is null until `needed` films.
 - `synced_at, films, scored, new_since_fit, calibration {id, version, status, created_at, report}`: the
   starting level, tested on films **not watched here**; not an accuracy. `report` has `mae`,
 `within_1`, `loo_mae` {average, level, plain, default, fitted}, `languages`, `gain`, `why` and
 `films[]` {title, language, release, whistle, predicted, miss}, each guessed from all the others.
 
-CLI: `amm whistle sync [--feed]` (also daily with the persona scheduler; `AMM_WHISTLE_FEED`),
+- `learning[]` (newest first) {version, created_at, films, new_mae, active_mae, adopted, why, fanbase}:
+  each automatic fit against the version in use, on the same films. A worse one is never adopted.
+
+### GET /api/movies/{id}/audience-check
+Our scores against what the film's real audience said (AuraSocialMediaService's summary). It checks
+the rating and never feeds it. `{status: "no_summary", why}` or `{status: "ok", analysed_at, posts,
+liked, disliked, net, fans, compared, agreed, good_at, aspects[] {aspect, label, liked, disliked,
+audience, score, verdict, agree, praise[], criticism[]}}`. `agree` is null when either side is unclear.
+
+CLI: `amm whistle learn [--force]`, `amm whistle sync [--feed]` (also daily with the persona scheduler; `AMM_WHISTLE_FEED`),
 `amm whistle fit [--activate]`, `amm whistle status`, `amm whistle activate <id>`,
 `amm whistle rollback`. Rules: `taxonomy/whistle.yaml`.
 

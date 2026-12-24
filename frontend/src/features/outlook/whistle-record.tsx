@@ -13,6 +13,7 @@ export function WhistleRecord() {
   const q = useWhistle();
   const w = q.data?.watched;
   const films = [...(w?.films ?? [])].sort((a, b) => Math.abs(b.miss) - Math.abs(a.miss));
+  const step = q.data?.learning?.[0];
   return (
     <ReportSection
       id="whistle"
@@ -63,6 +64,9 @@ export function WhistleRecord() {
                   <th scope="col" className="px-4 py-2 text-right font-medium">
                     Miss
                   </th>
+                  <th scope="col" className="px-4 py-2 text-right font-medium">
+                    IMDb (miss)
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -80,11 +84,21 @@ export function WhistleRecord() {
                     <td className="px-4 py-2 text-right tabular-nums text-ink-muted">
                       {signed(f.miss, 1)}
                     </td>
+                    <td className="px-4 py-2 text-right tabular-nums text-ink-muted">
+                      {f.imdb == null || f.imdb_miss == null
+                        ? 'Too few votes'
+                        : `${f.imdb.toFixed(1)} (${signed(f.imdb_miss, 1)})`}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {step && (
+            <p className="text-sm text-ink-muted">
+              <span className="text-ink">Last lesson from Whistle:</span> {step.why}
+            </p>
+          )}
         </div>
       )}
     </ReportSection>

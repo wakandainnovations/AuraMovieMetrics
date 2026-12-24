@@ -1,9 +1,12 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import type { PersonaTraits } from '@/lib/api';
+import sample from '@/mocks/persona-traits.json';
 import { renderApp } from '@/test/render';
 
+import { PeopleSection } from './persona-sections';
 import { validatePersonaSearch } from './search';
 
 describe('P23 personas', () => {
@@ -106,5 +109,28 @@ describe('P23 personas', () => {
     renderApp('/personas/kannada');
     expect(await screen.findByText('No version to show')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /All personas/ })).toHaveAttribute('href', '/personas');
+  });
+
+  it('shows what audiences said, who carried a film, and the fanbases', async () => {
+    renderApp('/personas/tamil');
+    const aspects = await screen.findByRole('list', { name: 'Aspects of released films' });
+    expect(aspects).toHaveTextContent('Pacing liked in 0, disliked in 4 of 4 films');
+    expect(aspects).toHaveTextContent('The second half drags.');
+    expect(aspects).not.toHaveTextContent('Action'); // one film is not enough
+    expect(screen.getByRole('table', { name: 'Films by who liked them' })).toHaveTextContent(
+      'Mostly its fans',
+    );
+    expect(screen.getByRole('list', { name: 'Largest fanbases' })).toHaveTextContent(
+      '80 fans · 120 posts',
+    );
+  });
+
+  it('lists heroines apart from heroes where the cast data tells them apart', () => {
+    const t = structuredClone(sample) as unknown as PersonaTraits;
+    t.people.heroes.rows[0]!.gender = 'female';
+    render(<PeopleSection t={t} />);
+    const n = t.people.heroes.rows.length;
+    expect(screen.getByRole('tab', { name: `Heroes ${n - 1}` })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Heroines 1' })).toBeInTheDocument();
   });
 });

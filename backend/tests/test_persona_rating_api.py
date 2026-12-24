@@ -53,7 +53,10 @@ def film(
             "genres": ["Horror", "Comedy"],
         }
         m.social = {"match": {"entity_name": "Thee Pidi"}}
-        p = s.scalars(select(Person).where(Person.name == "Actor Thee Pidi")).one()
+        # the newest: other test files may leave a person with this name behind
+        q = select(Person).where(Person.name == "Actor Thee Pidi").order_by(Person.id.desc())
+        p = s.scalars(q).first()
+        assert p is not None
         p.name = "Arulmozhi Varman"
     yield mid
     with psf.begin() as s:
