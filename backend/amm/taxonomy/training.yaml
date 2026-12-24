@@ -1,0 +1,26 @@
+# Training data (P26d): what is kept of every film so that a rating model can be trained later.
+# Read by amm/taxonomy/training.py. Bump `version` when what a snapshot holds changes meaning:
+# every film then gets a new snapshot at the next `amm dataset build`.
+version: "1.0.0"
+
+# Inputs must be known before anything is shown to an audience. predictor.yaml marks post-release
+# features (`avail: post`) and those never enter. These are marked `pre` there, but are read
+# when the film is analysed, so for a released film they already know how it did.
+exclude: [lead_actor_tmdb_popularity]
+
+curves:
+  points: 100                   # every curve is averaged into this many equal parts of the story
+embeddings:
+  parts: 4                      # shot embeddings are averaged per quarter of the story
+
+labels:
+  # A film's Whistle keeps moving, so films are compared at the same age: days after release.
+  days: [7, 14, 30]
+  window_days: 3                # an observation up to this many days earlier stands in
+  clear_posts: 3                # posts behind an aspect of the audience's feedback to use it
+
+readiness:
+  first_test: 30                # watched films with a Whistle: enough to compare simple models
+  target: 100                   # the user's goal
+  min_language: 15              # per language, before it can have its own adjustment
+  min_filled: 0.8               # an input measured on fewer films than this is reported

@@ -4,6 +4,7 @@ validate, features, rating, persona, db upgrade, doctor."""
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -1273,6 +1274,62 @@ def whistle_status() -> None:
             f"  {f['predicted']:4.1f} vs {f['whistle']:4.1f}  {f['miss']:+.2f}  "
             f"{f['title']} [dim]({f['language']})[/]"
         )
+
+
+dataset_app = typer.Typer(
+    help="Training data for a rating model (P26d): what is captured, and the tables to train on.",
+    no_args_is_help=True,
+)
+app.add_typer(dataset_app, name="dataset")
+
+
+def _print_readiness(d: dict[str, Any]) -> None:
+    console.print(
+        f"[bold]{d['labelled']}[/] of {d['watched']} watched film(s) have a Whistle "
+        f"({d['first_test']} for a first test, {d['target']} is the goal)"
+    )
+    for k, v in d["languages"].items():
+        console.print(f"  {k}: {v['films']}{'' if v['enough'] else ' [dim](few)[/]'}")
+    console.print("  scores: " + ", ".join(f"{k} {v}" for k, v in d["scores"].items()))
+    if d["unfilled"]:
+        console.print(f"  often not measured: {', '.join(d['unfilled'])}")
+    for w in [*d["warnings"], *d.get("problems", [])]:
+        console.print(f"  [yellow]•[/] {w}")
+
+
+@dataset_app.command("status")
+def dataset_status() -> None:
+    """How many films a model could learn from, what is missing, and the room on the disk."""
+    from amm.core.db import _session_factory
+    from amm.services import training_data as td
+
+    d = td.status(_session_factory())
+    _print_readiness(d)
+    for k, v in d["history"].items():
+        console.print(f"  {k} history: {v['days']} day(s), {v['films']} films")
+    if d["not_captured"]:
+        console.print(f"  [yellow]•[/] not captured: movies {d['not_captured']}")
+    if q := td.disk(get_settings().amm_data_dir):
+        console.print(
+            f"  disk: {q['per_film_gb']} GB per film, {q['free_gb']} GB free: room for "
+            f"about {q['room_for']} more films"
+        )
+
+
+@dataset_app.command("build")
+def dataset_build() -> None:
+    """Capture every analysed film and write the training tables (parquet)."""
+    from amm.core.db import _session_factory
+    from amm.services import training_data as td
+
+    d = td.build(
+        _session_factory(),
+        get_settings().amm_data_dir,
+        progress=lambda m: console.print(f"  [dim]{m}[/]"),
+    )
+    console.print(f"[green]✓[/] {d['dir']}")
+    console.print("  " + ", ".join(f"{k} {n}" for k, n in d["rows"].items()))
+    _print_readiness(d)
 
 
 @persona_app.command("schedule")

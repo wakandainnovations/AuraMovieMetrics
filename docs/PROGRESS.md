@@ -35,6 +35,7 @@
 | P26 | Persona track record (monthly forward checks) | ✅ done, 27 films pending, none scored yet | 2026-12-23 | branch `p26-track-record` → main (`30766aa`) |
 | P26c | Unreleased films first; accuracy against Whistle and IMDb | ✅ done | 2026-12-24 | branch `p26c-validate-imdb` → main |
 | P26b | Personas learn from audience summaries and fanbases; guarded learning from Whistle; Analysis Monitor fix | ✅ done, fanbase not predictive yet | 2026-12-24 | branches `fix-persona-job-monitor`, `p26b-persona-learning` → main |
+| P26d | Training data for a future rating model | ✅ done, 1 of 100 films captured | 2026-12-24 | branch `p26d-training-data` → main |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
 
@@ -314,8 +315,29 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-24 | Audience summaries describe the audience and check our scores; a film's own summary never feeds its own rating | Predict before showcase |
 | 2026-12-24 | Whistle stays the target; IMDb is shown beside it only when it has enough votes | The user named either; Whistle was already decided |
 | 2026-12-24 | **The product is for unreleased films** (user): rate them, say what works and what to improve. Whistle and IMDb exist only for released films and only check how close the software gets | An unreleased film must work with no Whistle, IMDb or TMDB page (tested) |
+| 2026-12-24 | **Training inputs hold nothing from after a showcase**: post-release features and `lead_actor_tmdb_popularity` (read when the film is analysed) are left out; persona terms are recomputed as of before the release, from the announcement only, unweighted; the persona's level is left out because it averages other films' labels | A model trained on them would look accurate on released films and fail on unreleased ones |
+| 2026-12-24 | Curves are stored whole but offered to a model as 7 numbers each, and `readiness` warns when stage or AI model versions differ between films | With about 100 films a model would otherwise learn noise, or the change of version |
 
 ## Hand-off notes (latest first)
+
+### P26d — Training data for a future rating model (2026-12-24)
+
+The user will build the model as more films are analysed (goal: about 100). This only captures the data.
+
+**Built**
+- Migration 0021. `outcome_observations`: each day's Whistle and every change of the audience feedback counts (both sources only hold the latest). `training_samples`: a frozen copy of a film's inputs with the stage and AI model versions that measured them; a trigger refuses edits and deletes, and it has no foreign key to `movies`.
+- `services/training_data.py`, `taxonomy/training.yaml`. The Whistle sync and the daily scheduler keep the history; `predictor_export` freezes a sample at the end of every analysis (a failure there is only a warning).
+- `amm dataset build` writes `$AMM_DATA_DIR/_training/<time>/`: `films` (one row per watched film: `x_` inputs, `p_` persona terms, `y_` labels), `market` (released films nobody watched), `scenes`, `songs`, `curves`, `embeddings`, `texts` (parquet) and `manifest.json` (column dictionary, readiness). `amm dataset status` shows readiness, history and disk room.
+
+**Verify**: `uv run amm dataset status`; `uv run amm dataset build`; `tests/test_training_data.py`.
+
+**Recorded**: 1 watched film (with a Whistle), 594 market films (33 with a Whistle, 561 with an IMDb-style rating), 100 curves. The build takes 8 s.
+
+**Known issues**
+- Whistle history starts 2026-12-24. Scores at 7 / 14 / 30 days are empty for films already past that age, and need the backend (or `amm whistle sync`) running daily.
+- Disk: 5.1 GB per film, room for about 63 more. Most of it is the audio mix and stems.
+- Restart `make dev` after this upgrade: the running worker has the old code and would not freeze samples (`dataset build` does it anyway).
+- No UI: command line only.
 
 ### P26c — Unreleased films first; accuracy against Whistle and IMDb (2026-12-24)
 
