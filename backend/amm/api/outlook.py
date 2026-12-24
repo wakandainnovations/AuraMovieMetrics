@@ -6,6 +6,8 @@ to improve. docs/API.md "Outlook".
 * `GET  /api/movies/{id}/outlook?persona=<id>&before=release`: the same, plus `persona_rating`:
   the film under that audience persona (P25, `amm.services.persona_rating`). `before=release`
   uses only what was known before the release; `refresh=true` recomputes a stored result.
+* `GET  /api/movies/{id}/audience-check`: our scores against what the film's real audience liked
+  and disliked (the summary of its genuine posts), aspect by aspect.
 * `GET  /api/movies/{id}/personas`: the rating under every enabled persona and what differs.
 * `GET  /api/personas/{id}/calibration`: the persona's term weights, fits and their errors;
   `POST …/calibration/{version_id}/activate` and `POST …/calibration/rollback`. Fitting takes
@@ -71,6 +73,19 @@ def get_outlook(
     except pr.NotRatable as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return subject.outlook | {"persona_rating": r}
+
+
+@router.get("/movies/{movie_id}/audience-check")
+def get_audience_check(
+    movie_id: int,
+    session: Session = Depends(get_session),
+    sf: sessionmaker[Session] = Depends(get_sessionmaker),
+) -> dict[str, Any]:
+    _get_movie(session, movie_id)
+    try:
+        return pr.audience_check(pr.Lens(sf), movie_id)
+    except pr.NotRatable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/movies/{movie_id}/personas")

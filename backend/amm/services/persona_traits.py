@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 
+from amm.services.persona_reception import fanbase, reception
 from amm.services.persona_signals import (
     FanWarResult,
     Gazetteer,
@@ -842,6 +843,8 @@ def people_traits(
                 mc.supporting_films if sup else mc.person_films,
                 mc.supporting_posts if sup else mc.person_posts,
             )
+            if role in ("lead", "supporting"):
+                row["gender"] = c.data.genders.get(n)
             if role == "lead":
                 bill = [r.film.leads.index(n) + 1 for r in films if n in r.film.leads]
                 row["best_billing"] = min(bill) if bill else None
@@ -871,10 +874,17 @@ def people_traits(
             )
 
         top = [x for x in rows if top_ok(x)]
+        shown = rows[: t.traits.table_rows]
+        if role == "lead":  # heroines keep their own places in the table
+            women = [x for x in rows if x.get("gender") == "female"][: t.traits.table_rows]
+            others = [x for x in rows if x.get("gender") != "female"][: t.traits.table_rows]
+            shown = sorted(
+                women + others, key=lambda x: (-(x["support"] or -99), -x["opinion_posts"])
+            )
         out[table] = {
-            "rows": rows[: t.traits.table_rows],
+            "rows": shown,
             "index": sorted(index, key=lambda x: str(x["name"])),
-            "shown": min(len(rows), t.traits.table_rows),
+            "shown": len(shown),
             "with_data": len(rows),
             "not_enough_data": hidden,
             "top": [
@@ -1398,6 +1408,8 @@ def compute(
     traits["themes"] = theme_traits(c)
     traits["emotions"] = emotion_traits(c)
     traits["aspects"] = aspect_traits(c)
+    traits["reception"] = reception(c)
+    traits["fanbase"] = fanbase(c)
     segs, splits, agree = segment_traits(c)
     traits["segments"] = segs
     traits["segment_splits"] = splits

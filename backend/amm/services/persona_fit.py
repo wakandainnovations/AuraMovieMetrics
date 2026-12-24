@@ -42,6 +42,7 @@ from amm.services.persona_source import (
     load_entities,
     load_feedback,
     load_films,
+    load_genders,
     load_posts,
     naive_utc,
     truth,
@@ -86,6 +87,7 @@ class Timeline:
                 naive_utc(as_of) or datetime.max, self.entities,
             )  # fmt: skip
             self.feedback = load_feedback(conn, self.soc, self.tax.source.schema_, self.entities)
+            self.genders = load_genders(conn, self.tax, self.films)
         self.posts, self.author_posts, self.counts = pd.posts, pd.author_posts, pd.counts
         self.stored = cap.load_stored(lens.sf)
 
@@ -103,6 +105,7 @@ class Timeline:
             author_posts=self.author_posts,
             feedback=[f for f in self.feedback if f.analysed_at is None or f.analysed_at < hi],
             counts=self.counts,
+            genders=self.genders,
         )
 
     def prepare(self, day: date, personas: list[Persona]) -> ps.Prepared:

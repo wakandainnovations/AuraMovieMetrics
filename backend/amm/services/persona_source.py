@@ -274,6 +274,24 @@ def load_cast(conn: Connection, tax: PersonaTaxonomy, films: list[Film]) -> dict
     return hist
 
 
+def load_genders(conn: Connection, tax: PersonaTaxonomy, films: list[Film]) -> dict[str, str]:
+    """Actor → male | female from the cast table (TMDB's field), to list heroes and heroines
+    apart. Never guessed: a name without one, or shared by people of both, is left out."""
+    src = tax.source
+    names = {n for f in films for n in [*f.leads, *(x for x, _ in f.supporting)]}
+    if not names or not _exists(conn, src.schema_, src.cast):
+        return {}
+    rows = conn.execute(
+        text(
+            f"SELECT actor_name, min(lower(gender)) AS g FROM {_t(src.schema_, src.cast)} "
+            "WHERE actor_name = ANY(:names) AND gender IS NOT NULL "
+            "GROUP BY 1 HAVING count(DISTINCT lower(gender)) = 1"
+        ),
+        {"names": sorted(names)},
+    )
+    return {str(r.actor_name): str(r.g) for r in rows if r.g in ("male", "female")}
+
+
 # --------------------------------------------------------------------------------------------
 # Entities (what a post's `entity` is)
 # --------------------------------------------------------------------------------------------
@@ -625,6 +643,8 @@ class Feedback:
     aspect: str
     post_count: int
     analysed_at: datetime | None
+    subject: str | None = None  # the person, song or scene it is about
+    detail: str = ""  # the summary sentence
 
 
 def load_feedback(
@@ -637,7 +657,7 @@ def load_feedback(
     out = []
     for r in conn.execute(
         text(
-            f"SELECT managed_entity_id, polarity, aspect, post_count, analysed_at "
+            f"SELECT managed_entity_id, polarity, aspect, subject, detail, post_count, analysed_at "
             f"FROM {_t(schema, t)}"
         )
     ).mappings():
@@ -651,6 +671,8 @@ def load_feedback(
                 aspect=str(r["aspect"]),
                 post_count=int(r["post_count"] or 0),
                 analysed_at=naive_utc(r["analysed_at"]),
+                subject=r["subject"] or None,
+                detail=str(r["detail"] or ""),
             )
         )
     return out
@@ -670,6 +692,9 @@ class SourceData:
     author_posts: dict[str, int]
     feedback: list[Feedback]
     counts: dict[str, Any]
+    genders: dict[str, str] = field(
+        default_factory=dict
+    )  # actor → male | female, as in the cast table
 
 
 def window(as_of: date, years: int) -> tuple[date, date]:
@@ -693,6 +718,7 @@ def load_all(
     pad = timedelta(days=tax.traits.clash.days)
     films = load_films(conn, tax, start - pad, end, imdb or {})
     roles = load_cast(conn, tax, films)
+    genders = load_genders(conn, tax, films)
     entities = load_entities(conn, soc, tax.source.schema_, films)
     pdata = load_posts(
         conn, tax, soc, naive_utc(start) or datetime.min, naive_utc(end) or datetime.max, entities
@@ -712,4 +738,5 @@ def load_all(
         author_posts=pdata.author_posts,
         feedback=feedback,
         counts=pdata.counts,
+        genders=genders,
     )

@@ -43,6 +43,7 @@ import {
   SimilarFilms,
   Tastes,
 } from './persona-view';
+import { AudienceCheckSection } from './audience-check';
 import { WhistleRecord } from './whistle-record';
 
 /* /movies/:id/outlook (P22): the film's IMDb-style audience rating with its range and how it was
@@ -175,6 +176,7 @@ export function OutlookPage() {
             </>
           )}
           <AcrossAudiences movieId={id} selected={persona} onPick={setAudience} />
+          <AudienceCheckSection movieId={id} />
           <WhistleRecord />
           <Accuracy id={id} o={o} />
         </div>

@@ -13,6 +13,7 @@ import {
 
 import { fmt } from './format';
 import { FreshnessSection, ImageBreakSection } from './freshness-sections';
+import { FanbaseSection, ReceptionSection } from './reception-sections';
 import { SEGMENT_IDS, type PersonaSearch, type SegmentId } from './search';
 import { AlertList, TrackRecordSection } from './track-record';
 import {
@@ -192,6 +193,7 @@ export function PersonaPage() {
             <>
               <ProfileSection t={t} />
               <LikesSection t={t} />
+              <ReceptionSection t={t} />
               <RatingVsHitSection t={t} />
               <FormatSection t={t} />
               <CrossLanguageSection t={t} />
@@ -215,6 +217,7 @@ export function PersonaPage() {
           <TrackRecordSection personaId={persona.id} />
           <FreshnessSection t={t} />
           <PeopleSection t={t} />
+          <FanbaseSection t={t} />
           <ImageBreakSection t={t} />
           <GenresSection t={t} />
         </div>

@@ -51,7 +51,7 @@ def _ddl(q: str) -> list[str]:
             first_song_release_date text, song_views bigint, lead_actor_1 text, lead_actor_2 text,
             lead_actor_3 text, lead_actor_4 text, lead_actor_5 text, director text, music_director text)""",
         f"""CREATE TABLE {q}.actors_data_collection (actor_name text, movie_name text,
-            release_date text, language text, genre text, role_position int)""",
+            release_date text, language text, genre text, role_position int, gender text)""",
         f"""CREATE TABLE {q}.tracked_releases (id bigint, tmdb_id int, entity_name text, title text,
             language text, release_date date, genres text, director text)""",
         f"""CREATE TABLE {q}.managed_entities (id bigint, name text, type text, release_date date,
@@ -73,7 +73,8 @@ def _ddl(q: str) -> list[str]:
         f"""CREATE TABLE {q}.mentions_all (id bigint, managed_entity_id bigint, platform varchar,
             post_id varchar, sentiment varchar, sentiment_score smallint)""",
         f"""CREATE TABLE {q}.film_audience_feedback (id bigint, managed_entity_id bigint,
-            polarity text, aspect text, post_count int, analysed_at timestamptz)""",
+            polarity text, aspect text, post_count int, analysed_at timestamptz, subject text,
+            detail text)""",
     ]
 
 

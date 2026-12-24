@@ -109,9 +109,69 @@ export interface PersonaPersonRow {
   rival_fan_negativity: number;
   rival_fandoms: Record<string, number>;
   best_billing?: number;
+  /** From the cast table; absent when unknown, and in versions before 2026-12-24. */
+  gender?: 'male' | 'female' | null;
   flags?: string[];
   billing?: number[];
   rationale: string;
+}
+
+/** One line of an audience summary, with the posts behind it. */
+export interface SummaryLine {
+  film: string | null;
+  subject: string | null;
+  text: string;
+  posts: number;
+}
+
+/** Fans against everyone else on one film; `driver` says who carries its reception. */
+export interface FanSplit {
+  fan_posts: number;
+  other_posts: number;
+  fan_net: number | null;
+  other_net: number | null;
+  gap: number | null;
+  driver: 'fans' | 'critics' | 'everyone' | 'not_enough_data';
+}
+
+/** What audiences said about released films (docs/API.md "Audience reception"). */
+export interface PersonaReception {
+  films: ({
+    key: string;
+    film: string;
+    language: string | null;
+    liked: number;
+    disliked: number;
+    net: number | null;
+    praise: SummaryLine[];
+    criticism: SummaryLine[];
+  } & FanSplit)[];
+  aspects: {
+    key: string;
+    aspect: string;
+    label: string;
+    status: TraitStatus;
+    films: number;
+    net: number | null;
+    liked_in: number;
+    disliked_in: number;
+    praise: SummaryLine[];
+    criticism: SummaryLine[];
+  }[];
+  fan_gap: { films: number; mean: number | null; fan_driven: string[] };
+}
+
+export interface PersonaFanbase {
+  rows: {
+    key: string;
+    name: string;
+    roles: string[];
+    gender: 'male' | 'female' | null;
+    fan_posts: number;
+    accounts: number;
+    films: number;
+  }[];
+  with_fans: number;
 }
 
 export interface PersonaPeopleBlock {
@@ -290,6 +350,9 @@ export interface PersonaTraits {
       films: number;
     }[];
   };
+  /** Absent in versions built before 2026-12-24. */
+  reception?: PersonaReception;
+  fanbase?: PersonaFanbase;
   segments: Record<string, PersonaSegmentBlock>;
   segment_splits: PersonaSegmentSplit[];
   segment_agreements: PersonaSegmentSplit[];

@@ -1186,6 +1186,30 @@ def whistle_fit(
         console.print(f"  [green]✓[/] activated #{v.id}")
 
 
+@whistle_app.command("learn")
+def whistle_learn(
+    force: bool = typer.Option(False, "--force", help="Also without enough new scores."),
+) -> None:
+    """What every persona build does: fit again on new scores, and use the result only if it
+    misses by no more than the version in use on the same films."""
+    from amm.core.db import _session_factory
+    from amm.services import persona_rating as pr
+    from amm.services import whistle as wh
+    from amm.services import whistle_fit as wf
+
+    sf = _session_factory()
+    try:
+        wh.sync(sf)
+    except wh.FeedError as exc:
+        console.print(f"[yellow]•[/] {exc}; using the scores already here")
+    r = wf.learn(pr.Lens(sf), force=force)
+    console.print(f"[bold]{r['status']}[/] {r.get('version', '')}: {r['why']}")
+    with sf() as s:
+        cal = wf.status(s)["calibration"]
+    if cal and (fans := cal["report"].get("fanbase")):
+        console.print(f"  Fanbase: {fans['why']}")
+
+
 @whistle_app.command("activate")
 def whistle_activate(version: int = typer.Argument(..., help="Model version id.")) -> None:
     from amm.core.db import session_scope

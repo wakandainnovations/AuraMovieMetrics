@@ -35,12 +35,15 @@ from amm.services.persona_rating import (
 from amm.services.persona_source import Film, split_list
 from amm.services.persona_terms import FilmTerms, default_weights, facts_of, features
 from amm.services.persona_traits import _r
-from amm.services.rating_outlook import latest_scorecard
+from amm.services.rating_outlook import latest_scorecard, truth_candidates
 from amm.services.social_source import read_only
 from amm.services.whistle import (
     KIND,
+    Calibration,
     Scored,
     active,
+    calibration,
+    fanbase_weights,
     find,
     level,
     rating_of,
@@ -49,10 +52,12 @@ from amm.services.whistle import (
 )
 from amm.taxonomy.outlook import load_outlook
 from amm.taxonomy.persona_rating import FITTED, PersonaRatingTaxonomy, persona_rating_hash
+from amm.taxonomy.reception import load_reception
 from amm.taxonomy.whistle import WhistleTaxonomy, load_whistle, whistle_hash
 
 log = logging.getLogger(__name__)
 Progress = Callable[[float, str], None]
+IMDB = ("imdb", "aura_rating_10")  # IMDb-style ratings, the second opinion beside Whistle
 MUSIC_JOBS = ("Original Music Composer", "Music")
 
 
@@ -155,7 +160,7 @@ def collect(lens: Lens, progress: Progress | None = None) -> tuple[list[Scored],
             m = surround(facts, None, lens.surroundings, p, tr, hist, lens.atax)
             x = features(FilmTerms(tr, facts, m, lens.cfg, lens.tax))
             w = models[r.language].weights
-            plain = float(base) + sum(w[k] * v for k, v in x.items())
+            plain = float(base) + sum(w[k] * x[k] for k in FITTED)
             out.append(Scored(r.slug, r.title, r.language, f.release, y, x, round(plain, 3)))
         lens.drop(day)
     return out, skipped
@@ -188,9 +193,16 @@ def judge(
             guess[name].append(min(10.0, max(1.0, v)))
     guess["plain"] = [f.plain for f in films]
     err = {k: np.abs(np.array(v) - y) for k, v in guess.items()}
+    raw_fanbase = _fanbase_guesses(films, cfg, tax)
     mae = {k: float(v.mean()) for k, v in err.items()}
     ok = mae["default"] <= min(mae["average"], mae["plain"]) - c.accept_mae
     use = "fitted" if mae["fitted"] <= mae["default"] - c.accept_mae else "default"
+    fans = _judge_fanbase(films, raw_fanbase[use], y, err[use], tax)
+    if fans["counts"]:
+        guess[use] = raw_fanbase[use]
+        err[use] = np.abs(np.array(guess[use]) - y)
+        mae[use] = float(err[use].mean())
+        ok = mae[use] <= min(mae["average"], mae["plain"]) - c.accept_mae
     rng = np.random.default_rng(c.seed)
     gain = err["plain"] - err[use]
     boot = [gain[rng.integers(0, n, n)].mean() for _ in range(c.bootstrap)]
@@ -200,6 +212,7 @@ def judge(
         "status": "improves" if ok else "rejected",
         "accepted": ok,
         "use": use,
+        "fanbase": fans,
         "mae": _r(mae[use]),
         "loo_mae": {k: _r(v) for k, v in mae.items()},
         "within_1": _r(float((err[use] <= 1).mean()), 2),
@@ -246,6 +259,129 @@ def judge(
     }  # fmt: skip
 
 
+def _fanbase_guesses(
+    films: Sequence[Scored], cfg: PersonaRatingTaxonomy, tax: WhistleTaxonomy
+) -> dict[str, list[float]]:
+    """Every film predicted from the others with the fanbase counted, under either term weights."""
+    out: dict[str, list[float]] = {"default": [], "fitted": []}
+    shrink, ridge = tax.calibration.level_films, load_reception().fanbase.ridge_films
+    for name, vals in out.items():
+        for f in films:
+            rest = [g for g in films if g is not f]
+            w = default_weights(cfg) if name == "default" else term_weights(rest, cfg, shrink)
+            vals.append(predict_one(f, rest, w | fanbase_weights(rest, w, shrink, ridge), shrink))
+    return out
+
+
+def predict_one(f: Scored, rest: Sequence[Scored], w: dict[str, float], shrink: float) -> float:
+    """One film from the others: its language's level, the terms and the fanbase, as rated."""
+    v = level(rest, f.language, shrink) + sum(w[k] * f.x.get(k, 0.0) for k in FITTED)
+    if b := w.get("fanbase"):
+        cap = load_reception().fanbase.cap
+        v += max(-cap, min(cap, b * (f.x.get("fanbase", 0.0) - w["fanbase_center"])))
+    return min(10.0, max(1.0, v))
+
+
+def _judge_fanbase(
+    films: Sequence[Scored],
+    guess: Sequence[float],
+    y: np.ndarray[Any, np.dtype[np.float64]],
+    without: np.ndarray[Any, np.dtype[np.float64]],
+    tax: WhistleTaxonomy,
+) -> dict[str, Any]:
+    """Whether what fans say about a film's people, before it, helps to predict its Whistle."""
+    c, need = tax.calibration, load_reception().fanbase.min_films
+    n = sum(1 for f in films if f.x.get("fanbase", 0.0) > 0)
+    err = np.abs(np.array(guess) - y)
+    out: dict[str, Any] = {
+        "counts": False, "films_with_fans": n, "needed": need,
+        "mae_without": _r(float(without.mean())), "mae_with": _r(float(err.mean())),
+    }  # fmt: skip
+    if n < need:
+        return out | {
+            "why": f"{n} of {len(films)} scored films have earlier fan posts about their lead, "
+            f"director or music director; {need} are needed to test it. Not counted in ratings."
+        }
+    gain = without - err
+    rng = np.random.default_rng(c.seed)
+    boot = [gain[rng.integers(0, len(gain), len(gain))].mean() for _ in range(c.bootstrap)]
+    lo = float(np.quantile(boot, 0.025))
+    ok = float(gain.mean()) >= c.accept_mae and lo > 0
+    return out | {
+        "counts": ok,
+        "gain": {"mean": _r(float(gain.mean())), "ci_low": _r(lo)},
+        "why": f"With the fanbase the average miss is {err.mean():.2f}, without it "
+        f"{without.mean():.2f} ({n} films with fan posts). "
+        + ("It counts in ratings." if ok else "Not clearly better, so it is not counted."),
+    }
+
+
+def learn(lens: Lens, *, force: bool = False, progress: Progress | None = None) -> dict[str, Any]:
+    """Fit again when enough films got a Whistle since the version in use, and use the result only
+    if it is accepted and does not miss by more on the same films. A calibration the user rolled
+    back stays off."""
+    tax, cfg = load_whistle(), load_reception().learning
+    with lens.sf() as s:
+        vs = versions(s)
+        act = active(s)
+        have = {r.slug for r in s.scalars(select(WhistleScore)) if _scored(r, lens)}
+    if act is None and any(v.activated_at for v in vs):
+        return {"status": "off", "why": "The Whistle calibration was rolled back: not learning."}
+    # films the last fit already looked at (some cannot be used) must not trigger it every day
+    seen = set(vs[0].report.get("seen") or ()) if vs else set()
+    new = len(have - seen - {f.slug for f in act.films}) if act else len(have)
+    need = cfg.min_new_films if act else tax.calibration.min_films
+    if new < need and not (force and act):
+        return {"status": "waiting", "new_films": new,
+                "why": f"{new} newly scored films; {need} are needed to learn again."}  # fmt: skip
+    v = fit(lens, "automatic", progress)
+    with lens.sf.begin() as s:
+        row = s.get(ModelVersion, v.id)
+        assert row is not None
+        res = compare(act, row, lens.cfg)
+        row.report = {**row.report, "against_active": res}
+        if res["adopted"]:
+            activate(s, row.id)
+        elif row.status == "proposed":
+            row.status = "rejected"
+    return {"status": "adopted" if res["adopted"] else "kept", "version": v.version,
+            "new_films": new, **res}  # fmt: skip
+
+
+def _scored(r: WhistleScore, lens: Lens) -> bool:
+    langs = {p.languages[0] for p in lens.tax.enabled if len(p.languages) == 1}
+    return r.language in langs and rating_of(r, lens.today) is not None
+
+
+def compare(
+    act: Calibration | None, new: ModelVersion, cfg: PersonaRatingTaxonomy
+) -> dict[str, Any]:
+    """The new version against the one in use on the new version's films, each film predicted
+    without its own score."""
+    rep = new.report
+    mae = rep.get("mae")
+    out: dict[str, Any] = {"films": new.n_samples, "new_mae": mae, "active_mae": None,
+                           "active": act.version if act else None, "adopted": False}  # fmt: skip
+    if not rep.get("accepted") or mae is None:
+        return out | {"why": f"Not used: {rep.get('why') or 'not accepted'}"}
+    if act is None:
+        return out | {"adopted": True, "why": "The first accepted version."}
+    errs = []
+    for f in calibration(new).films:
+        rest = [g for g in act.films if g.slug != f.slug]
+        use = act.without(f.slug, {f.language: 1.0}, cfg)
+        w = use.weights if use else default_weights(cfg)
+        errs.append(abs(predict_one(f, rest, w, act.shrink) - f.y))
+    old = float(np.mean(errs))
+    ok = mae <= old + load_reception().learning.max_worse + 1e-9
+    return out | {
+        "active_mae": _r(old),
+        "adopted": ok,
+        "why": f"On the same {len(errs)} films it misses by {mae:.2f}, the version in use by "
+        f"{old:.2f}: " + ("now in use." if ok else "the version in use stays."),
+    }
+
+
 def fit(lens: Lens, note: str | None = None, progress: Progress | None = None) -> ModelVersion:
     """A new version from every scored film: `proposed` when accepted; activating is separate."""
     tax = load_whistle()
@@ -253,6 +389,7 @@ def fit(lens: Lens, note: str | None = None, progress: Progress | None = None) -
     rep = judge(films, lens.cfg, tax)
     stamp = f"{datetime.now(UTC):%Y%m%d-%H%M%S%f}"[:18]
     with lens.sf.begin() as s:
+        seen = sorted(r.slug for r in s.scalars(select(WhistleScore)) if _scored(r, lens))
         mv = ModelVersion(
             kind=KIND,
             version=f"whistle-{stamp}",
@@ -261,12 +398,14 @@ def fit(lens: Lens, note: str | None = None, progress: Progress | None = None) -
                 "films": [f.to_json() for f in films],
                 "mae": rep.get("mae"),
                 "fitted": rep.get("use") == "fitted",
+                "fanbase": bool((rep.get("fanbase") or {}).get("counts")),
                 "shrink": tax.calibration.level_films,
             },
             baseline={"rating": {str(k): v for k, v in lens.cfg.weights.items()}},
             report={
                 **rep,
                 "skipped": skipped,
+                "seen": seen,
                 "as_of": lens.today.isoformat(),
                 "taxonomy": {"whistle": whistle_hash(), "persona_rating": persona_rating_hash()},
                 "note": "Craft is not fitted: these films were not analysed.",
@@ -319,8 +458,10 @@ def watched(lens: Lens) -> dict[str, Any]:
                 continue  # no audience for this language
             sc = latest_scorecard(s, m.id)
             if ((sc.metrics if sc else None) or {}).get("rating", {}).get("value") is not None:
-                todo.append((m.id, row.title, row.language, y, persona))
-    for mid, title, language, y, persona in todo:
+                got = [t for t in truth_candidates(s, m, tax) if t["usable"]]
+                imdb = next((t["value"] for t in got if t["source"] in IMDB), None)
+                todo.append((m.id, row.title, row.language, y, persona, imdb))
+    for mid, title, language, y, persona, imdb in todo:
         try:
             r = rate(lens, mid, persona)["rating"]
         except NotRatable as exc:
@@ -334,6 +475,8 @@ def watched(lens: Lens) -> dict[str, Any]:
                 "whistle": y,
                 "predicted": r["value"],
                 "miss": _r(r["value"] - y, 2),
+                "imdb": imdb,
+                "imdb_miss": None if imdb is None else _r(r["value"] - float(imdb), 2),
             }
         )
     n, need = len(films), tax.calibration.min_films
@@ -346,6 +489,21 @@ def watched(lens: Lens) -> dict[str, Any]:
         "range": _r(lens.cfg.interval_k * mae) if mae is not None and n >= need else None,
         "films": films,
     }
+
+
+def history(vs: Sequence[ModelVersion]) -> list[dict[str, Any]]:
+    """What every automatic fit decided, newest first."""
+    return [
+        {
+            "version": v.version,
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+            "status": v.status,
+            "fanbase": (v.report.get("fanbase") or {}).get("why"),
+            **{k: a.get(k) for k in ("films", "new_mae", "active_mae", "adopted", "why")},
+        }
+        for v in vs
+        if (a := v.report.get("against_active"))
+    ][:12]
 
 
 def status(s: Session, today: date | None = None) -> dict[str, Any]:
@@ -361,6 +519,7 @@ def status(s: Session, today: date | None = None) -> dict[str, Any]:
         "synced_at": max((r.fetched_at for r in rows), default=None),
         "films": len(rows),
         "scored": len(scored),
+        "learning": history(vs),
         "new_since_fit": sum(1 for r in scored if r.slug not in known) if cal else len(scored),
         "calibration": None
         if v is None

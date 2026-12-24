@@ -48,8 +48,17 @@ from amm.services.persona_market import (
     surround,
     without_entity,
 )
+from amm.services.persona_reception import check
 from amm.services.persona_signals import film_in
-from amm.services.persona_source import Film, imdb_truths, load_all, truth, window
+from amm.services.persona_source import (
+    Feedback,
+    Film,
+    imdb_truths,
+    load_all,
+    load_feedback,
+    truth,
+    window,
+)
 from amm.services.persona_terms import (
     Facts,
     FilmTerms,
@@ -68,6 +77,7 @@ from amm.services.persona_terms import (
 from amm.services.persona_traits import _r
 from amm.services.social_source import read_only
 from amm.taxonomy.archetypes import ArchetypeTaxonomy, archetypes_hash, load_archetypes
+from amm.taxonomy.outlook import load_outlook
 from amm.taxonomy.persona_rating import (
     PersonaRatingTaxonomy,
     load_persona_rating,
@@ -886,6 +896,43 @@ def compute(
         ],
     }
     return result, inputs
+
+
+# --------------------------------------------------------------------------------------------
+# One film against its real audience
+# --------------------------------------------------------------------------------------------
+def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
+    """Our scores against the summary of what the film's audience said. Nothing here is an input
+    to a rating."""
+    soc = load_social()
+    with lens.sf() as s:
+        m = s.get(Movie, movie_id)
+        if m is None:
+            raise LookupError(movie_id)
+        eid = ((m.social or {}).get("match") or {}).get("managed_entity_id")
+        if eid is None and (row := wh.find(s, m)) is not None:
+            eid = row.aura_id
+        subject = movie_facts(s, movie_id, lens)
+        persona = default_persona(lens.tax, subject.facts.language)
+        version = ps.latest(s, persona) if persona else None
+    rows: list[Feedback] = []
+    if eid is not None:
+        with read_only(lens.engine) as conn:
+            rows = [f for f in load_feedback(conn, soc, lens.tax.source.schema_, {})
+                    if f.entity_id == int(eid)]  # fmt: skip
+    if not rows:
+        return {"status": "no_summary", "why": "There is no summary of this film's audience yet."}
+    trait = ((version.traits if version else None) or {}).get("reception") or {}
+    key = f"reception:{rows[0].entity_id}"
+    fans = next((f for f in trait.get("films", []) if f["key"] == key), None)
+    keep = ("fan_posts", "other_posts", "fan_net", "other_net", "gap", "driver")
+    analysed = max((f.analysed_at for f in rows if f.analysed_at), default=None)
+    return {
+        "status": "ok",
+        "analysed_at": analysed.isoformat() if analysed else None,
+        "fans": {k: fans[k] for k in keep} if fans else None,
+        **check(rows, subject.facts.scores, load_outlook().improvements.target),
+    }
 
 
 # --------------------------------------------------------------------------------------------

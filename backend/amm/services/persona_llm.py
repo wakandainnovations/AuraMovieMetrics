@@ -227,7 +227,27 @@ def compact(traits: dict[str, Any]) -> dict[str, Any]:
             for r in people[table]["rows"][:n]
         ]
 
-    return {
+    # Only when there is something to say: an unchanged input keeps its cached profile.
+    summ = [
+        {k: a[k] for k in ("key", "label", "films", "net", "liked_in", "disliked_in")}
+        | {
+            "praise": [x["text"] for x in a["praise"]],
+            "criticism": [x["text"] for x in a["criticism"]],
+        }
+        for a in (traits.get("reception") or {}).get("aspects", [])
+        if a["status"] == "ok"
+    ][:10]
+    fans = [
+        {k: r[k] for k in ("key", "name", "roles", "fan_posts", "accounts")}
+        for r in (traits.get("fanbase") or {}).get("rows", [])[:5]
+        if r["accounts"] >= 20
+    ]
+    extra: dict[str, Any] = {}
+    if summ:
+        extra["audience_summaries"] = summ
+    if fans:
+        extra["largest_fanbases"] = fans
+    return extra | {
         "base": {
             "key": "base",
             "rating_mean": b["rating"]["weighted"],

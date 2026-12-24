@@ -29,6 +29,7 @@ from amm.db.models import ModelVersion, Movie, WhistleScore
 from amm.services.aura_history import norm_name, parse_date
 from amm.services.persona_ridge import fit_rating
 from amm.taxonomy.persona_rating import FITTED, PersonaRatingTaxonomy
+from amm.taxonomy.reception import load_reception
 from amm.taxonomy.whistle import WhistleTaxonomy, load_whistle
 
 log = logging.getLogger(__name__)
@@ -199,6 +200,24 @@ def term_weights(
     return dict(zip(FITTED, (round(float(v), 4) for v in b), strict=True))
 
 
+def fanbase_weights(
+    films: Sequence[Scored], weights: Mapping[str, float], shrink: float, ridge: float
+) -> dict[str, float]:
+    """Points per unit of fanbase strength, from what the level and terms leave unexplained. Never
+    below 0: a bigger following is not allowed to mean a worse film."""
+    x = np.array([f.x.get("fanbase", 0.0) for f in films], dtype=float)
+    if len(films) < 3 or x.std() < 1e-9:
+        return {"fanbase": 0.0, "fanbase_center": 0.0}
+    left = []
+    for f in films:
+        rest = [g for g in films if g is not f]
+        terms = sum(float(weights[k]) * f.x.get(k, 0.0) for k in FITTED)
+        left.append(f.y - level(rest, f.language, shrink) - terms)
+    z = x - x.mean()
+    b = float(z @ np.array(left)) / (float(z @ z) + ridge * float(x.var()))
+    return {"fanbase": round(max(0.0, b), 4), "fanbase_center": round(float(x.mean()), 4)}
+
+
 @dataclass
 class Applied:
     level: float
@@ -214,6 +233,7 @@ class Calibration:
     mae: float
     shrink: float
     fitted: bool  # term weights learned from these films, else the defaults
+    fanbase: bool = False  # the fanbase was shown to help, so it counts
 
     def without(
         self, slug: str | None, languages: Mapping[str, float], cfg: PersonaRatingTaxonomy
@@ -227,6 +247,8 @@ class Calibration:
         if self.fitted:
             # these films were never analysed: what only an analysis measures keeps its default
             w = term_weights(films, cfg, self.shrink) | {"taste_unseen": w["taste"]}
+        if self.fanbase:
+            w |= fanbase_weights(films, w, self.shrink, load_reception().fanbase.ridge_films)
         lv = sum(k * level(films, lang, self.shrink) for lang, k in languages.items())
         return Applied(lv, w, peers, len(films) < len(self.films))
 
@@ -238,8 +260,10 @@ def versions(s: Session) -> list[ModelVersion]:
 
 def active(s: Session) -> Calibration | None:
     v = next((v for v in versions(s) if v.status == "active"), None)
-    if v is None:
-        return None
+    return None if v is None else calibration(v)
+
+
+def calibration(v: ModelVersion) -> Calibration:
     w = v.weights
     return Calibration(
         v.version,
@@ -247,4 +271,5 @@ def active(s: Session) -> Calibration | None:
         float(w["mae"]),
         float(w["shrink"]),
         bool(w["fitted"]),
+        bool(w.get("fanbase")),
     )

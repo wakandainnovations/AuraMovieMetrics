@@ -1,6 +1,7 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 
 import { getJson } from './client';
+import type { FanSplit, SummaryLine } from './personas';
 import type { Expectation, Improvement, Outlook } from './outlook';
 
 /* A film's rating under one audience persona (P25): docs/API.md "Persona rating" and
@@ -219,6 +220,58 @@ export interface WatchedFilm {
   whistle: number;
   predicted: number;
   miss: number;
+  /** The IMDb-style rating with enough votes, when there is one. */
+  imdb?: number | null;
+  imdb_miss?: number | null;
+}
+
+/** One automatic fit: the new version against the one in use, on the same films. */
+export interface LearningStep {
+  version: string;
+  created_at: string | null;
+  films: number | null;
+  new_mae: number | null;
+  active_mae: number | null;
+  adopted: boolean;
+  why: string;
+  fanbase: string | null;
+}
+
+/** GET /api/movies/{id}/audience-check: our scores against the film's real audience. */
+export type AudienceCheck =
+  | { status: 'no_summary'; why: string }
+  | {
+      status: 'ok';
+      analysed_at: string | null;
+      posts: number;
+      liked: number;
+      disliked: number;
+      net: number | null;
+      compared: number;
+      agreed: number;
+      good_at: number;
+      fans: FanSplit | null;
+      aspects: {
+        aspect: string;
+        label: string;
+        liked: number;
+        disliked: number;
+        audience: 'liked' | 'disliked' | 'mixed' | 'few';
+        score: number | null;
+        verdict: 'works' | 'needs_work' | null;
+        agree: boolean | null;
+        praise: SummaryLine[];
+        criticism: SummaryLine[];
+      }[];
+    };
+
+export function useAudienceCheck(movieId: number) {
+  return useQuery({
+    queryKey: ['audience-check', movieId],
+    queryFn: () => getJson<AudienceCheck>(`/api/movies/${movieId}/audience-check`),
+    staleTime: 60_000,
+    retry: false,
+  });
 }
 
 /** GET /api/whistle (docs/API.md "Whistle"). Only `watched` films measure the accuracy; the rest
@@ -232,6 +285,8 @@ export interface WhistleStatus {
     range: number | null;
     films: WatchedFilm[];
   };
+  /** Newest first. */
+  learning?: LearningStep[];
 }
 
 export function useWhistle() {

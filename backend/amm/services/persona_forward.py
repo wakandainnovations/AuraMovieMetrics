@@ -70,7 +70,7 @@ from amm.taxonomy.whistle import WhistleTaxonomy, load_whistle
 log = logging.getLogger(__name__)
 Progress = Callable[[float, str], None]
 # Terms the fit leaves alone: their points belong to the starting point of a training case.
-NOT_FITTED = ("mood", "craft", "themes", "cross_language")
+NOT_FITTED = ("mood", "craft", "themes", "cross_language", "fanbase")
 RELEASE_COLS = ("genres", "runtime", "excluded")
 
 
