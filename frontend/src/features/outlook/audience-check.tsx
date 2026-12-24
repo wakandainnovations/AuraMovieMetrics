@@ -39,6 +39,7 @@ function Agreement({ a }: { a: Aspect }) {
 export function AudienceCheckSection({ movieId }: { movieId: number }) {
   const q = useAudienceCheck(movieId);
   const d = q.data;
+  if (d?.status === 'not_released') return null; // no audience to compare with
   return (
     <ReportSection
       id="audience-check"
@@ -50,7 +51,7 @@ export function AudienceCheckSection({ movieId }: { movieId: number }) {
         <Skeleton className="h-40" />
       ) : q.isError || !d ? (
         <EmptyState title="Could not load the audience check" description={q.error?.message} />
-      ) : d.status === 'no_summary' ? (
+      ) : d.status !== 'ok' ? (
         <EmptyState title="No audience summary yet" description={d.why} />
       ) : (
         <div className="space-y-3">

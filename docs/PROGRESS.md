@@ -33,6 +33,7 @@
 | P24 | Film archetypes + freshness | ✅ done (freshness weight on for Telugu ratings only) | 2026-12-23 | branch `p24-archetypes-freshness` → main (`458a702`) |
 | P25 | Persona rating (persona selector) | ⚠️ done, craft uncalibrated; fits accepted for 4 of 5 personas | 2026-12-23 | branch `p25-persona-rating` → main (`73b76d8`); pre-showcase inputs only: `0ceda97`; Whistle target: branch `p25c-whistle-target` (`1436a13`); accuracy on watched films only: `f5636a7` |
 | P26 | Persona track record (monthly forward checks) | ✅ done, 27 films pending, none scored yet | 2026-12-23 | branch `p26-track-record` → main (`30766aa`) |
+| P26c | Unreleased films first; accuracy against Whistle and IMDb | ✅ done | 2026-12-24 | branch `p26c-validate-imdb` → main |
 | P26b | Personas learn from audience summaries and fanbases; guarded learning from Whistle; Analysis Monitor fix | ✅ done, fanbase not predictive yet | 2026-12-24 | branches `fix-persona-job-monitor`, `p26b-persona-learning` → main |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
@@ -312,8 +313,17 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-24 | **Automatic learning is guarded, not guaranteed to improve**: every persona job refits on Whistle when ≥ 3 new films are scored, and adopts the new weights only if they miss by no more than the active ones on the same films | "Better every build" cannot be promised; never adopting a worse fit can |
 | 2026-12-24 | Audience summaries describe the audience and check our scores; a film's own summary never feeds its own rating | Predict before showcase |
 | 2026-12-24 | Whistle stays the target; IMDb is shown beside it only when it has enough votes | The user named either; Whistle was already decided |
+| 2026-12-24 | **The product is for unreleased films** (user): rate them, say what works and what to improve. Whistle and IMDb exist only for released films and only check how close the software gets | An unreleased film must work with no Whistle, IMDb or TMDB page (tested) |
 
 ## Hand-off notes (latest first)
+
+### P26c — Unreleased films first; accuracy against Whistle and IMDb (2026-12-24)
+
+- `whistle_fit.watched` also takes released films with only an IMDb rating; each source has its own count and average miss. Whistle still drives `n`, `mae` and the likely range.
+- `/audience-check` answers `not_released` before the release, and the Outlook hides the section.
+- New test: a film with no TMDB page, release date, Whistle or IMDb still gets its rating, fixes and strengths. Its language must be known.
+- Movie 1 rated only with what was known before its release: 6.1, the same as its normal rating (Whistle 7.2).
+- **Verify**: `/movies/1/outlook`, `uv run amm whistle status`.
 
 ### P26b — Personas learn from summaries, fanbases and Whistle (2026-12-24)
 

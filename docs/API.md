@@ -1201,7 +1201,9 @@ Whistle is whistle-site's audience score in percent; / 10 it is the film's real 
 of every prediction. It is the first source in the outlook's `truth`, only from the release day on,
 and never an input: a film's own score is left out of its own prediction. Returns:
 - `watched` {n, needed, mae, range, films[] {movie_id, title, language, whistle, predicted, miss, imdb,
-  imdb_miss}}: the accuracy. `imdb` is null with too few votes. Only films we analysed count. `range` (half the likely range) is null until `needed` films.
+  imdb_miss}}: the accuracy. `imdb` is null with too few votes. `n`, `mae` and `range` are
+  Whistle's; `imdb_n` and `imdb_mae` are the same for IMDb. `whistle` and `miss` are null for a film with
+  only an IMDb rating. Only films we analysed count. `range` (half the likely range) is null until `needed` films.
 - `synced_at, films, scored, new_since_fit, calibration {id, version, status, created_at, report}`: the
   starting level, tested on films **not watched here**; not an accuracy. `report` has `mae`,
 `within_1`, `loo_mae` {average, level, plain, default, fitted}, `languages`, `gain`, `why` and
@@ -1212,7 +1214,7 @@ and never an input: a film's own score is left out of its own prediction. Return
 
 ### GET /api/movies/{id}/audience-check
 Our scores against what the film's real audience said (AuraSocialMediaService's summary). It checks
-the rating and never feeds it. `{status: "no_summary", why}` or `{status: "ok", analysed_at, posts,
+the rating and never feeds it. `{status: "not_released" | "no_summary", why}` or `{status: "ok", analysed_at, posts,
 liked, disliked, net, fans, compared, agreed, good_at, aspects[] {aspect, label, liked, disliked,
 audience, score, verdict, agree, praise[], criticism[]}}`. `agree` is null when either side is unclear.
 
