@@ -35,7 +35,7 @@ from amm.services.persona_rating import (
 from amm.services.persona_source import Film, split_list
 from amm.services.persona_terms import FilmTerms, default_weights, facts_of, features
 from amm.services.persona_traits import _r
-from amm.services.rating_outlook import latest_scorecard, truth_candidates
+from amm.services.rating_outlook import language_name, latest_scorecard, truth_candidates
 from amm.services.social_source import read_only
 from amm.services.whistle import (
     KIND,
@@ -443,24 +443,36 @@ def rollback(s: Session) -> None:
 
 
 def watched(lens: Lens) -> dict[str, Any]:
-    """The accuracy: films we analysed that have a Whistle, each rated by the persona of its
-    language without its own score. Only these say how well the software judges a film."""
+    """The accuracy: released films we analysed, each rated by the persona of its language without
+    its own score, against its Whistle and its IMDb rating. Films rarely have both, so each source
+    has its own count and miss; `n`, `mae` and `range` are Whistle's, the target."""
     tax, films = load_outlook(), []
     with lens.sf() as s:
         todo = []
         for m in s.scalars(select(Movie).order_by(Movie.id)):
             row = find(s, m)
             y = rating_of(row, lens.today) if row else None
-            persona = default_persona(lens.tax, row.language if row else None)
-            if row is None or y is None or persona is None:
+            got = [t for t in truth_candidates(s, m, tax) if t["usable"]]
+            imdb = next((float(t["value"]) for t in got if t["source"] in IMDB), None)
+            if y is None and imdb is None:
+                continue  # not released, or nobody has rated it yet
+            tmdb = m.tmdb or {}
+            language = (
+                row.language
+                if row
+                else language_name(
+                    tmdb.get("original_language") or next(iter(m.languages or []), None)
+                )
+            )
+            persona = default_persona(lens.tax, language)
+            if language is None or persona is None:
                 continue
-            if lens.tax.persona(persona).languages != [row.language]:
+            if lens.tax.persona(persona).languages != [language]:
                 continue  # no audience for this language
             sc = latest_scorecard(s, m.id)
             if ((sc.metrics if sc else None) or {}).get("rating", {}).get("value") is not None:
-                got = [t for t in truth_candidates(s, m, tax) if t["usable"]]
-                imdb = next((t["value"] for t in got if t["source"] in IMDB), None)
-                todo.append((m.id, row.title, row.language, y, persona, imdb))
+                title = row.title if row else str(tmdb.get("title") or m.title)
+                todo.append((m.id, title, language, y, persona, imdb))
     for mid, title, language, y, persona, imdb in todo:
         try:
             r = rate(lens, mid, persona)["rating"]
@@ -474,19 +486,27 @@ def watched(lens: Lens) -> dict[str, Any]:
                 "language": language,
                 "whistle": y,
                 "predicted": r["value"],
-                "miss": _r(r["value"] - y, 2),
+                "miss": None if y is None else _r(r["value"] - y, 2),
                 "imdb": imdb,
-                "imdb_miss": None if imdb is None else _r(r["value"] - float(imdb), 2),
+                "imdb_miss": None if imdb is None else _r(r["value"] - imdb, 2),
             }
         )
-    n, need = len(films), tax.calibration.min_films
-    mae = float(np.mean([abs(f["miss"]) for f in films])) if films else None
+
+    def average(key: str) -> tuple[int, float | None]:
+        misses = [abs(f[key]) for f in films if f[key] is not None]
+        return len(misses), float(np.mean(misses)) if misses else None
+
+    n, mae = average("miss")
+    imdb_n, imdb_mae = average("imdb_miss")
+    need = tax.calibration.min_films
     return {
         "n": n,
         "needed": need,
         "mae": _r(mae),
         # half the width of the likely range, once enough watched films have tested it
         "range": _r(lens.cfg.interval_k * mae) if mae is not None and n >= need else None,
+        "imdb_n": imdb_n,
+        "imdb_mae": _r(imdb_mae),
         "films": films,
     }
 

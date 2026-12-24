@@ -68,14 +68,16 @@ describe('P25 persona rating on the Outlook tab', () => {
 
   it('measures accuracy only on watched films and calls the range untested until then', async () => {
     renderApp('/movies/1/outlook');
-    const rec = await screen.findByRole('region', { name: 'Watched films against Whistle' });
+    const rec = await screen.findByRole('region', { name: 'Our ratings against the real ones' });
     const table = await within(rec).findByRole('table', {
-      name: 'Predicted rating against Whistle',
+      name: 'Predicted rating against Whistle and IMDb',
     });
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent(
-      'Monsoon Ledger Tamil6.57.2−0.7',
+      'Monsoon Ledger Tamil6.57.2 (−0.7)7.8 (−1.3)',
     );
-    expect(rec).toHaveTextContent('1 film watched, missed by 0.7 out of 10.');
+    expect(rec).toHaveTextContent(
+      'Whistle: 1 film, missed by 0.7. IMDb: 2 films, average miss 0.9. Out of 10.',
+    );
     expect(rec).toHaveTextContent('Too few to judge');
     await screen.findByText('Tamil rating');
     const head = screen.getByRole('region', { name: 'Predicted rating' });
@@ -206,8 +208,11 @@ describe('P25 persona rating on the Outlook tab', () => {
     expect(screen.getByRole('region', { name: 'Did the audience agree?' })).toHaveTextContent(
       'We agree with the audience on 1 of 2 aspects',
     );
-    const watched = await screen.findByRole('table', { name: 'Predicted rating against Whistle' });
+    const watched = await screen.findByRole('table', {
+      name: 'Predicted rating against Whistle and IMDb',
+    });
     expect(watched).toHaveTextContent('7.8 (−1.3)');
+    expect(watched).toHaveTextContent(/Harbour Lights Telugu\s*6.9\s*None yet\s*6.4 \(\+0.5\)/);
     expect(screen.getByText(/On the same 31 films it misses by 1.06/)).toBeInTheDocument();
   });
 
@@ -219,5 +224,18 @@ describe('P25 persona rating on the Outlook tab', () => {
     );
     renderApp('/movies/1/outlook');
     expect(await screen.findByText('No audience summary yet')).toBeInTheDocument();
+  });
+
+  it('leaves the audience check out for a film nobody has seen', async () => {
+    server.use(
+      http.get('/api/movies/:id/audience-check', () =>
+        HttpResponse.json({ status: 'not_released', why: 'Nobody has seen this film yet.' }),
+      ),
+    );
+    renderApp('/movies/1/outlook');
+    await screen.findByRole('region', { name: 'Our ratings against the real ones' });
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Did the audience agree?' })).toBeNull(),
+    );
   });
 });

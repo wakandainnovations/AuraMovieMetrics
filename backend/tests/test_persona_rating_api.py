@@ -260,3 +260,28 @@ def test_fit_is_stored_activated_used_and_rolled_back(
     again = client.get(f"/api/movies/{film}/outlook?persona=tamil").json()["persona_rating"]
     assert again["model"]["version"] is None
     assert again["rating"]["value"] == before["rating"]["value"]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("release", [None, "2099-01-01"])
+def test_an_unreleased_film_is_rated_with_fixes_and_no_real_score(
+    client: TestClient,
+    film: int,
+    psf: sessionmaker[Session],  # noqa: F811
+    release: str | None,
+) -> None:
+    """The main use: no Whistle, no IMDb, no TMDB page, only the film and its language."""
+    with psf.begin() as s:
+        m = s.get(Movie, film)
+        assert m is not None
+        m.languages, m.social = ["ta"], {}
+        m.tmdb = {"release_date": release} if release else {}
+        m.title = "A Film Nobody Has Seen"
+    o = client.get(f"/api/movies/{film}/outlook", params={"persona": "tamil"}).json()
+    assert o["truth"]["best"] is None
+    r = o["persona_rating"]
+    assert 1 <= r["rating"]["value"] <= 10
+    assert o["improvements"] and r["improvements"] and "strengths" in o
+    assert client.get(f"/api/movies/{film}/audience-check").json()["status"] == "not_released"
+    films = client.get("/api/whistle").json()["watched"]["films"]
+    assert film not in [f["movie_id"] for f in films]

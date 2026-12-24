@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from amm.db.models import ModelVersion, Movie, WhistleScore
+from amm.db.models import ModelVersion, Movie, RatingTruth, WhistleScore
 from amm.services import persona_rating as pr
 from amm.services import rating_outlook as ro
 from amm.services import whistle as wh
@@ -201,6 +201,17 @@ def test_whistle_is_the_first_truth_and_the_calibration_leaves_the_film_out(
     assert w["mae"] == pytest.approx(abs(r["rating"]["value"] - 7.2), abs=0.01)
     x = r["rating"]
     assert x["base"] + x["announced"] + x["watched"] == pytest.approx(x["total"], abs=0.01)
+
+    # a film with only an IMDb rating is compared with that, and never counts as Whistle's
+    with psf.begin() as s:
+        s.execute(delete(WhistleScore))
+        s.merge(RatingTruth(movie_id=film, imdb_rating=8.0, imdb_votes=50_000))
+    w = client.get("/api/whistle").json()["watched"]
+    assert (w["n"], w["mae"], w["imdb_n"]) == (0, None, 1)
+    assert w["films"][0]["whistle"] is None and w["films"][0]["miss"] is None
+    assert w["imdb_mae"] == pytest.approx(8.0 - w["films"][0]["predicted"], abs=0.01)
+    with psf.begin() as s:
+        s.execute(delete(RatingTruth).where(RatingTruth.movie_id == film))
 
     with psf.begin() as s:
         wf.rollback(s)

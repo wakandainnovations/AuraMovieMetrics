@@ -133,8 +133,9 @@ function mockAcross(m: MovieSummary): MoviePersonas {
 
 export const mockWhistle: WhistleStatus = {
   watched: {
-    n: 1, needed: 8, mae: 0.7, range: null,
-    films: [{ movie_id: 1, title: 'Monsoon Ledger', language: 'tamil', whistle: 7.2, predicted: 6.5, miss: -0.7, imdb: 7.8, imdb_miss: -1.3 }],
+    n: 1, needed: 8, mae: 0.7, range: null, imdb_n: 2, imdb_mae: 0.9,
+    films: [{ movie_id: 1, title: 'Monsoon Ledger', language: 'tamil', whistle: 7.2, predicted: 6.5, miss: -0.7, imdb: 7.8, imdb_miss: -1.3 },
+      { movie_id: 2, title: 'Harbour Lights', language: 'telugu', whistle: null, predicted: 6.9, miss: null, imdb: 6.4, imdb_miss: 0.5 }],
   },
   learning: [
     { version: 'whistle-20261224', created_at: '2026-12-24T01:45:05Z', films: 31, new_mae: 1.06, active_mae: 1.08, adopted: true,

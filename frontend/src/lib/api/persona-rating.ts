@@ -217,12 +217,12 @@ export interface WatchedFilm {
   title: string;
   language: string;
   /** Whistle out of 10. */
-  whistle: number;
+  whistle: number | null;
   predicted: number;
-  miss: number;
+  miss: number | null;
   /** The IMDb-style rating with enough votes, when there is one. */
-  imdb?: number | null;
-  imdb_miss?: number | null;
+  imdb: number | null;
+  imdb_miss: number | null;
 }
 
 /** One automatic fit: the new version against the one in use, on the same films. */
@@ -239,7 +239,7 @@ export interface LearningStep {
 
 /** GET /api/movies/{id}/audience-check: our scores against the film's real audience. */
 export type AudienceCheck =
-  | { status: 'no_summary'; why: string }
+  | { status: 'no_summary' | 'not_released'; why: string }
   | {
       status: 'ok';
       analysed_at: string | null;
@@ -283,6 +283,9 @@ export interface WhistleStatus {
     mae: number | null;
     /** Half the width of the likely range once `needed` films have tested it, else null. */
     range: number | null;
+    /** The same comparison with IMDb, over the films that have a rating with enough votes. */
+    imdb_n: number;
+    imdb_mae: number | null;
     films: WatchedFilm[];
   };
   /** Newest first. */

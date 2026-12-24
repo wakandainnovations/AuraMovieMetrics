@@ -1249,10 +1249,17 @@ def whistle_status() -> None:
         f"[bold]Accuracy[/]: {w['n']} watched film(s) with a Whistle, average miss "
         f"{'-' if w['mae'] is None else w['mae']} ({w['needed']} needed to test the likely range)"
     )
+    console.print(
+        f"{w['imdb_n']} with an IMDb rating, average miss "
+        f"{'-' if w['imdb_mae'] is None else w['imdb_mae']}"
+    )
     for f in w["films"]:
-        console.print(
-            f"  {f['predicted']:4.1f} vs {f['whistle']:4.1f}  {f['miss']:+.2f}  {f['title']}"
-        )
+        real = [
+            f"{label} {f[k]:.1f} ({f[miss]:+.1f})"
+            for label, k, miss in (("Whistle", "whistle", "miss"), ("IMDb", "imdb", "imdb_miss"))
+            if f[k] is not None
+        ]
+        console.print(f"  {f['predicted']:4.1f}  {f['title']}: {', '.join(real)}")
     console.print("\n[bold]Starting level[/]: guesses for films nobody here has watched")
     console.print(f"{d['scored']} scored films, {d['new_since_fit']} not in the calibration")
     if d["calibration"] is None:
