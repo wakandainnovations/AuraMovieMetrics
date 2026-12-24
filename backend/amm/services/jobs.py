@@ -133,7 +133,8 @@ def job_detail(
     history = realtime_history(session)
     etas, _ = stage_eta(rows, job, movie.duration_s if movie else None, history, pconfig)
     base = job_summary(job, movie, rows, history, pconfig)
-    force = set(job.params.get("force", []))
+    forced = job.params.get("force")  # stage names; persona jobs store a plain true / false
+    force = set(forced) if isinstance(forced, list) else set()
     stages = []
     for r in rows:
         cls = registry.get(r.stage) if r.stage in registry else None

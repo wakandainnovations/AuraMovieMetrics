@@ -12,6 +12,7 @@ import {
   type JobDetail,
   type StreamMode,
 } from '@/lib/api';
+import { cn } from '@/lib/cn';
 
 import { LogConsole } from './log-console';
 import { MediaPreview } from './media-preview';
@@ -62,6 +63,7 @@ export function JobMonitor({
   }
 
   const active = !isTerminal(job.status);
+  const hasStages = job.stages.length > 0; // persona jobs only have a log
   const fail = (what: string) => (e: unknown) =>
     toast.error(`${what} failed`, {
       description: e instanceof ApiError ? e.message : 'Could not reach the backend.',
@@ -108,35 +110,41 @@ export function JobMonitor({
         busy={cancel.isPending || retry.isPending || rerun.isPending}
       />
 
-      <Card className="p-5">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">Pipeline</h2>
-          <p className="text-xs text-ink-subtle">
-            Select a stage to filter the log. Stages already up to date are reused.
-          </p>
-        </div>
-        <StageDag
-          stages={job.stages}
-          edges={job.edges}
-          selected={selected}
-          onSelect={setSelected}
-        />
-      </Card>
-
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <Card className="overflow-hidden">
-          <div className="border-b border-border px-5 py-3">
-            <h2 className="text-sm font-semibold">Stages</h2>
+      {hasStages && (
+        <Card className="p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">Pipeline</h2>
+            <p className="text-xs text-ink-subtle">
+              Select a stage to filter the log. Stages already up to date are reused.
+            </p>
           </div>
-          <StageList
+          <StageDag
             stages={job.stages}
+            edges={job.edges}
             selected={selected}
             onSelect={setSelected}
-            canRerun={!active && job.movie_id != null}
-            rerunDisabledReason="Wait for this job to finish (or cancel it) first"
-            onRerun={onRerun}
           />
         </Card>
+      )}
+
+      <div
+        className={cn('grid gap-5', hasStages && 'xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]')}
+      >
+        {hasStages && (
+          <Card className="overflow-hidden">
+            <div className="border-b border-border px-5 py-3">
+              <h2 className="text-sm font-semibold">Stages</h2>
+            </div>
+            <StageList
+              stages={job.stages}
+              selected={selected}
+              onSelect={setSelected}
+              canRerun={!active && job.movie_id != null}
+              rerunDisabledReason="Wait for this job to finish (or cancel it) first"
+              onRerun={onRerun}
+            />
+          </Card>
+        )}
         <Card className="flex h-[560px] flex-col overflow-hidden">
           <LogConsole
             events={logs}

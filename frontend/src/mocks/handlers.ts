@@ -174,6 +174,7 @@ function publicJob(j: MockJob): Job {
     id: j.id,
     movie_id: j.movie_id,
     movie_title: j.movie_title,
+    label: j.label,
     kind: j.kind,
     status: j.status,
     progress: j.progress,
