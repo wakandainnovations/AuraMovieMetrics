@@ -472,8 +472,8 @@ def watched(lens: Lens) -> dict[str, Any]:
             sc = latest_scorecard(s, m.id)
             if ((sc.metrics if sc else None) or {}).get("rating", {}).get("value") is not None:
                 title = row.title if row else str(tmdb.get("title") or m.title)
-                todo.append((m.id, title, language, y, persona, imdb))
-    for mid, title, language, y, persona, imdb in todo:
+                todo.append((m.id, title, language, y, persona, imdb, row.slug if row else None))
+    for mid, title, language, y, persona, imdb, slug in todo:
         try:
             r = rate(lens, mid, persona)["rating"]
         except NotRatable as exc:
@@ -487,6 +487,9 @@ def watched(lens: Lens) -> dict[str, Any]:
                 "whistle": y,
                 "predicted": r["value"],
                 "miss": None if y is None else _r(r["value"] - y, 2),
+                # without what the other watched films taught
+                "plain": _r(min(10.0, max(1.0, r["total"] - r["learned"]))),
+                "slug": slug,
                 "imdb": imdb,
                 "imdb_miss": None if imdb is None else _r(r["value"] - imdb, 2),
             }

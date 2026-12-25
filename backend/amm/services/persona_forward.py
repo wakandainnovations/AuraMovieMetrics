@@ -50,6 +50,7 @@ from amm.services.persona_rating import (
     NotRatable,
     Subject,
     compute,
+    learned_for,
     leveled,
     model_for,
     model_versions,
@@ -70,7 +71,7 @@ from amm.taxonomy.whistle import WhistleTaxonomy, load_whistle
 log = logging.getLogger(__name__)
 Progress = Callable[[float, str], None]
 # Terms the fit leaves alone: their points belong to the starting point of a training case.
-NOT_FITTED = ("mood", "craft", "themes", "cross_language", "fanbase")
+NOT_FITTED = ("mood", "craft", "themes", "cross_language", "fanbase", "learned")
 RELEASE_COLS = ("genres", "runtime", "excluded")
 
 
@@ -276,7 +277,9 @@ def _one(
     if traits["base"]["rating"].get("weighted") is None:
         raise NotRatable(f"too few rated {persona.label} films")
     traits = leveled(traits, model)
-    result, inputs = compute(lens, subject, persona, traits, version.as_of, model, similar=False)
+    learned = learned_for(s, lens, persona, subject)
+    result, inputs = compute(lens, subject, persona, traits, version.as_of, model, similar=False,
+                             learned=learned)  # fmt: skip
     f = subject.facts
     market = surround(f, subject.key, lens.surroundings, persona, traits,
                       lens.history(version.as_of), lens.atax)  # fmt: skip
@@ -290,6 +293,8 @@ def _one(
         "watched": watched,
         "taxonomies": [persona_rating_hash(), lens.tax.version, archetypes_hash()],
     }
+    if learned is not None:  # absent for unwatched films, so their hashes stay as they were
+        key["learned"] = learned.parts
     values = {
         "persona_id": persona.id,
         "persona_version_id": version.id,

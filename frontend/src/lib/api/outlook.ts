@@ -55,6 +55,8 @@ export interface Improvement {
   evidence: string | null;
   impact_va: number;
   impact_rating: number;
+  /** What other films' audiences taught about this score. */
+  lesson?: string;
 }
 
 export interface Strength {
@@ -64,6 +66,7 @@ export interface Strength {
   why: string;
   moments: ReportMoment[];
   source: 'metric';
+  lesson?: string;
 }
 
 export interface Expectation {

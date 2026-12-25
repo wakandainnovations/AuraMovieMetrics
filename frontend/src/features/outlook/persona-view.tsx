@@ -141,10 +141,19 @@ function Split({ r }: { r: PersonaRating }) {
       value: <Points v={x.watched} />,
     },
   ];
+  if (r.model.learned)
+    steps.push({
+      label: 'Learned from other films',
+      note: r.model.learned.why,
+      value: <Points v={x.learned} />,
+    });
   return (
     <dl
       aria-label="Where the rating comes from"
-      className="grid gap-4 border-t border-border pt-5 sm:grid-cols-3 lg:col-span-3"
+      className={cn(
+        'grid gap-4 border-t border-border pt-5 lg:col-span-3',
+        steps.length > 3 ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-3',
+      )}
     >
       {steps.map((s) => (
         <div key={s.label}>

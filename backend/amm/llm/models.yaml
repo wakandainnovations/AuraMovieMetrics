@@ -57,6 +57,11 @@ purposes:
     effort: low
     max_tokens: 4000
     expected_output: 300
+  audience_match:             # P26e: a film's audience summary against our points (one call per film)
+    model: {claude: claude-sonnet-5-5, ollama: gemma4:e2b}
+    effort: low
+    max_tokens: 6000
+    expected_output: 1200
 
 pricing:
   # cache_write: 5-minute cache writes cost 1.25 × input

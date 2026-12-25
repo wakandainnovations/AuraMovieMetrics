@@ -40,6 +40,8 @@ from sqlalchemy.orm import Session
 from amm.db.models import ModelVersion, Movie, MovieScorecard, RatingTruth, Scene
 from amm.services import whistle as wh
 from amm.services.benchmarks import title_key
+from amm.services.learned import fix_factor, shifts_for
+from amm.taxonomy.learning import load_learning
 from amm.taxonomy.outlook import OutlookTaxonomy, load_outlook
 from amm.taxonomy.scorecard import load_scorecard
 
@@ -906,14 +908,48 @@ def improvements(
     return out[: ic.max_items]
 
 
-def strengths(scorecard: dict[str, Any], cfg: OutlookTaxonomy) -> list[dict[str, Any]]:
+def _shift(lessons: Mapping[str, Mapping[str, Any]] | None, key: str) -> float:
+    return float(((lessons or {}).get(key) or {}).get("shift") or 0.0)
+
+
+def _lesson(lessons: Mapping[str, Mapping[str, Any]] | None, key: str) -> dict[str, Any]:
+    got = (lessons or {}).get(key)
+    return {"lesson": got["why"]} if got else {}
+
+
+def apply_lessons(
+    items: list[dict[str, Any]], lessons: Mapping[str, Mapping[str, Any]], good_at: float
+) -> list[dict[str, Any]]:
+    """Fixes with their gain scaled by what audience summaries of other films taught about the
+    score, ranked again. A fix goes only when the score, read that way, is a strength."""
+    cfg = load_learning()
+    items = [x for x in items if x["current"] + _shift(lessons, x["id"]) < good_at]
+    for x in items:
+        if x["kind"] != "component" or x["id"] not in lessons:
+            continue
+        k = fix_factor(x["current"], x["target"], _shift(lessons, x["id"]), cfg)
+        x["impact_va"] = round(x["impact_va"] * k, 2)
+        x["impact_rating"] = round(x["impact_rating"] * k, 2)
+        x |= _lesson(lessons, x["id"])
+    items.sort(key=lambda x: -x["impact_va"])
+    for i, x in enumerate(items):
+        x["rank"] = i + 1
+    return items
+
+
+def strengths(
+    scorecard: dict[str, Any],
+    cfg: OutlookTaxonomy,
+    lessons: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """What worked very well. `lessons` (learned.shifts) move where a score counts as good."""
     st = cfg.strengths
     rating = scorecard.get("rating") or {}
     metrics = scorecard.get("metrics") or {}
     comps, _ = rating_inputs(rating)
     out = []
     for cid, v in sorted(comps.items(), key=lambda kv: -(kv[1] or 0)):
-        if v is None or v < st.good_at:
+        if v is None or v + _shift(lessons, cid) < st.good_at:
             continue
         mb = metrics.get(METRIC_OF.get(cid, ""), {}) if cid in METRIC_OF else {}
         if cid == "craft":
@@ -937,6 +973,7 @@ def strengths(scorecard: dict[str, Any], cfg: OutlookTaxonomy) -> list[dict[str,
                 "why": why,
                 "moments": list(mb.get("moments") or [])[:4],
                 "source": "metric",
+                **_lesson(lessons, cid),
             }
         )
     # Strong craft parts are strengths in their own right even when craft overall is not.
@@ -945,7 +982,7 @@ def strengths(scorecard: dict[str, Any], cfg: OutlookTaxonomy) -> list[dict[str,
         x = p.get("value") if isinstance(p, dict) else None
         if (
             isinstance(x, (int, float))
-            and x >= st.good_at + 10
+            and x + _shift(lessons, f"craft.{k}") >= st.good_at + 10
             and (comps.get("craft") or 0) < st.good_at
         ):
             out.append(
@@ -956,6 +993,7 @@ def strengths(scorecard: dict[str, Any], cfg: OutlookTaxonomy) -> list[dict[str,
                     "why": p.get("rationale") or "",
                     "moments": list(p.get("moments") or [])[:3],
                     "source": "metric",
+                    **_lesson(lessons, f"craft.{k}"),
                 }
             )
     peaks = ((scorecard.get("arc") or {}).get("peaks") or [])[: st.peaks]
@@ -1128,7 +1166,9 @@ def outlook(s: Session, movie_id: int) -> dict[str, Any]:
     if truth is not None:
         est["vs_truth"] = round(est["value"] - float(truth["value"]), 2)
     scenes = load_scenes(s, movie_id)
-    imps = improvements(card, scenes, to_rating, cfg)
+    own = wh.find(s, m)
+    lessons = shifts_for(s, movie_id, own.slug if own else None, cfg.improvements.target)
+    imps = apply_lessons(improvements(card, scenes, to_rating, cfg), lessons, cfg.strengths.good_at)
     total = sum(x["impact_rating"] for x in imps)
     ceiling = to_rating(
         {k: (max(v, cfg.improvements.target) if v is not None else None) for k, v in comps.items()},
@@ -1143,7 +1183,7 @@ def outlook(s: Session, movie_id: int) -> dict[str, Any]:
             "components": rating.get("components"),
             "penalties": rating.get("penalties"),
         },
-        "strengths": strengths(card, cfg),
+        "strengths": strengths(card, cfg, lessons),
         "improvements": imps,
         "potential": {
             "value": round(ceiling, 1),

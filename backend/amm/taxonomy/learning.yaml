@@ -1,0 +1,41 @@
+# Learning from the films we watched (P26e): what a released film's Whistle and audience summary
+# teach the next rating. Read by amm/taxonomy/learning.py.
+#
+# These numbers were set by judgement before any result was looked at, not tuned on films. Bump
+# `version` when a rule changes meaning. A film never learns from its own Whistle or summary.
+version: "1.0.0"
+
+rating:
+  # How the miss (Whistle - our rating) of one watched film carries over to another. The first films
+  # move a rating a little; as more films miss the same way, it moves by their whole average miss.
+  noise: 1.0                    # points: a film's own surprise, which teaches nothing about others
+  shared: 0.6                   # points all films may be off by together
+  language: 0.4                 # further points one language may be off by
+  metrics: 0.4                  # further points that may depend on what we measured in the film
+  cap: 2.0                      # most points learning may move a rating
+  # What the miss may depend on, simplest first. One with more detail is used only from `min_films`
+  # on, and only when it lowers the leave-one-out miss by `accept_mae` against every simpler one.
+  # `none` (no learning) is the first, so learning that does not help is switched off.
+  kinds:
+    level: {min_films: 2, metrics: []}
+    craft: {min_films: 6, metrics: [va]}
+    parts:
+      min_films: 15
+      metrics: [engagement, first_act, interval, climax, craft, songs, variety, repeat, sagging_middle, second_half_drop, drag_share]
+  accept_mae: 0.02
+  # One step of each measurement: the virtual audience's rating (0-10), scores (0-100), penalties.
+  scales: {va: 1.0, score: 12.0, penalty: 0.3}
+
+# Each score against the films' audience summaries: where we said "needs work" and viewers clearly
+# liked it (or the reverse), the score is read higher (or lower) for the next film.
+scores:
+  min_films: 2                  # films whose audience was clear about it
+  ridge_films: 2.0              # doubt, in films' worth
+  cap: 10.0                     # most points (0-100) a score is moved. Summaries lean positive: keep it small
+  impact: [0.25, 1.5]           # a fix's rating gain is scaled within these bounds by its learned gap
+
+# Did we say what the audience said? One LLM call per film, cached until the summary or our points
+# change. Without an LLM only the measured scores are compared.
+points:
+  per_side: 16                  # most of our points sent, strengths and fixes each
+  max_misses: 8                 # aspects listed as often missed

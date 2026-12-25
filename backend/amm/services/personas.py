@@ -769,6 +769,13 @@ def run_job(
     except Exception as exc:
         log.exception("track record in job %s failed", job_id)
         error = "; ".join(x for x in (error, f"track record: {type(exc).__name__}: {exc}") if x)
+    try:  # last, on the ratings of the personas just built
+        from amm.services.watched_learning import learn_safely
+
+        lessons = learn_safely(sf)
+        with sf.begin() as s:
+            why = lessons["why"] if lessons else "failed, see the worker log"
+            emit(s, job_id, f"Learning from watched films: {why}")
     finally:
         stop.set()
     failed = [r for r in results if r.status == "failed"]
@@ -846,6 +853,9 @@ class DailyScheduler:
                 training_data.observe_feedback(self.sf_factory())
             except Exception:
                 log.exception("keeping the audience feedback failed")
+            from amm.services.watched_learning import learn_safely
+
+            learn_safely(self.sf_factory())
             try:
                 res = schedule(self.sf_factory())
                 if res.get("queued"):

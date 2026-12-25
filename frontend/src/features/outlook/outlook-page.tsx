@@ -316,6 +316,7 @@ function Improvements({
                   · virtual audience {signed(x.impact_va)}
                 </p>
                 {'persona_why' in x && <p className="text-xs text-ink-muted">{x.persona_why}</p>}
+                {x.lesson && <p className="text-xs text-ink-muted">{x.lesson}</p>}
                 <Moments movieId={id} moments={x.moments} max={6} />
               </div>
               <div className="text-right">
@@ -364,6 +365,7 @@ function Worked({ id, items, critic }: { id: number; items: Strength[]; critic: 
                     )}
                   </p>
                   {s.why && <p className="text-xs leading-relaxed text-ink-muted">{s.why}</p>}
+                  {s.lesson && <p className="text-xs text-ink-muted">{s.lesson}</p>}
                   <Moments movieId={id} moments={s.moments} max={3} />
                 </li>
               ))}

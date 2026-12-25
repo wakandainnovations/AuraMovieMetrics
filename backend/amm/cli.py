@@ -1209,6 +1209,33 @@ def whistle_learn(
         cal = wf.status(s)["calibration"]
     if cal and (fans := cal["report"].get("fanbase")):
         console.print(f"  Fanbase: {fans['why']}")
+    from amm.services import watched_learning as wl
+
+    w = wl.learn(pr.Lens(sf), force=force)
+    console.print(f"[bold]Watched films: {w['status']}[/] {w.get('version', '')}")
+    with sf() as s:
+        _print_lessons(wl.status(s))
+
+
+def _print_lessons(d: dict[str, Any] | None) -> None:
+    """What the watched films taught (P26e)."""
+    if d is None:
+        console.print("  Nothing learned yet: no watched film has a Whistle.")
+        return
+    console.print(f"  {d['why']}")
+    for x in d["steps"]:
+        console.print(
+            f"  {x['title']}: Whistle {x['whistle']:.1f}, rated {x['rating']:.1f} "
+            f"({x['miss']:+.1f}) after {x['learned_from']} film(s), "
+            f"{x['plain']:.1f} ({x['plain_miss']:+.1f}) without learning"
+        )
+    p = d["points"]
+    console.print(
+        f"  Audience summaries: of {p['compared']} clear points in {p['films']} film(s) we said "
+        f"{p['said']}, said the opposite on {p['opposite']} and missed {p['missed']}"
+    )
+    for k, v in d["scores"].items():
+        console.print(f"  {k}: {v['why']}")
 
 
 @whistle_app.command("activate")
@@ -1261,6 +1288,12 @@ def whistle_status() -> None:
             if f[k] is not None
         ]
         console.print(f"  {f['predicted']:4.1f}  {f['title']}: {', '.join(real)}")
+    from amm.services import watched_learning as wl
+
+    with session_scope() as s:
+        lessons = wl.status(s)
+    console.print("\n[bold]Learned from watched films[/]")
+    _print_lessons(lessons)
     console.print("\n[bold]Starting level[/]: guesses for films nobody here has watched")
     console.print(f"{d['scored']} scored films, {d['new_since_fit']} not in the calibration")
     if d["calibration"] is None:

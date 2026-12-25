@@ -87,6 +87,53 @@ describe('P25 persona rating on the Outlook tab', () => {
     expect(head).toHaveTextContent(/What watching this film changed−0\.39/);
   });
 
+  it('shows what the watched films taught and whether it helped', async () => {
+    renderApp('/movies/1/outlook');
+    const box = await screen.findByRole('region', { name: 'What it has learned' });
+    expect(box).toHaveTextContent('average miss 0.51, against 0.77 without learning');
+    expect(within(box).getByRole('row', { name: /Paper Boats/ })).toHaveTextContent(
+      'Paper Boats16.55.9 (−0.6)6.2 (−0.3)',
+    );
+    expect(box).toHaveTextContent('we had said 14 of 22 clear audience points');
+    expect(box).toHaveTextContent('Interval: Audiences agreed with this score in 0 of 2 films.');
+    expect(box).not.toHaveTextContent('Climax:'); // nothing to change there
+  });
+
+  it('adds the learned step to the rating only when there is one', async () => {
+    server.use(
+      http.get('/api/movies/:id/outlook', ({ request }) => {
+        const id = new URL(request.url).searchParams.get('persona');
+        const m = { id: 1, title: 'x' } as MovieSummary;
+        const r = id && mockPersonaRating(m, id);
+        return HttpResponse.json({
+          ...mockOutlook(m),
+          ...(r && {
+            persona_rating: {
+              ...r,
+              model: { ...r.model, learned: { films: 2, why: 'We rated 2 films too low.' } },
+              rating: { ...r.rating, learned: 0.43 },
+            },
+          }),
+        });
+      }),
+    );
+    renderApp('/movies/1/outlook');
+    const steps = await screen.findByLabelText('Where the rating comes from');
+    expect(steps).toHaveTextContent(/Learned from other films\+0\.43We rated 2 films too low\./);
+  });
+
+  it('says which audience points our strengths and fixes had already made', async () => {
+    renderApp('/movies/1/outlook');
+    const sec = await screen.findByRole('region', { name: 'Did the audience agree?' });
+    const table = await within(sec).findByRole('table');
+    expect(sec).toHaveTextContent('had already said 1 of 3 clear audience points');
+    expect(sec).toHaveTextContent('the rest do not count against us');
+    expect(within(table).getByRole('row', { name: /^Climax/ })).toHaveTextContent(
+      'Yes“Climax payoff”',
+    );
+    expect(within(table).getByRole('row', { name: /^Comedy/ })).toHaveTextContent('Missed');
+  });
+
   it('takes the range from watched films once enough have tested it', async () => {
     server.use(
       http.get('/api/whistle', () =>

@@ -14,6 +14,7 @@ never an input. A stored result is returned while its inputs are unchanged.
 Target. A rating is good when it lands close to the film's Whistle (services/whistle.py). With an
 active Whistle calibration the base rate is the audience's Whistle level and the weights are the
 calibration's, both without this film's own score. Without one it is P25's IMDb-style base rate.
+A film we watched also gets what the misses of the other watched films taught (services/learned.py).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from amm.db.models import ModelVersion, Movie, PersonaRating, PersonaVersion
 from amm.services import archetype_tags as at
+from amm.services import learned as ln
 from amm.services import persona_capture as cap
 from amm.services import persona_freshness as pf
 from amm.services import personas as ps
@@ -63,8 +65,10 @@ from amm.services.persona_terms import (
     Facts,
     FilmTerms,
     Market,
+    Part,
     PersonIndex,
     Scored,
+    Term,
     Weights,
     archetype_themes,
     combine,
@@ -663,6 +667,7 @@ def rate(
         subject = subject or movie_facts(s, movie_id, lens)
         version = ps.latest(s, persona_id)
         model = model_for(s, persona, lens.cfg, lens.tax, subject.whistle)
+        learned = learned_for(s, lens, persona, subject)
     if version is None:
         raise NotRatable(f"{persona.label} has not been built yet: run `amm persona rebuild`")
     mode, why = _mode(subject, persona, version, before_release, lens)
@@ -678,6 +683,7 @@ def rate(
         "taxonomies": [persona_rating_hash(), lens.tax.version, archetypes_hash()],
         "outlook": [x.get("impact_rating") for x in subject.outlook.get("improvements") or []],
         "day": None if f.release else lens.today,  # judged on today's market
+        "learned": learned and learned.parts,
     }
     digest = hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()
     with lens.sf() as s:
@@ -700,7 +706,7 @@ def rate(
     if traits["base"]["rating"].get("weighted") is None:
         raise NotRatable(f"Too few rated {persona.label} films before {as_of} to rate this one.")
     traits = leveled(traits, model)
-    result, inputs = compute(lens, subject, persona, traits, as_of, model)
+    result, inputs = compute(lens, subject, persona, traits, as_of, model, learned=learned)
     result["basis"] = {"mode": mode, "why": why, "as_of": as_of.isoformat()}
     result["persona"] = {
         "id": persona.id,
@@ -743,6 +749,16 @@ def leveled(traits: dict[str, Any], model: Model) -> dict[str, Any]:
     return {**traits, "base": {**b, "rating": {**b["rating"], "weighted": model.level}}}
 
 
+def learned_for(s: Session, lens: Lens, persona: Persona, subject: Subject) -> ln.Learned | None:
+    """What the other watched films taught, for a film we watched."""
+    if subject.facts.craft_points is None or subject.movie_id is None:
+        return None
+    x = ln.measured(subject.outlook.get("va") or {})
+    return ln.correct(
+        s, lens.tax.language_weights(persona), x, movie_id=subject.movie_id, slug=subject.whistle
+    )
+
+
 def unwatched(f: Facts) -> Facts:
     """The film as its announcement describes it: nothing our analysis measured."""
     ours = bool(f.cbfc_note)  # our indicative certificate, not the board's
@@ -761,6 +777,7 @@ def compute(
     model: Model,
     *,
     similar: bool = True,
+    learned: ln.Learned | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """The result and what it was computed from. `similar` looks up similar films and posters."""
     cfg, tax, f = lens.cfg, lens.tax, subject.facts
@@ -791,6 +808,12 @@ def compute(
     audiences = score(f, market)
     blind = unwatched(f)
     before = sum(a.share * a.points for a in score(blind, around(blind)))
+    if learned is not None:  # the same for every sub-audience: Whistle does not tell them apart
+        for a in audiences:
+            parts = [Part(**p, rating=p["points"]) for p in learned.parts]
+            term = Term("learned", parts, why=learned.why, rating=learned.points)
+            a.terms.append(term)
+    taught = learned.points if learned else 0.0
     breakdown = combine(audiences)
     base = float(traits["base"]["rating"]["weighted"])
     points = sum(a.share * a.points for a in audiences)
@@ -816,6 +839,7 @@ def compute(
             "note": model.note,
             "mae": _r(mae),
             "craft": None if est is None else est["status"],
+            "learned": None if learned is None else {"films": learned.films, "why": learned.why},
         },
         "rating": {
             "value": round(value, 1),
@@ -824,9 +848,10 @@ def compute(
             "high": round(min(10.0, value + half), 1),
             "base": _r(base),
             "total": _r(points),
-            # base + announced + watched = total
+            # base + announced + watched + learned = total
             "announced": _r(before - base),
-            "watched": _r(points - before),
+            "watched": _r(points - before - taught),
+            "learned": _r(taught),
             "scale": "imdb" if model.peers is None else "whistle",
             "percentile": percentile(peers, value),
             "films": len(peers),
@@ -915,6 +940,7 @@ def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
         subject = movie_facts(s, movie_id, lens)
         persona = default_persona(lens.tax, subject.facts.language)
         version = ps.latest(s, persona) if persona else None
+        lesson = next((g for g in ln.lessons_of(ln.newest(s)) if g.movie_id == movie_id), None)
     out = subject.facts.release
     if out is None or out > lens.today:  # posts about it now are buzz, not an audience
         return {"status": "not_released", "why": "Nobody has seen this film yet."}
@@ -934,6 +960,7 @@ def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
         "status": "ok",
         "analysed_at": analysed.isoformat() if analysed else None,
         "fans": {k: fans[k] for k in keep} if fans else None,
+        "points": lesson.points if lesson else None,  # what we had said, once compared
         **check(rows, subject.facts.scores, load_outlook().improvements.target),
     }
 

@@ -95,9 +95,11 @@ interface RatingBlock {
   high: number;
   base: number;
   total: number;
-  /** `base` + `announced` (genre, cast, timing) + `watched` (our analysis of the film) = `total`. */
+  /** `base` + `announced` (genre, cast, timing) + `watched` (our analysis of the film) +
+   * `learned` (what other watched films taught) = `total`. */
   announced: number;
   watched: number;
+  learned: number;
   /** What `base` and `percentile` rest on: Whistle scores, or IMDb-style ratings without them. */
   scale: 'whistle' | 'imdb';
   percentile: number | null;
@@ -111,6 +113,7 @@ interface ModelBlock {
   note: string;
   mae: number | null;
   craft: 'provisional' | 'calibrated' | null;
+  learned?: { films: number; why: string } | null;
 }
 
 interface BasisBlock {
@@ -220,6 +223,8 @@ export interface WatchedFilm {
   whistle: number | null;
   predicted: number;
   miss: number | null;
+  /** The rating without what the other watched films taught. */
+  plain: number;
   /** The IMDb-style rating with enough votes, when there is one. */
   imdb: number | null;
   imdb_miss: number | null;
@@ -237,6 +242,52 @@ export interface LearningStep {
   fanbase: string | null;
 }
 
+export interface PointsSaid {
+  method: 'llm' | 'scores';
+  items: {
+    aspect: string;
+    label: string;
+    status: 'said' | 'opposite' | 'missed' | 'unknown';
+    ours: string | null;
+    why: string;
+  }[];
+  compared: number;
+  said: number;
+  opposite: number;
+  missed: number;
+  /** How many strengths and fixes we had listed: always more than a summary covers. */
+  ours: number;
+}
+
+/** What the watched films taught (backend/amm/services/watched_learning.py). */
+export interface WatchedLearning {
+  version: string;
+  learned_at: string | null;
+  films: number;
+  kind: 'none' | 'level' | 'craft' | 'parts';
+  why: string;
+  /** The films in the order they were learned from, each rated with only the lessons before it. */
+  steps: {
+    movie_id: number;
+    title: string;
+    learned_from: number;
+    whistle: number;
+    plain: number;
+    rating: number;
+    plain_miss: number;
+    miss: number;
+  }[];
+  scores: Record<string, { shift: number; films: number; agreed: number; why: string }>;
+  points: {
+    films: number;
+    compared: number;
+    said: number;
+    opposite: number;
+    missed: number;
+    often_missed: { label: string; films: number }[];
+  };
+}
+
 /** GET /api/movies/{id}/audience-check: our scores against the film's real audience. */
 export type AudienceCheck =
   | { status: 'no_summary' | 'not_released'; why: string }
@@ -251,6 +302,8 @@ export type AudienceCheck =
       agreed: number;
       good_at: number;
       fans: FanSplit | null;
+      /** What the audience said against the strengths and fixes we had listed, once compared. */
+      points?: PointsSaid | null;
       aspects: {
         aspect: string;
         label: string;
@@ -290,6 +343,7 @@ export interface WhistleStatus {
   };
   /** Newest first. */
   learning?: LearningStep[];
+  watched_learning?: WatchedLearning | null;
 }
 
 export function useWhistle() {
