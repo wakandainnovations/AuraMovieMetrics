@@ -43,6 +43,7 @@ LABELS = {
     "hype": "Hype against delivery",
     "context": "Release context",
     "freshness": "Freshness",
+    "learned": "Learned from watched films",
 }
 Tag = dict[str, Any]
 

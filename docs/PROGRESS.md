@@ -36,6 +36,7 @@
 | P26c | Unreleased films first; accuracy against Whistle and IMDb | ✅ done | 2026-12-24 | branch `p26c-validate-imdb` → main |
 | P26b | Personas learn from audience summaries and fanbases; guarded learning from Whistle; Analysis Monitor fix | ✅ done, fanbase not predictive yet | 2026-12-24 | branches `fix-persona-job-monitor`, `p26b-persona-learning` → main |
 | P26d | Training data for a future rating model | ✅ done, 1 of 100 films captured | 2026-12-24 | branch `p26d-training-data` → main |
+| P26e | Learn from every watched film: Whistle misses and audience summaries | ✅ done, 2 films learned from | 2026-12-25 | branch `p26e-learn-from-watched` → main |
 | P27 | Director Studio (was P20) | ⬜ todo | | |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
 
@@ -317,8 +318,40 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-24 | **The product is for unreleased films** (user): rate them, say what works and what to improve. Whistle and IMDb exist only for released films and only check how close the software gets | An unreleased film must work with no Whistle, IMDb or TMDB page (tested) |
 | 2026-12-24 | **Training inputs hold nothing from after a showcase**: post-release features and `lead_actor_tmdb_popularity` (read when the film is analysed) are left out; persona terms are recomputed as of before the release, from the announcement only, unweighted; the persona's level is left out because it averages other films' labels | A model trained on them would look accurate on released films and fail on unreleased ones |
 | 2026-12-24 | Curves are stored whole but offered to a model as 7 numbers each, and `readiness` warns when stage or AI model versions differ between films | With about 100 films a model would otherwise learn noise, or the change of version |
+| 2026-12-25 | **Ratings learn from every watched film** (user request): the misses of the other watched films are added as a `learned` term, shrunk by how few there are. Used only when it lowers the leave-one-out miss; the amounts in learning.yaml were set by judgement, not fitted | "Get closer to the Whistle with every film". It cannot promise that each film is closer: one film's surprise teaches nothing about the next |
+| 2026-12-25 | Lessons start at 2 films, may depend on the virtual audience's rating from 6 and on single scores from 15. This is not the user's own rating model (about 100 films, P26d) | With fewer films a detailed model learns noise |
+| 2026-12-25 | A film's own Whistle and summary never touch its own rating, strengths or fixes; `plain` (without learning) is what the lessons are made of, so learning never feeds on itself | Predict before showcase |
+| 2026-12-25 | Audience summaries move how a score is read by at most 10 points, scale a fix's gain, and turn a fix into a strength only when the score read that way reaches 70 | Summaries lean towards praise (both films about 9 to 1), so they must not wipe out the fixes |
+| 2026-12-25 | Points of ours that a summary does not mention are not counted as wrong | The user: a summary covers only a few aspects |
 
 ## Hand-off notes (latest first)
+
+### P26e — Learning from every watched film (2026-12-25)
+
+**Built**
+- `taxonomy/learning.yaml` (+ `.py`); `services/learned.py` (the maths, and what is applied to a film); `services/watched_learning.py` (`learn`: lessons, summary against our points, the version in `model_versions`, kind `watched_learning`); prompt `audience_match` (one call per film, about $0.01, cached in `$AMM_DATA_DIR/learning`).
+- Runs by itself after every finished analysis (worker), at the end of every persona job, and at the daily Whistle sync. By hand: `amm whistle learn [--force]`.
+- Applied in `persona_rating.compute` (term `learned`), forward predictions of watched films, and `rating_outlook` (fix ranking, strengths).
+- UI: the "Learned from other films" step, "Did we say it?" in the audience check, "What it has learned" in the accuracy section.
+
+**Verify**: `uv run amm whistle status`; `/movies/1/outlook`; `tests/test_watched_learning.py`.
+
+**Recorded** (2 watched films, both Tamil, both rated too low)
+
+| Film | Whistle | Without learning | Taught by the other film |
+|---|---|---|---|
+| Sathyavan Savithiri | 7.1 | 6.1 (−1.0) | 6.3 (−0.8) |
+| Appa Kutty | 6.5 | 5.9 (−0.6) | 6.2 (−0.3) |
+
+Average miss 0.77 → 0.51. Two films prove little. Audience points: 15 of 22 already said, 4 opposite, 3 missed (supporting cast, second half, direction). Scores read higher for the next film: engagement +6, interval +3.5, songs +1.5.
+
+**Known issues**
+- Restart `make dev`: the running worker has the old code and does not learn after an analysis (the backend's daily run does).
+- The matching is an LLM's judgement: a second run on the same input gave 15 instead of 14. Some matches are loose; the matched point is shown so it can be checked.
+- Supporting cast, second half, direction, story, comedy and emotion have no score of ours, so summaries cannot correct them.
+- The other films' starting level contains this film's Whistle, a small leak in the leave-one-out miss.
+- If P22's craft calibration is ever activated, leave each film's own score out of it first, or the lessons shrink wrongly.
+
 
 ### P26d — Training data for a future rating model (2026-12-24)
 

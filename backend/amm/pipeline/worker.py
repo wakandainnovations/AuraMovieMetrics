@@ -66,7 +66,12 @@ class Worker:
             return personas.run_job(
                 self.sf, job_id, self.worker_id, heartbeat_s=self.pconfig.settings.heartbeat_s
             )
-        return self.runner.run_job(job_id)
+        status = self.runner.run_job(job_id)
+        if status == "done":  # a film with a Whistle teaches the next rating
+            from amm.services.watched_learning import learn_safely
+
+            learn_safely(self.sf)
+        return status
 
     def run_forever(self, *, once: bool = False) -> None:
         log.info(

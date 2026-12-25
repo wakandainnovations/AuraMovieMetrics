@@ -71,7 +71,7 @@ export function mockPersonaRating(m: MovieSummary, id: string): PersonaRating {
     persona: { id, label: p.label, version: '2026-12.5', version_id: 7, as_of: '2026-12-22' },
     basis: { mode: 'newest', why: '', as_of: '2026-12-22' },
     model: { version: 'whistle-20261223', status: 'whistle', note: 'Starts from the Whistle of 27 other films, not watched here; this film’s own score is left out.', mae: 0.84, craft: 'provisional' },
-    rating: { value, low: value - 1, high: value + 1, base: p.base, total, announced: 0.05, watched: total - p.base - 0.05, scale: 'whistle', percentile: 31, films: 9, clamped: false },
+    rating: { value, low: value - 1, high: value + 1, base: p.base, total, announced: 0.05, watched: total - p.base - 0.05, learned: 0, scale: 'whistle', percentile: 31, films: 9, clamped: false },
     breakdown,
     gate: { factor: 0.51, craft_level: 0.35, why: 'Support and freshness bonuses count in full only for a well-made film.' },
     hype: {
@@ -134,13 +134,26 @@ function mockAcross(m: MovieSummary): MoviePersonas {
 export const mockWhistle: WhistleStatus = {
   watched: {
     n: 1, needed: 8, mae: 0.7, range: null, imdb_n: 2, imdb_mae: 0.9,
-    films: [{ movie_id: 1, title: 'Monsoon Ledger', language: 'tamil', whistle: 7.2, predicted: 6.5, miss: -0.7, imdb: 7.8, imdb_miss: -1.3 },
-      { movie_id: 2, title: 'Harbour Lights', language: 'telugu', whistle: null, predicted: 6.9, miss: null, imdb: 6.4, imdb_miss: 0.5 }],
+    films: [{ movie_id: 1, title: 'Monsoon Ledger', language: 'tamil', whistle: 7.2, predicted: 6.5, plain: 6.1, miss: -0.7, imdb: 7.8, imdb_miss: -1.3 },
+      { movie_id: 2, title: 'Harbour Lights', language: 'telugu', whistle: null, predicted: 6.9, plain: 6.6, miss: null, imdb: 6.4, imdb_miss: 0.5 }],
   },
   learning: [
     { version: 'whistle-20261224', created_at: '2026-12-24T01:45:05Z', films: 31, new_mae: 1.06, active_mae: 1.08, adopted: true,
       why: 'On the same 31 films it misses by 1.06, the version in use by 1.08: now in use.', fanbase: null },
   ],
+  watched_learning: {
+    version: 'watched-20261225', learned_at: '2026-12-25T06:00:00Z', films: 2, kind: 'level',
+    why: 'Each of 2 watched films rated with what the others taught: average miss 0.51, against 0.77 without learning.',
+    steps: [
+      { movie_id: 1, title: 'Monsoon Ledger', learned_from: 0, whistle: 7.2, plain: 6.1, rating: 6.1, plain_miss: -1.1, miss: -1.1 },
+      { movie_id: 3, title: 'Paper Boats', learned_from: 1, whistle: 6.5, plain: 5.9, rating: 6.2, plain_miss: -0.6, miss: -0.3 },
+    ],
+    scores: {
+      interval: { shift: 4, films: 2, agreed: 0, why: 'Audiences agreed with this score in 0 of 2 films. We are too harsh here, so it is read as 4 points higher.' },
+      climax: { shift: 0, films: 2, agreed: 2, why: 'Audiences agreed with this score in 2 of 2 films.' },
+    },
+    points: { films: 2, compared: 22, said: 14, opposite: 4, missed: 4, often_missed: [{ label: 'Supporting cast', films: 2 }] },
+  },
 }; // prettier-ignore
 
 const line = (text: string, posts: number) => ({ film: null, subject: null, text, posts });
@@ -149,6 +162,14 @@ export const mockAudienceCheck: AudienceCheck = {
   status: 'ok', analysed_at: '2026-12-15T02:35:53', posts: 187, liked: 166, disliked: 21, net: 0.78,
   compared: 2, agreed: 1, good_at: 65,
   fans: { fan_posts: 14, other_posts: 44, fan_net: 0.86, other_net: 0.83, gap: 0.03, driver: 'everyone' },
+  points: {
+    method: 'llm', compared: 3, said: 1, opposite: 1, missed: 1, ours: 30,
+    items: [
+      { aspect: 'climax', label: 'Climax', status: 'said', ours: 'Climax payoff', why: 'Both praise the climax.' },
+      { aspect: 'pacing', label: 'Pacing', status: 'opposite', ours: null, why: 'Our score is 81.' },
+      { aspect: 'comedy', label: 'Comedy', status: 'missed', ours: null, why: 'No point is about the comedy.' },
+    ],
+  },
   aspects: [
     { aspect: 'climax', label: 'Climax', liked: 18, disliked: 3, audience: 'liked', score: 72, verdict: 'works', agree: true,
       praise: [line('A surprising and satisfying peak.', 18)], criticism: [line('Predictable for some.', 3)] },

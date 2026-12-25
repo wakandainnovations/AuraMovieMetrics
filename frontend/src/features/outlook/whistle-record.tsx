@@ -1,6 +1,6 @@
 import { EmptyState, Skeleton } from '@/components/ui';
 import { ReportSection } from '@/features/report/report-ui';
-import { useWhistle, type WatchedFilm } from '@/lib/api';
+import { useWhistle, type WatchedFilm, type WatchedLearning } from '@/lib/api';
 
 import { signed } from './format';
 
@@ -15,6 +15,83 @@ const against = (n: number, mae: number | null, name: string) =>
   n === 0 || mae == null
     ? `No film with ${name} yet`
     : `${name}: ${n === 1 ? '1 film, missed by' : `${n} films, average miss`} ${mae.toFixed(1)}`;
+
+/** What the watched films taught, and whether the misses shrink. */
+function Lessons({ d }: { d: WatchedLearning }) {
+  const p = d.points;
+  const moved = Object.entries(d.scores).filter(([, v]) => v.shift !== 0);
+  return (
+    <section
+      aria-label="What it has learned"
+      className="space-y-3 rounded-2xl border border-border bg-surface-1 p-5 text-sm"
+    >
+      <h3 className="font-medium text-ink">What it has learned</h3>
+      <p className="text-ink">{d.why}</p>
+      {d.steps.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full tabular-nums">
+            <caption className="pb-2 text-left text-xs text-ink-muted">
+              Each film rated with only the films learned from before it. The miss should shrink as
+              the list grows, but one film can always surprise.
+            </caption>
+            <thead className="text-left text-xs text-ink-muted">
+              <tr>
+                {['Film', 'Learned from', 'Whistle', 'Without learning', 'With learning'].map(
+                  (h, i) => (
+                    <th
+                      key={h}
+                      scope="col"
+                      className={`py-1 pr-4 font-medium ${i ? 'text-right' : ''}`}
+                    >
+                      {h}
+                    </th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {d.steps.map((x) => (
+                <tr key={x.movie_id} className="border-t border-border text-right text-ink">
+                  <th scope="row" className="py-1.5 pr-4 text-left font-normal">
+                    {x.title}
+                  </th>
+                  <td className="pr-4">{x.learned_from}</td>
+                  <td className="pr-4">{x.whistle.toFixed(1)}</td>
+                  <td className="pr-4 text-ink-muted">
+                    {x.plain.toFixed(1)} ({signed(x.plain_miss, 1)})
+                  </td>
+                  <td className="pr-4">
+                    {x.rating.toFixed(1)} ({signed(x.miss, 1)})
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {p.compared > 0 && (
+        <p className="text-ink">
+          Strengths and fixes: we had said {p.said} of {p.compared} clear audience points, the
+          opposite on {p.opposite}, and missed {p.missed}.
+          {p.often_missed.length > 0 &&
+            ` Missed most: ${p.often_missed.map((x) => x.label.toLowerCase()).join(', ')}.`}
+        </p>
+      )}
+      {moved.length > 0 && (
+        <ul className="space-y-1 text-ink-muted">
+          {moved.map(([k, v]) => (
+            <li key={k}>
+              <span className="text-ink">
+                {cap(k.replace('craft.', 'craft: ').replaceAll('_', ' '))}:
+              </span>{' '}
+              {v.why}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 export function WhistleRecord() {
   const q = useWhistle();
@@ -99,9 +176,10 @@ export function WhistleRecord() {
               </tbody>
             </table>
           </div>
+          {q.data?.watched_learning && <Lessons d={q.data.watched_learning} />}
           {step && (
             <p className="text-sm text-ink-muted">
-              <span className="text-ink">Last lesson from Whistle:</span> {step.why}
+              <span className="text-ink">Starting level, last lesson from Whistle:</span> {step.why}
             </p>
           )}
         </div>

@@ -13,7 +13,8 @@ to improve. docs/API.md "Outlook".
   `POST …/calibration/{version_id}/activate` and `POST …/calibration/rollback`. Fitting takes
   minutes and is a command: `amm persona fit`.
 * `GET  /api/whistle`: the accuracy: `watched` films against their Whistle (whistle-site's audience
-  score, the target), and the starting level learned from films not watched here.
+  score, the target), what they taught (`watched_learning`), and the starting level learned from
+  films not watched here.
   Fitting is a command: `amm whistle fit`.
 * `PUT  /api/movies/{id}/outlook/truth`: the film's real IMDb rating and vote count, the target
   the calibration learns from (`imdb_rating: null` clears it).
@@ -40,6 +41,7 @@ from amm.db.models import RatingTruth
 from amm.services import persona_fit as fit
 from amm.services import persona_rating as pr
 from amm.services import rating_outlook as ro
+from amm.services import watched_learning as wl
 from amm.services import whistle_fit as wf
 from amm.taxonomy.persona_rating import load_persona_rating
 
@@ -108,7 +110,10 @@ def get_whistle(
     session: Session = Depends(get_session),
     sf: sessionmaker[Session] = Depends(get_sessionmaker),
 ) -> dict[str, Any]:
-    return wf.status(session) | {"watched": wf.watched(pr.Lens(sf))}
+    return wf.status(session) | {
+        "watched": wf.watched(pr.Lens(sf)),
+        "watched_learning": wl.status(session),
+    }
 
 
 @router.get("/personas/{persona_id}/calibration")

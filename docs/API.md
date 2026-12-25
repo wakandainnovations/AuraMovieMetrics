@@ -1177,14 +1177,14 @@ Without `persona`: the P22 outlook. With it: the same body plus `persona_rating`
 uses the persona as it was before the release day. Nothing shown to an audience (trailers, teasers,
 posts about the film) is ever an input. `refresh` recomputes. 404 unknown film or persona; 409 with a reason when it cannot be rated.
 `persona_rating`:
-- `rating` {value, low, high, base, announced, watched, total, scale, percentile, films}.
-  `base` + `announced` (known without watching) + `watched` (what our analysis changed) = `total`. `scale` = `whistle` (base and
+- `rating` {value, low, high, base, announced, watched, learned, total, scale, percentile, films}.
+  `base` + `announced` (known without watching) + `watched` (what our analysis changed) + `learned` (what the other watched films taught, 0 without lessons; `model.learned` {films, why}) = `total`. `scale` = `whistle` (base and
   percentile rest on Whistle scores) or `imdb` (no Whistle calibration is active).
 - `breakdown[]` {id, label, status (ok | no_data | off), points, weight, gate, why,
   parts[] {label, points, why, audience_share}}. `rating.base` + the points = `rating.total`.
 - `gate`, `hype` {expected, delivered, delivered_known, verdict, components[], missing[]},
   `segments[]`, `split`, `similar` {loved[], disliked[], rule}, `loves[]`, `dislikes[]`,
-  `improvements[]` (P22's, re-ranked: `persona_impact`, `persona_why`), `missing[]`.
+  `improvements[]` (P22's, re-ranked: `persona_impact`, `persona_why`; `lesson` when audiences taught something about the score), `missing[]`.
 - `persona` (with version), `model` {version, status whistle | fitted | default, note, mae, craft},
   `basis` {mode newest | release, why, as_of}.
 
@@ -1200,7 +1200,7 @@ The active weights, recent versions and their reports (leave-one-out errors, hyp
 Whistle is whistle-site's audience score in percent; / 10 it is the film's real rating and the target
 of every prediction. It is the first source in the outlook's `truth`, only from the release day on,
 and never an input: a film's own score is left out of its own prediction. Returns:
-- `watched` {n, needed, mae, range, films[] {movie_id, title, language, whistle, predicted, miss, imdb,
+- `watched` {n, needed, mae, range, films[] {movie_id, title, language, whistle, predicted, plain, miss, imdb,
   imdb_miss}}: the accuracy. `imdb` is null with too few votes. `n`, `mae` and `range` are
   Whistle's; `imdb_n` and `imdb_mae` are the same for IMDb. `whistle` and `miss` are null for a film with
   only an IMDb rating. Only films we analysed count. `range` (half the likely range) is null until `needed` films.
@@ -1212,13 +1212,22 @@ and never an input: a film's own score is left out of its own prediction. Return
 - `learning[]` (newest first) {version, created_at, films, new_mae, active_mae, adopted, why, fanbase}:
   each automatic fit against the version in use, on the same films. A worse one is never adopted.
 
+- `watched_learning` (null before the first lesson) {version, learned_at, films, kind none | level | craft |
+  parts, why, mae, steps[], replayed, scores, points}: what the watched films taught (P26e). `steps[]` rates each film
+  with only the lessons before it (`plain` = without learning). `scores` {score: {shift, films, agreed, why}} comes
+  from the audience summaries. `points` {films, compared, said, opposite, missed, often_missed[]} counts the
+  audience's clear points we had already made. Rules: `taxonomy/learning.yaml`.
+
 ### GET /api/movies/{id}/audience-check
 Our scores against what the film's real audience said (AuraSocialMediaService's summary). It checks
 the rating and never feeds it. `{status: "not_released" | "no_summary", why}` or `{status: "ok", analysed_at, posts,
 liked, disliked, net, fans, compared, agreed, good_at, aspects[] {aspect, label, liked, disliked,
-audience, score, verdict, agree, praise[], criticism[]}}`. `agree` is null when either side is unclear.
+audience, score, verdict, agree, praise[], criticism[]}, points}`. `agree` is null when either side is unclear.
+`points` (null until compared) {method llm | scores, items[] {aspect, status said | opposite | missed | unknown, ours,
+why}, compared, said, opposite, missed, ours}: whether our strengths and fixes had said it. `ours` counts all our
+points; the ones a summary does not mention are not errors.
 
-CLI: `amm whistle learn [--force]`, `amm whistle sync [--feed]` (also daily with the persona scheduler; `AMM_WHISTLE_FEED`),
+CLI: `amm whistle learn [--force]` (the starting level, then the watched films), `amm whistle sync [--feed]` (also daily with the persona scheduler; `AMM_WHISTLE_FEED`),
 `amm whistle fit [--activate]`, `amm whistle status`, `amm whistle activate <id>`,
 `amm whistle rollback`. Rules: `taxonomy/whistle.yaml`.
 
