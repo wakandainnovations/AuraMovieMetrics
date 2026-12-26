@@ -107,7 +107,8 @@ export function MediaPreview({ movie }: { movie: MovieDetail }) {
 
 function Waveform({ url, duration }: { url: string; duration: number | null }) {
   const { data } = useQuery({
-    queryKey: ['waveform', url],
+    // not the timeline's ['waveform-levels', url]: that one holds the processed zoom levels
+    queryKey: ['waveform-raw', url],
     queryFn: () => getJson<Peaks>(url),
     staleTime: 60_000,
   });

@@ -326,6 +326,11 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
+### Fix — Analysis tab crash after the Screening Room (2026-12-26)
+
+- Opening a film's Analysis tab from its Screening Room (or the reverse) crashed with "Something went wrong": the results preview and the timeline cached different data under the same key, `['waveform', url]`. They now have their own keys (`waveform-raw`, `waveform-levels`). Opening the tab directly always worked, so page tests missed it.
+- **Verify**: `src/features/analysis/media-preview.test.tsx` (both orders); in the app, switch between the two tabs.
+
 ### P26e — Learning from every watched film (2026-12-25)
 
 **Built**

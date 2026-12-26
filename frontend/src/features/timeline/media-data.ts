@@ -31,7 +31,7 @@ export function useThumbIndex(movie: MovieDetail | null | undefined) {
 
 function useLevelPeaks(url: string | null | undefined) {
   return useQuery({
-    queryKey: ['waveform', url],
+    queryKey: ['waveform-levels', url],
     enabled: !!url,
     staleTime: Infinity,
     queryFn: async () => {
