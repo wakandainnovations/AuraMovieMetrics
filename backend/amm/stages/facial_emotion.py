@@ -142,7 +142,7 @@ class FacialEmotionStage(Stage):
 
         ctx.progress(0.01, "loading HSEmotion")
         try:
-            return FaceEmotionModel(get_settings().amm_model_dir, cfg.device, cfg.batch)
+            return FaceEmotionModel(get_settings().amm_model_dir, cfg.device, ctx.batch(cfg.batch))
         except EmotionModelUnavailable as exc:
             raise NonRetryableError(str(exc)) from exc
 

@@ -11,12 +11,14 @@ Labels: `speech`, `music`, `noise`, `noEnergy` (the `smn` VAD engine), no gender
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 INA_LABELS = ("speech", "music", "noise", "noEnergy")
 
@@ -46,6 +48,37 @@ def available() -> bool:
     import importlib.util
 
     return all(importlib.util.find_spec(m) is not None for m in ("inaSpeechSegmenter", "tf_keras"))
+
+
+def segment_long(
+    wav: Path, max_s: float, work_dir: Path, on_progress: Callable[[float], None], **kw: Any
+) -> list[tuple[str, float, float]]:
+    """`segment`, in equal pieces when the file is longer than `max_s`: the child holds features
+    for all of its input (about 0.45 GB per 1000 s on top of 3.5 GB)."""
+    import soundfile as sf
+
+    info = sf.info(str(wav))
+    n = max(1, math.ceil(info.duration / max_s))
+    if n == 1:
+        return segment(wav, **kw)
+    out: list[tuple[str, float, float]] = []
+    step = math.ceil(info.frames / n)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    piece = work_dir / "ina_piece.wav"
+    try:
+        for i in range(n):
+            x, sr = sf.read(str(wav), start=i * step, frames=step, dtype="int16")
+            sf.write(str(piece), x, sr, subtype="PCM_16")
+            t0 = i * step / sr
+            for lab, a, b in segment(piece, **kw):
+                if out and out[-1][0] == lab and abs(out[-1][2] - (a + t0)) < 0.05:
+                    out[-1] = (lab, out[-1][1], b + t0)  # the same segment across the cut
+                else:
+                    out.append((lab, a + t0, b + t0))
+            on_progress((i + 1) / n)
+    finally:
+        piece.unlink(missing_ok=True)
+    return out
 
 
 def segment(

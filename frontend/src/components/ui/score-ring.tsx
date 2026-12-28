@@ -12,7 +12,7 @@ export interface ScoreRingProps {
   stroke?: number;
   label?: string;
   className?: string;
-  /** Show the label under the number (large rings). */
+  /** Show the band's word under the number. Rings under 72 px have no room and leave it out. */
   showLabel?: boolean;
 }
 
@@ -92,7 +92,7 @@ export function ScoreRing({
         <span className="tabular font-mono font-semibold text-ink" style={{ fontSize }}>
           {value == null ? '—' : fmt(shown)}
         </span>
-        {showLabel && (
+        {showLabel && size >= 72 && (
           <span className="mt-1 text-2xs uppercase tracking-wider text-ink-subtle">
             {value == null ? 'pending' : tone.band}
           </span>

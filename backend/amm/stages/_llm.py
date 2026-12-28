@@ -13,7 +13,7 @@ from typing import Literal
 from amm.core.config import get_settings
 from amm.llm.budget import Budget
 from amm.llm.prompts import Prompt, load_prompt
-from amm.llm.provider import LLMProvider, LLMUnavailable, get_provider, model_for
+from amm.llm.provider import LLMProvider, LLMUnavailable, auto_provider, get_provider, model_for
 from amm.pipeline.stage import NonRetryableError, StageConfig, StageContext
 from amm.taxonomy.loader import TAXONOMY_DIR
 from amm.taxonomy.story import story_hash
@@ -30,7 +30,7 @@ class LLMStageConfig(StageConfig):
 def resolve(provider: str) -> str:
     if provider != "auto":
         return provider
-    return "claude" if get_settings().anthropic_api_key else "ollama"
+    return auto_provider(get_settings())
 
 
 def model_name(cfg: LLMStageConfig, purpose: str) -> str:

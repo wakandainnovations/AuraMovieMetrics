@@ -212,7 +212,7 @@ function Hero({ d }: { d: ReportResponse }) {
         />
       )}
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-base via-base/85 to-base/40 print:hidden" />
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-end gap-8 px-6 pb-10 pt-16 lg:px-10 print:px-0 print:pt-2">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-end gap-6 px-4 pb-10 pt-10 sm:gap-8 sm:px-6 sm:pt-16 lg:px-10 print:px-0 print:pt-2">
         {m.poster_url ? (
           <img
             src={m.poster_url}
@@ -224,7 +224,7 @@ function Hero({ d }: { d: ReportResponse }) {
             <Film className="size-8 text-ink-subtle" aria-hidden />
           </div>
         )}
-        <div className="min-w-0 flex-1 space-y-3">
+        <div className="min-w-0 basis-full space-y-3 sm:flex-1 sm:basis-0">
           <p className="text-xs font-medium uppercase tracking-[0.18em] text-accent-fg">
             Movie report · Virtual audience
           </p>
@@ -254,7 +254,7 @@ function Hero({ d }: { d: ReportResponse }) {
             </Button>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-5 rounded-2xl border border-border bg-surface-1/80 p-5 backdrop-blur print:bg-transparent">
+        <div className="flex min-w-0 items-center gap-5 rounded-2xl border border-border bg-surface-1/80 p-5 lg:shrink-0 backdrop-blur print:bg-transparent">
           <ScoreRing
             value={r?.value ?? null}
             max={10}
@@ -289,7 +289,7 @@ function Verdict({ id, sc }: { id: number; sc: Scorecard }) {
       title="How the rating adds up"
       lede={r.rationale}
     >
-      <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr]">
         <ul className="grid gap-x-8 gap-y-3 rounded-2xl border border-border bg-surface-1 p-5 sm:grid-cols-2">
           {comps.map(([k, c]) => (
             <li key={k}>
@@ -460,7 +460,7 @@ function Notes({ id, sc }: { id: number; sc: Scorecard }) {
       title="What worked, what didn’t"
       lede="The story critic’s points (LLM synthesis, with the scenes it cites) and the virtual audience’s findings (with the numbers they rest on)."
     >
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <FindingList
           id={id}
           title="What worked"
@@ -538,7 +538,7 @@ function Segments({ id, segments }: { id: number; segments: SegmentCard[] }) {
           No key segments: they come from the story stages (roles) or confidently typed scenes.
         </p>
       ) : (
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {segments.map((s, i) => (
             <li key={`${s.kind}-${i}`}>
               <SegmentCardView id={id} s={s} />
@@ -691,7 +691,7 @@ function Songs({ id, sc }: { id: number; sc: Scorecard }) {
               />
             ))}
           </div>
-          <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {s.map.map((x) => (
               <li key={x.idx} className="flex items-start gap-3">
                 <ScoreRing value={x.overall} size={44} label={`Song ${x.idx + 1} overall score`} />
@@ -777,7 +777,7 @@ function People({ id, d, sc }: { id: number; d: ReportResponse; sc: Scorecard })
         </Button>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricTile movieId={id} title="Lead screen time" metric={m.lead_screen_share} unit="%" />
         <MetricTile
           movieId={id}
@@ -877,7 +877,7 @@ function CraftRisk({ id, sc }: { id: number; sc: Scorecard }) {
   const cert = sc.metrics.certification;
   return (
     <ReportSection id="craft" eyebrow="Craft & risk" title="How it’s made, and who can see it">
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section
           aria-label="Craft averages"
           className="space-y-3 rounded-2xl border border-border bg-surface-1 p-5"
@@ -983,7 +983,7 @@ function Comparables({ d }: { d: ReportResponse }) {
           far).
         </p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {c.items.map((x) => (
             <li key={x.movie_id}>
               <Link

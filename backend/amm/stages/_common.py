@@ -15,22 +15,25 @@ def run_ffmpeg(
     duration_s: float | None,
     span: tuple[float, float] = (0.0, 1.0),
     message: str | None = None,
-) -> None:
-    """Run ffmpeg with progress mapped into `span` of the stage, cancellable, pid tracked."""
+) -> int:
+    """Run ffmpeg with progress mapped into `span` of the stage, cancellable, pid tracked.
+    → how many error lines it printed although it finished (damaged input)."""
     lo, hi = span
     ctx.progress(lo, message)
 
     def on_progress(f: float) -> None:
         ctx.progress(lo + (hi - lo) * f)
 
+    run = FfmpegRun(
+        args,
+        duration_s=duration_s,
+        on_progress=on_progress,
+        should_stop=lambda: ctx.cancelled,
+        on_pid=ctx.track_child,
+    )
     try:
-        FfmpegRun(
-            args,
-            duration_s=duration_s,
-            on_progress=on_progress,
-            should_stop=lambda: ctx.cancelled,
-            on_pid=ctx.track_child,
-        ).run()
+        run.run()
     except MediaCancelled:
         ctx.check_cancelled()
         raise
+    return run.error_lines

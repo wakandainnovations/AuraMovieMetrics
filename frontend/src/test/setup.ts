@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 
 import { useToastStore } from '@/components/ui/toast';
 import { useUiStore } from '@/lib/store';
 import { resetMockApi, server } from '@/mocks/node';
+import { resetMockSetup } from '@/mocks/setup';
 
 // --- jsdom gaps used by Radix / cmdk / TanStack Virtual -------------------------------------
 class ResizeObserverStub {
@@ -28,6 +29,9 @@ window.scrollTo = () => undefined; // jsdom: router scroll restoration
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => undefined;
 
+// Pages are separate chunks: the first test to open one waits for it to be transformed.
+configure({ asyncUtilTimeout: 5000 });
+
 const initialUi = useUiStore.getState();
 
 beforeAll(() => {
@@ -44,6 +48,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetMockApi();
+  resetMockSetup();
   localStorage.clear();
   useUiStore.setState(initialUi, true);
   useToastStore.setState({ toasts: [] });

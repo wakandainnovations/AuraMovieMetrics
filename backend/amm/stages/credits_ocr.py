@@ -26,6 +26,7 @@ import numpy as np
 
 from amm.pipeline.registry import register
 from amm.pipeline.stage import Stage, StageConfig, StageContext
+from amm.services import formats
 from amm.services.credits_ocr import (
     Card,
     CreditsReader,
@@ -118,6 +119,7 @@ class CreditsOcrStage(Stage):
     version = "1"
     depends_on = ("ingest", "proxy", "shots", "credit_regions")
     resource = "cpu"
+    overlap = True
     config_model = CreditsOcrConfig
     label = "Credits OCR"
     description = "Read opening/end credits and title cards (Apple Vision; crawls stitched)"
@@ -290,7 +292,7 @@ class CreditsOcrStage(Stage):
         import cv2
 
         from amm.ml.frames import TextParams, resize_w, text_boxes
-        from amm.services.media import MediaCancelled, RawFrames
+        from amm.services.media import MediaCancelled, RawFrames, video_streams
 
         ing, proxy = ctx.upstream["ingest"], ctx.upstream["proxy"]
         sw = int(ing.get("width") or proxy.get("width") or 1280)
@@ -316,12 +318,17 @@ class CreditsOcrStage(Stage):
             on_card_frame=save_frame,
         )
         done_s = 0.0
+        # HDR sources: the same tone-map as the proxy (credits read from the original file)
+        probe_json = ctx.path("probe.json")
+        video = video_streams(json.loads(probe_json.read_text())) if probe_json.is_file() else []
+        hdr = bool(video) and formats.hdr_kind(video[0]) and formats.can_tone_map()
+        tone = f":{formats.TONE_MAP}" if hdr else ""
         for span in spans:
             ctx.check_cancelled()
             reader.begin_span(span)
             frames = RawFrames(
                 ctx.movie.source_path,
-                f"fps={cfg.sample_fps:g},scale={w}:{h}:flags=area",
+                f"fps={cfg.sample_fps:g},scale={w}:{h}:flags=area{tone}",
                 w,
                 h,
                 batch=8,

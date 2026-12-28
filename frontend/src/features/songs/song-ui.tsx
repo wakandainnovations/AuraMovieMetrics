@@ -194,7 +194,7 @@ function RingWithCaption({ caption, children }: { caption: string; children: Rea
 export function SongPoints({ works, fix }: { works: SongPoint[]; fix: SongPoint[] }) {
   if (!works.length && !fix.length) return null;
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <PointList title="Why it works" icon={<Check aria-hidden className="size-3.5 text-ok" />} items={works} />
       <PointList title="What to fix" icon={<Wrench aria-hidden className="size-3.5 text-warn" />} items={fix} />
     </div>

@@ -62,13 +62,17 @@ def create_job(
     force: list[str] | None = None,
     profile: str | None = None,
     priority: int = 0,
+    keep_upstream: bool = False,
 ) -> Job:
-    """Queue a job for `movie`. `stages` is the full ordered plan; `force` re-runs even if fresh."""
-    params = {
+    """Queue a job for `movie`. `stages` is the full ordered plan; `force` re-runs even if fresh.
+    `keep_upstream`: finished stages the forced ones build on are kept even if they are stale."""
+    params: dict[str, Any] = {
         "profile": profile or movie.analysis_profile,
         "stages": stages,
         "force": force or [],
     }
+    if keep_upstream:
+        params["keep_upstream"] = True
     job = Job(movie_id=movie.id, kind=kind, status="queued", priority=priority, params=params)
     session.add(job)
     session.flush()
@@ -114,8 +118,14 @@ def _dead_local_workers(worker_ids: list[str]) -> list[str]:
     return dead
 
 
-def requeue_orphans(sf: sessionmaker[Session], stale_after_s: float) -> list[int]:
-    """Put back running jobs whose worker died (dead pid on this host, or a stale heartbeat)."""
+def requeue_orphans(
+    sf: sessionmaker[Session], stale_after_s: float, max_crashes: int = 3
+) -> list[int]:
+    """Put back running jobs whose worker died (dead pid on this host, or a stale heartbeat).
+
+    A dead worker is counted against the stages it was running (`params.crashes`). A stage that took
+    `max_crashes` workers down (usually macOS killing it for memory) fails the job, so it cannot
+    loop for ever. A stale heartbeat (a laptop that slept) is not a crash."""
     with sf.begin() as s:
         running = s.execute(
             select(Job.id, Job.worker_id, Job.heartbeat_at).where(Job.status == "running")
@@ -139,6 +149,8 @@ def requeue_orphans(sf: sessionmaker[Session], stale_after_s: float) -> list[int
         ).all()
         out = []
         for job in locked:
+            if job.worker_id in dead and _count_crash(s, job, max_crashes):
+                continue
             reason = "worker process exited" if job.worker_id in dead else "heartbeat timed out"
             emit(
                 s,
@@ -157,6 +169,39 @@ def requeue_orphans(sf: sessionmaker[Session], stale_after_s: float) -> list[int
             )
             out.append(job.id)
         return out
+
+
+def _count_crash(s: Session, job: Job, max_crashes: int) -> bool:
+    """Count a dead worker against the stages it was running. True = the job failed for good."""
+    running = s.scalars(
+        select(StageRun)
+        .where(StageRun.job_id == job.id, StageRun.status == "running")
+        .order_by(StageRun.id)
+    ).all()
+    crashes = dict(job.params.get("crashes") or {})
+    for r in running:
+        crashes[r.stage] = int(crashes.get(r.stage, 0)) + 1
+    job.params = {**job.params, "crashes": crashes}
+    worst = next((r for r in running if crashes[r.stage] >= max_crashes), None)
+    if worst is None:
+        return False
+    msg = (
+        f"the worker died {crashes[worst.stage]} times during this stage, most likely killed for "
+        "using too much memory. Close other apps or use the fast profile, then retry"
+    )
+    for r in running:
+        if r is worst:
+            r.status, r.error, r.finished_at = "failed", msg, now()
+        else:
+            r.status, r.message = "pending", "interrupted"
+    job.status, job.finished_at, job.error = "failed", now(), f"{worst.stage}: {msg}"
+    movie = s.get(Movie, job.movie_id) if job.movie_id else None
+    if movie is not None:
+        movie.status = "failed"
+    emit(
+        s, job.id, f"Job failed ({job.error})", kind="job", level="error", data={"status": "failed"}
+    )
+    return True
 
 
 def claim_next_job(sf: sessionmaker[Session], worker_id: str) -> int | None:
@@ -202,6 +247,19 @@ def heartbeat(sf: sessionmaker[Session], job_id: int, worker_id: str) -> tuple[b
     if row is None:
         return False, False
     return True, bool(row[0])
+
+
+def fail_job(sf: sessionmaker[Session], job_id: int, worker_id: str, error: str) -> None:
+    """Mark a job this worker holds as failed (nothing if it finished or moved on meanwhile)."""
+    with sf.begin() as s:
+        job = s.get(Job, job_id, with_for_update=True)
+        if job is None or job.worker_id != worker_id or job.status != "running":
+            return
+        job.status, job.finished_at, job.error = "failed", now(), error[:2000]
+        if job.movie_id is not None and (movie := s.get(Movie, job.movie_id)) is not None:
+            movie.status = "failed"
+        emit(s, job_id, f"Job failed ({error[:500]})", kind="job", level="error",
+             data={"status": "failed"})  # fmt: skip
 
 
 def request_cancel(session: Session, job: Job) -> Job:

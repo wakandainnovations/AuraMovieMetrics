@@ -4,34 +4,21 @@ import {
   createRouter,
   lazyRouteComponent,
   redirect,
+  type RouteComponent,
 } from '@tanstack/react-router';
 
 import { AppShell } from '@/components/shell/app-shell';
-import { AnalysisPage, MovieAnalysisPage } from '@/features/analysis/analysis-pages';
 import { validateMonitorSearch } from '@/features/analysis/search';
-import { ScreeningPage, validateScreeningSearch } from '@/features/screening-room/screening-page';
-import { SongsPage } from '@/features/songs/songs-page';
+import { validateScreeningSearch } from '@/features/screening-room/deep-links';
 import { LibraryPage } from '@/features/library/library-page';
 import { validateLibrarySearch } from '@/features/library/search';
-import { HealthPage } from '@/pages/HealthPage';
-import { ComparePage } from '@/features/compare/compare-page';
 import { validateCompareSearch } from '@/features/compare/search';
-import { FeaturesPage } from '@/features/predictor/features-page';
-import { OutlookPage } from '@/features/outlook/outlook-page';
-import { MovieLayout, NotFoundPage, SettingsPage } from '@/pages/planned-pages';
-import { CastCrewPage } from '@/features/credits/cast-page';
-import { ReportPage } from '@/features/report/report-page';
+import { MovieLayout, NotFoundPage } from '@/pages/movie-layout';
+import { PageError, PagePending } from '@/pages/page-states';
 import { validateScenesSearch } from '@/features/scenes/scene-filters';
-import { ScenesPage } from '@/features/scenes/scenes-explorer';
 import { validateValidationSearch } from '@/features/validation/search';
-import { ValidationPage } from '@/features/validation/validation-page';
-import { PersonaPage } from '@/features/personas/persona-page';
-import { PersonasPage } from '@/features/personas/personas-page';
 import { validatePersonaSearch } from '@/features/personas/search';
-import { ClipPage } from '@/features/studio/clip-page';
 import { validateStudioSearch, validateTakesSearch } from '@/features/studio/search';
-import { StudioPage } from '@/features/studio/studio-page';
-import { TakesPage } from '@/features/studio/takes-page';
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -40,9 +27,65 @@ declare module '@tanstack/react-router' {
   }
 }
 
+// Each page is its own chunk, loaded on hover or focus of a link to it (`defaultPreload`).
+const AnalysisPage = lazyRouteComponent(
+  () => import('@/features/analysis/analysis-pages'),
+  'AnalysisPage',
+);
+const CastCrewPage = lazyRouteComponent(
+  () => import('@/features/credits/cast-page'),
+  'CastCrewPage',
+);
+const ClipPage = lazyRouteComponent(() => import('@/features/studio/clip-page'), 'ClipPage');
+const ComparePage = lazyRouteComponent(
+  () => import('@/features/compare/compare-page'),
+  'ComparePage',
+);
+const FeaturesPage = lazyRouteComponent(
+  () => import('@/features/predictor/features-page'),
+  'FeaturesPage',
+);
+const HealthPage = lazyRouteComponent(() => import('@/pages/HealthPage'), 'HealthPage');
+const MovieAnalysisPage = lazyRouteComponent(
+  () => import('@/features/analysis/analysis-pages'),
+  'MovieAnalysisPage',
+);
+const OutlookPage = lazyRouteComponent(
+  () => import('@/features/outlook/outlook-page'),
+  'OutlookPage',
+);
+const PersonaPage = lazyRouteComponent(
+  () => import('@/features/personas/persona-page'),
+  'PersonaPage',
+);
+const PersonasPage = lazyRouteComponent(
+  () => import('@/features/personas/personas-page'),
+  'PersonasPage',
+);
+const ReportPage = lazyRouteComponent(() => import('@/features/report/report-page'), 'ReportPage');
+const ScenesPage = lazyRouteComponent(
+  () => import('@/features/scenes/scenes-explorer'),
+  'ScenesPage',
+);
+const ScreeningPage = lazyRouteComponent(
+  () => import('@/features/screening-room/screening-page'),
+  'ScreeningPage',
+);
+const SettingsPage = lazyRouteComponent(
+  () => import('@/features/settings/settings-page'),
+  'SettingsPage',
+);
+const SongsPage = lazyRouteComponent(() => import('@/features/songs/songs-page'), 'SongsPage');
+const StudioPage = lazyRouteComponent(() => import('@/features/studio/studio-page'), 'StudioPage');
+const TakesPage = lazyRouteComponent(() => import('@/features/studio/takes-page'), 'TakesPage');
+const ValidationPage = lazyRouteComponent(
+  () => import('@/features/validation/validation-page'),
+  'ValidationPage',
+);
+
 const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: NotFoundPage });
 
-const route = <P extends string>(path: P, crumb: string, component: () => React.ReactNode) =>
+const route = <P extends string>(path: P, crumb: string, component: RouteComponent) =>
   createRoute({ getParentRoute: () => rootRoute, path, component, staticData: { crumb } });
 
 const indexRoute = createRoute({
@@ -75,7 +118,7 @@ const movieIndex = createRoute({
   },
 });
 
-const movieChild = <P extends string>(path: P, crumb: string, component: () => React.ReactNode) =>
+const movieChild = <P extends string>(path: P, crumb: string, component: RouteComponent) =>
   createRoute({ getParentRoute: () => movieRoute, path, component, staticData: { crumb } });
 
 const settingsRoute = route('/settings', 'Settings', SettingsPage);
@@ -190,6 +233,8 @@ export const router = createRouter({
   routeTree,
   defaultPreload: 'intent',
   scrollRestoration: true,
+  defaultErrorComponent: PageError,
+  defaultPendingComponent: PagePending,
 });
 
 declare module '@tanstack/react-router' {

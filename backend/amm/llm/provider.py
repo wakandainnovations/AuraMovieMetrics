@@ -450,6 +450,33 @@ class RecordingProvider:
         return LLMResult(**{**res.__dict__, "provider": self.name, "model": self.model})
 
 
+@lru_cache(maxsize=8)
+def _ollama_has(base_url: str, model: str, _minute: int) -> bool:
+    """Is a local Ollama running with this model? Asked again at most once a minute."""
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"{base_url.rstrip('/')}/api/tags", timeout=2) as r:
+            return any(m.get("name") == model for m in json.load(r).get("models", []))
+    except (OSError, ValueError):
+        return False
+
+
+def auto_provider(settings: Settings) -> str:
+    """What `provider: auto` means everywhere: AMM_LLM_PROVIDER, except that `claude` without a key
+    falls back to a local Ollama that has the model, else to `none` (those parts are skipped)."""
+    if settings.amm_llm_provider != "claude":
+        return settings.amm_llm_provider
+    if settings.anthropic_api_key:
+        return "claude"
+    model = model_table()["defaults"]["ollama"]
+    return "ollama" if _ollama_has(settings.ollama_base_url, model, _minute()) else "none"
+
+
+def _minute() -> int:
+    return int(time.monotonic() // 60)
+
+
 def get_provider(
     name: str,
     settings: Settings,

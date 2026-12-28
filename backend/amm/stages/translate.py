@@ -17,7 +17,7 @@ from typing import Any, Literal
 
 from sqlalchemy import select
 
-from amm.core.config import get_settings
+from amm.core.config import Settings, get_settings
 from amm.db.models import Scene, Utterance
 from amm.ml import audio_io
 from amm.pipeline.registry import register
@@ -40,7 +40,15 @@ class TranslateConfig(StageConfig):
 def resolve_provider(cfg: TranslateConfig) -> str:
     if cfg.provider != "auto":
         return cfg.provider
-    return "claude" if get_settings().anthropic_api_key else "whisper"
+    return _chosen_llm(get_settings()) or "whisper"
+
+
+def _chosen_llm(settings: Settings) -> str | None:
+    """The language model the user set up. Not `auto_provider`: a small local model nobody chose
+    translates worse than the speech model."""
+    if settings.amm_llm_provider == "claude":
+        return "claude" if settings.anthropic_api_key else None
+    return settings.amm_llm_provider if settings.amm_llm_provider != "none" else None
 
 
 def _window_progress(ctx: StageContext, lo: int, total: int, i: int) -> None:
@@ -155,9 +163,12 @@ class TranslateStage(Stage):
 
         wh = ctx.upstream["asr"].get("whisper") or {}
         pad = 0.1
+        seg = ctx.upstream["audio_segmentation"]
         stems = {
-            "dialogue": ctx.path(ctx.upstream["audio_segmentation"]["stems"]["dialogue"]),
-            "lyrics": ctx.path(ctx.upstream["audio_separation"]["stems"]["vocals"]),
+            "dialogue": ctx.path(seg["stems"]["dialogue"]),
+            "lyrics": ctx.path(
+                seg.get("lyrics_audio") or ctx.upstream["audio_separation"]["stems"]["vocals"]
+            ),
         }
         infos = {k: audio_io.info(v) for k, v in stems.items()}
 

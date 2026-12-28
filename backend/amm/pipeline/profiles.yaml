@@ -12,6 +12,14 @@ pipeline:
   poll_s: 1.0                 # idle worker poll interval
   progress_flush_s: 0.5       # min interval between progress writes to the DB
   memory_sample_s: 0.5        # peak-RSS sampler (worker + child processes)
+  low_memory_gb: 1.5          # warn in the job log when less than this is available…
+  low_memory_after_s: 20      # …for this long (0 GB = never)
+  overlap:                    # stages marked `overlap` run beside the main lane (runner.py)
+    lanes: 2                  # helper threads; 0 = one stage at a time
+    min_free_memory_gb: 2.5   # a helper stage waits while less memory than this is available
+  max_crashes: 3              # a stage that kills the worker this often fails the job
+  min_free_gb: 3.0            # no stage starts with less free disk than this
+  disk_mb_per_min: {fast: 35, standard: 45, deep: 60}  # artifacts per minute of film (checked on submit)
   retry:
     max_attempts: 3
     backoff_base_s: 2.0       # 2 s, 4 s, 8 s … capped
@@ -194,13 +202,15 @@ stages:
   # --- P06: audio_separation → audio_segmentation → audio_events / audio_features → bgm_cues ----
   audio_separation:
     backend: demucs           # demucs | hpss (weight-free approximation: tests, offline, fast profile)
-    model: htdemucs_ft        # bag of 4 fine-tuned HTDemucs (~3.5× realtime on MPS; htdemucs ≈ 4× faster)
+    model: htdemucs           # 11.6× realtime on MPS; the deep profile's htdemucs_ft (a bag of 4) 2.9×,
+                              #   vocals agree within 18-20 dB SDR (PROGRESS, P28)
     device: auto
     shifts: 0                 # Demucs random-shift averaging; > 0 is slower and non-deterministic
     overlap: 0.25             # Demucs' own segment overlap inside a chunk
     chunk_s: 60.0             # audio separated per step (bounded memory, resumable per chunk)…
     context_s: 5.0            # …with this much extra audio on each side…
     crossfade_s: 0.5          # …and neighbouring chunks crossfaded over this much
+    hpss_threads: 3           # hpss only: chunks at once (speed only; 13× → 35× realtime, 5 is no faster)
   audio_segmentation:
     tagger: panns             # panns (Cnn14 SED, AMM_MODEL_DIR) | heuristic (weight-free stand-in)
     device: auto
@@ -210,6 +220,7 @@ stages:
     frame_hz: 10.0            # class frames per second
     ina: true                 # inaSpeechSegmenter in a subprocess (TensorFlow); false = PANNs + stems only
     ina_batch: 64
+    ina_max_s: 9000.0         # longer films go through in equal pieces (its memory grows with length)
     speech_labels: [Speech, "Male speech, man speaking", "Female speech, woman speaking", "Child speech, kid speaking", Conversation, "Narration, monologue", Whispering]
     singing_labels: [Singing, Male singing, Female singing, Child singing, Choir, Chant, Rapping, Humming, Vocal music, Mantra, Opera, A capella]
     music_labels: [Music]
@@ -398,6 +409,7 @@ stages:
     embed_min_px: 20          # faces at least this tall get an ArcFace embedding
     max_height: 720           # decode height (the proxy is 720p by default)
     rec_batch: 64
+    detect_threads: 2         # detector calls at a time (speed only; 55 → 88 fps, 3 is no faster)
     part_s: 600.0             # decoded + saved in parts this long (resume point)
     quality:                  # 0-1 quality = det · size · blur · pose factors
       size_lo_px: 24.0
@@ -843,7 +855,7 @@ profiles:
       facial_emotion: {track_hz: 1.0}
       speech_emotion: {model: emotion2vec/emotion2vec_plus_base}
       cinematography: {decode_fps: 4.0, aesthetic: {kinds: [mid]}}
-      pose_energy: {fps: 2.0}
+      pose_energy: {fps: 2.0, songs: false}   # song_video poses the songs that are kept
       song_audio: {embedder: chroma}
   standard:
     description: Full pipeline at default density
@@ -852,6 +864,7 @@ profiles:
     description: Every frame, stems, LLM per scene
     stages:
       proxy: {height: 1080, x264_crf: 20, x264_preset: medium, videotoolbox_quality: 68}
+      audio_separation: {model: htdemucs_ft}
       faces: {fps: 8.0, max_height: 1080, det_size: 960}
   # Director Studio clips (P27), not offered for films. Fast where speed does not change what is
   # measured; everything a clip is compared on (stems, shots, camera, music) stays at the standard

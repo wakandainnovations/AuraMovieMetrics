@@ -1,0 +1,163 @@
+# Every model the pipeline downloads: what it is for, its size and its licence. Drives the set-up
+# checklist (Settings), `amm models` and the README table. `profiles`: which ones use it.
+# `files`: HuggingFace files that must be in the cache (hf) or paths under $AMM_MODEL_DIR (local).
+version: 1
+models:
+  - id: whisper-large-v3
+    title: Whisper large-v3
+    used_for: Speech to text, song lyrics, language of each line
+    licence: MIT
+    size_mb: 3084
+    profiles: [fast, standard, deep]
+    platform: apple        # MLX; elsewhere faster-whisper downloads its own copy on first use
+    hf: {repo: mlx-community/whisper-large-v3-mlx, files: [weights.npz, config.json]}
+  - id: whisper-turbo
+    title: Whisper large-v3 turbo
+    used_for: Speech to text in the fast profile and Director Studio
+    licence: MIT
+    size_mb: 1614
+    profiles: [fast]
+    platform: apple
+    hf: {repo: mlx-community/whisper-large-v3-turbo, files: [weights.safetensors, config.json]}
+  - id: insightface
+    title: InsightFace buffalo_l
+    used_for: Finding faces and telling people apart
+    licence: Non-commercial research only
+    commercial: false
+    size_mb: 620
+    profiles: [fast, standard, deep]
+    local: [insightface/models/buffalo_l/det_10g.onnx, insightface/models/buffalo_l/w600k_r50.onnx]
+  - id: htdemucs
+    title: HTDemucs
+    used_for: Splitting sound into dialogue, music and effects
+    licence: MIT (Demucs project; the model card states none)
+    size_mb: 84
+    profiles: [standard]
+    hf: {repo: adefossez/HTDemucs, files: [955717e8.safetensors, htdemucs.yaml]}
+  - id: htdemucs-ft
+    title: HTDemucs fine-tuned
+    used_for: The same split, more carefully (deep profile)
+    licence: MIT (Demucs project; the model card states none)
+    size_mb: 336
+    profiles: [deep]
+    hf:
+      repo: adefossez/HTDemucs-ft
+      files: [04573f0d.safetensors, 92cfc3b6.safetensors, d12395a8.safetensors,
+              f7e0c4bc.safetensors, htdemucs_ft.yaml]
+  - id: panns
+    title: PANNs CNN14
+    used_for: Sound events (applause, gunfire, rain…) and speech/music segments
+    licence: CC BY 4.0 (weights), MIT (code)
+    size_mb: 327
+    profiles: [fast, standard, deep]
+    local: ["panns/Cnn14_DecisionLevelMax_mAP=0.385.pth"]
+  - id: clap
+    title: LAION CLAP
+    used_for: Music cues, themes and moods
+    licence: Apache 2.0
+    size_mb: 615
+    profiles: [standard, deep]
+    hf:
+      repo: laion/clap-htsat-unfused
+      files: [config.json, preprocessor_config.json, tokenizer_config.json]
+      weights: true
+  - id: essentia
+    title: Essentia music models
+    used_for: Song genre, mood, danceability and instruments
+    licence: CC BY-NC-SA 4.0 (non-commercial)
+    commercial: false
+    size_mb: 31
+    profiles: [fast, standard, deep]
+    local: [essentia/discogs-effnet-bs64-1.pb, essentia/msd-musicnn-1.pb]
+  - id: siglip2
+    title: SigLIP 2 (ViT-B/16)
+    used_for: Scenes, settings and what is on screen
+    licence: Apache 2.0
+    size_mb: 1535
+    profiles: [fast, standard, deep]
+    hf:
+      repo: timm/ViT-B-16-SigLIP2-256
+      files: [open_clip_model.safetensors, tokenizer.json, tokenizer_config.json,
+              special_tokens_map.json]
+  - id: aesthetic
+    title: CLIP ViT-L/14 with the LAION aesthetic head
+    used_for: How good a frame looks
+    licence: Apache 2.0
+    size_mb: 1714
+    profiles: [fast, standard, deep]
+    hf: {repo: timm/vit_large_patch14_clip_224.openai, files: [open_clip_model.safetensors]}
+    local: [laion_aesthetic/sac+logos+ava1-l14-linearMSE.pth]
+  - id: wespeaker
+    title: WeSpeaker ResNet34-LM
+    used_for: Telling voices apart
+    licence: CC BY 4.0
+    size_mb: 27
+    profiles: [fast, standard, deep]
+    hf: {repo: pyannote/wespeaker-voxceleb-resnet34-LM, files: [pytorch_model.bin]}
+  - id: light-asd
+    title: Light-ASD
+    used_for: Which face on screen is speaking
+    licence: MIT
+    size_mb: 4
+    profiles: [fast, standard, deep]
+    local: [light_asd/finetuning_TalkSet.model]
+  - id: hsemotion
+    title: HSEmotion
+    used_for: Emotions on faces
+    licence: Apache 2.0
+    size_mb: 47
+    profiles: [fast, standard, deep]
+    local: [hsemotion/enet_b2_8.onnx, hsemotion/enet_b0_8_va_mtl.onnx]
+  - id: emotion2vec-large
+    title: emotion2vec+ large
+    used_for: Emotions in the voice
+    licence: FunASR model licence, own terms (see its model card)
+    size_mb: 1946
+    profiles: [standard, deep]
+    hf: {repo: emotion2vec/emotion2vec_plus_large, cache: models, files: [model.pt, config.yaml, tokens.txt, configuration.json]}
+  - id: emotion2vec-base
+    title: emotion2vec+ base
+    used_for: Emotions in the voice (fast profile and Director Studio)
+    licence: FunASR model licence, own terms (see its model card)
+    size_mb: 1118
+    profiles: [fast]
+    hf: {repo: emotion2vec/emotion2vec_plus_base, cache: models, files: [model.pt, config.yaml, tokens.txt, configuration.json]}
+  - id: goemotions-en
+    title: RoBERTa GoEmotions
+    used_for: Emotions in English and translated lines
+    licence: MIT
+    size_mb: 502
+    profiles: [fast, standard, deep]
+    hf:
+      repo: SamLowe/roberta-base-go_emotions
+      cache: models
+      files: [model.safetensors, config.json, tokenizer.json, tokenizer_config.json,
+              special_tokens_map.json, vocab.json, merges.txt]
+  - id: goemotions-multi
+    title: Multilingual GoEmotions
+    used_for: Emotions in lines in their own language
+    licence: MIT
+    size_mb: 713
+    profiles: [fast, standard, deep]
+    hf:
+      repo: AnasAlokla/multilingual_go_emotions
+      cache: models
+      files: [model.safetensors, config.json, tokenizer_config.json, special_tokens_map.json,
+              vocab.txt]
+  - id: rtmo
+    title: RTMO-s
+    used_for: Body poses, dance and movement
+    licence: Apache 2.0
+    size_mb: 76
+    profiles: [fast, standard, deep]
+    local: [rtmo/rtmo-s/end2end.onnx]
+  - id: minilm
+    title: Multilingual MiniLM
+    used_for: Matching social posts to scenes
+    licence: Apache 2.0
+    size_mb: 480
+    profiles: [fast, standard, deep]
+    hf:
+      repo: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+      files: [model.safetensors, config.json, tokenizer.json, tokenizer_config.json,
+              special_tokens_map.json]

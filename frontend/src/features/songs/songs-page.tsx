@@ -222,7 +222,7 @@ function SongDetails({
   if (!q.data) return <Skeleton className="h-40" />;
   const d: SongDetail = q.data;
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-label="Lyrics">
         <h3 className="mb-1 text-xs font-semibold text-ink">Lyrics</h3>
         <ol className="max-h-96 space-y-1 overflow-y-auto pr-2 text-sm">

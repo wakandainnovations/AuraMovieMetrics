@@ -63,6 +63,7 @@ class AudioFeaturesStage(Stage):
     version = "1"
     depends_on = ("audio", "audio_separation", "audio_segmentation")
     resource = "cpu"
+    overlap = True
     config_model = AudioFeaturesConfig
     label = "Audio features"
     description = (

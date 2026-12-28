@@ -3,9 +3,15 @@ import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
 import { msw } from 'msw/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-const backend = process.env.AMM_BACKEND_URL ?? 'http://127.0.0.1:8090';
+// Ports come from the repo's .env, like the backend's (only these two are read; nothing reaches the
+// browser bundle).
+const env = loadEnv('', fileURLToPath(new URL('..', import.meta.url)), [
+  'AMM_PORT',
+  'AMM_WEB_PORT',
+]);
+const backend = process.env.AMM_BACKEND_URL ?? `http://127.0.0.1:${env.AMM_PORT || 8090}`;
 
 export default defineConfig({
   plugins: [
@@ -16,7 +22,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     host: '127.0.0.1',
-    port: 5180,
+    port: Number(env.AMM_WEB_PORT || 5180),
     strictPort: true,
     proxy: { '/api': { target: backend, changeOrigin: true } },
   },

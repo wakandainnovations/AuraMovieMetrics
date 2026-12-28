@@ -10,7 +10,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from amm.core.config import get_settings
+from amm.core.config import REPO_ROOT, get_settings
 from amm.core.logging import configure_logging
 
 app = typer.Typer(help="AuraMovieMetrics backend CLI.", no_args_is_help=True)
@@ -25,6 +25,8 @@ validate_app = typer.Typer(
     help="Social validation (P18): link posts, tune weights, report.", no_args_is_help=True
 )
 app.add_typer(validate_app, name="validate")
+models_app = typer.Typer(help="Model weights: list and download.", no_args_is_help=True)
+app.add_typer(models_app, name="models")
 features_app = typer.Typer(
     help="AuraPredictor features (P19): export, regenerate docs/FEATURES.md, send.",
     no_args_is_help=True,
@@ -93,6 +95,9 @@ def analyze(
     path: str = typer.Argument(..., help="Absolute path to the movie file (read only)."),
     profile: str = typer.Option("standard", help="fast | standard | deep"),
     language: str | None = typer.Option(None, help="Language hint, ISO 639-1 (e.g. te)."),
+    audio: int | None = typer.Option(
+        None, "--audio", help="Audio track to analyse (ffprobe stream index)."
+    ),
 ) -> None:
     """Add a movie and queue its analysis (same rules as the UI's Analyze dialog)."""
     from amm.core.db import session_scope
@@ -111,6 +116,7 @@ def analyze(
                 source_path=path,
                 profile=profile,
                 language_hint=language,
+                audio_stream=audio,
             )
         except svc.SubmitError as exc:
             console.print(f"[red]✗[/] {exc.field}: {exc.message}")
@@ -123,13 +129,70 @@ def analyze(
         )
 
 
+@app.command("openapi")
+def openapi(
+    out: Path = typer.Option(REPO_ROOT / "docs" / "openapi.json", help="Where to write it."),
+) -> None:
+    """Export the API's OpenAPI document (docs/openapi.json; `make openapi`)."""
+    from amm.api.contract import openapi_text
+
+    out.write_text(openapi_text(), encoding="utf-8")
+    console.print(f"[green]✓[/] {out}")
+
+
+@models_app.command("list")
+def models_list() -> None:
+    """Every model, its size, its licence and whether it is on this machine."""
+    from amm.services import setup
+
+    t = Table("", "id", "size", "licence", "profiles", "used for")
+    for m in setup.models_status(get_settings()):
+        ok = "[green]✓[/]" if m["status"] == "ready" else "[yellow]-[/]"
+        t.add_row(ok, m["id"], f"{m['size_mb']:,} MB", m["licence"], ", ".join(m["profiles"]),
+                  m["used_for"])  # fmt: skip
+    console.print(t)
+
+
+@models_app.command("download")
+def models_download(
+    ids: list[str] = typer.Argument(None, help="Model ids (default: the profile's)."),
+    profile: str = typer.Option("standard", help="fast | standard | deep"),
+) -> None:
+    """Download missing models now instead of during the first analysis."""
+    from amm.services import setup
+
+    settings, known = get_settings(), setup.catalog()
+    if unknown := [i for i in ids or [] if i not in known]:
+        typer.echo(f"unknown model(s): {', '.join(unknown)}", err=True)
+        raise typer.Exit(2)
+    todo = [known[i] for i in ids] if ids else [
+        m for m in setup.applicable() if profile in m.profiles]  # fmt: skip
+    for m in todo:
+        if setup.is_present(m, settings):
+            console.print(f"[green]✓[/] {m.id} already here")
+            continue
+        console.print(f"↓ {m.id} ({m.size_mb:,} MB)")
+        try:
+            setup.download(m, settings)
+        except Exception as exc:
+            typer.echo(f"{m.id}: {exc}", err=True)
+            raise typer.Exit(1) from None
+        console.print(f"[green]✓[/] {m.id}")
+
+
 @app.command()
 def rerun(
     movie: int = typer.Option(..., "--movie", help="Movie id."),
     stage: str = typer.Option(..., "--stage", help="Stage name (see `amm jobs --stages`)."),
     downstream: bool = typer.Option(False, "--downstream", help="Also re-run dependents."),
+    refresh_upstream: bool = typer.Option(
+        False,
+        "--refresh-upstream",
+        help="Also re-run earlier stages whose settings or code changed (can take hours).",
+    ),
 ) -> None:
-    """Force a stage to run again (and its dependents with --downstream)."""
+    """Force a stage to run again (and its dependents with --downstream). Finished earlier stages
+    are kept as they are."""
     from amm.core.db import session_scope
     from amm.db.models import Movie
     from amm.pipeline import default_registry
@@ -141,7 +204,14 @@ def rerun(
             console.print(f"[red]✗[/] movie {movie} not found")
             raise typer.Exit(2)
         try:
-            job = svc.rerun_stage(s, default_registry(), m, stage, downstream=downstream)
+            job = svc.rerun_stage(
+                s,
+                default_registry(),
+                m,
+                stage,
+                downstream=downstream,
+                refresh_upstream=refresh_upstream,
+            )
         except (svc.SubmitError, svc.ConflictError) as exc:
             console.print(f"[red]✗[/] {exc}")
             raise typer.Exit(2) from None

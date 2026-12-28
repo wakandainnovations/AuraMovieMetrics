@@ -33,6 +33,7 @@ class ThumbnailsStage(Stage):
     version = "1"
     depends_on = ("proxy",)
     resource = "cpu"
+    overlap = True
     config_model = ThumbnailsConfig
     label = "Thumbnails"
     description = "Sprite sheets (1 thumb / 2 s) + WebVTT index"

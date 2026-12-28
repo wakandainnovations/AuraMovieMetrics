@@ -14,6 +14,10 @@ interface UiState {
   commandOpen: boolean;
   analyzeOpen: boolean;
   shortcutsOpen: boolean;
+  /** The phone menu (below the `md` width the side navigation is a sheet). */
+  menuOpen: boolean;
+  /** The Library set-up reminder was hidden. */
+  setupHidden: boolean;
   /** The Outlook tab's audience: a persona id, `general` (no persona), or null = the film's own
    * language (until the user picks one). */
   audience: string | null;
@@ -25,6 +29,8 @@ interface UiState {
   setCommandOpen: (open: boolean) => void;
   setAnalyzeOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
+  setMenuOpen: (open: boolean) => void;
+  hideSetup: () => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -36,6 +42,8 @@ export const useUiStore = create<UiState>()(
       commandOpen: false,
       analyzeOpen: false,
       shortcutsOpen: false,
+      menuOpen: false,
+      setupHidden: false,
       audience: null,
       setAudience: (audience) => set({ audience }),
       setTheme: (theme) => set({ theme }),
@@ -45,14 +53,17 @@ export const useUiStore = create<UiState>()(
       setCommandOpen: (commandOpen) => set({ commandOpen }),
       setAnalyzeOpen: (analyzeOpen) => set({ analyzeOpen }),
       setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
+      setMenuOpen: (menuOpen) => set({ menuOpen }),
+      hideSetup: () => set({ setupHidden: true }),
     }),
     {
       name: 'amm-ui',
-      partialize: ({ theme, motion, navCollapsed, audience }) => ({
+      partialize: ({ theme, motion, navCollapsed, audience, setupHidden }) => ({
         theme,
         motion,
         navCollapsed,
         audience,
+        setupHidden,
       }),
     },
   ),

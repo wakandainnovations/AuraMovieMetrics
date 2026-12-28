@@ -21,7 +21,7 @@ export function MediaPreview({ movie }: { movie: MovieDetail }) {
   if (!m.proxy && !m.thumbnails && !overview?.url) return null;
   return (
     <Card className="overflow-hidden">
-      <div className="grid gap-0 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-0 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="bg-black">
           {m.proxy ? (
             <video

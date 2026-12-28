@@ -81,13 +81,24 @@ def test_builtin_dag_and_profiles_validate() -> None:
     assert {reg.get(n).resource for n in reg.names} <= {"gpu-heavy", "cpu", "io"}
 
 
+def test_speed_settings_do_not_change_fingerprints() -> None:
+    """Tuning how fast a stage runs must not make finished films run it again."""
+    reg, a, b = default_registry(), load_pipeline_config(), load_pipeline_config()
+    b.data.stages = {**b.data.stages, "faces": {**b.data.stages["faces"], "detect_threads": 5}}
+    assert a.fingerprints(reg, "standard") == b.fingerprints(reg, "standard")
+    b.data.stages["faces"]["fps"] = 9.0
+    assert a.fingerprints(reg, "standard") != b.fingerprints(reg, "standard")
+
+
 def test_fingerprints_cascade_downstream() -> None:
     cfg = load_pipeline_config()
     reg1 = default_registry()
     base = cfg.fingerprints(reg1, "standard")
     deep = cfg.fingerprints(reg1, "deep")
-    # deep only changes proxy config → proxy and everything that reads the proxy change
+    # deep changes the proxy, faces and the separation model → they and everything downstream change
     assert {n for n in base if base[n] != deep[n]} == {
+        "audio_separation", "audio_segmentation", "audio_events", "audio_features", "bgm_cues",
+        "asr", "diarization", "speech_emotion",  # P28: htdemucs_ft in deep only
         "proxy", "thumbnails", "shots", "shot_embeddings", "credit_regions", "scenes",
         "translate", "transcript_qc",  # translate reads scenes
         "credits_ocr", "credits_parse", "tmdb_enrich",  # credits_ocr sizes frames by the proxy

@@ -35,6 +35,21 @@ def test_plan_chunks_cover_the_file_and_overlap_by_the_crossfade(n: int) -> None
     assert len(chunks) == 1 or chunks[-1].keep_end - chunks[-1].keep_start >= 2000 // 4
 
 
+def test_chunks_separated_side_by_side_come_out_in_order_and_unchanged(tmp_path: Path) -> None:
+    from amm.ml import audio_io
+    from amm.stages.audio_separation import _separated
+
+    sr = 8000
+    x = np.random.default_rng(1).normal(0, 0.1, (sr * 7, 2)).astype(np.float32)
+    with audio_io.FlacWriter(tmp_path / "x.flac", sr, 2) as w:
+        w.write(x)
+    chunks = plan_chunks(len(x), sr, chunk_s=1.0, context_s=0.2, xfade_s=0.05)
+    sep = separation.HpssSeparator(sr)
+    one, many = (list(_separated(sep, tmp_path / "x.flac", chunks, n)) for n in (1, 3))
+    assert [c.idx for c, _ in many] == [c.idx for c in chunks]
+    assert all(np.array_equal(a, b) for (_, a), (_, b) in zip(one, many, strict=True))
+
+
 def test_crossfader_rebuilds_a_signal_from_overlapping_parts() -> None:
     rng = np.random.default_rng(0)
     n, sr = 23_456, 1000

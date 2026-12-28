@@ -22,6 +22,7 @@ from amm.api import (
     scenes,
     scores,
     screening,
+    setup,
     songs,
     speakers,
     studio,
@@ -53,6 +54,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(title="AuraMovieMetrics", version=__version__, lifespan=lifespan)
     app.include_router(health.router, prefix="/api")
+    app.include_router(setup.router, prefix="/api")
     app.include_router(movies.router, prefix="/api")
     app.include_router(jobs.router, prefix="/api")
     app.include_router(timeline.router, prefix="/api")

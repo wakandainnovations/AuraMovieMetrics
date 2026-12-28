@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 import { NAV_ITEMS } from '@/app/nav';
-import { IconButton, Kbd, MOD, Tooltip } from '@/components/ui';
+import { IconButton, Kbd, MOD, Sheet, SheetContent, Tooltip } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { useUiStore } from '@/lib/store';
 
@@ -17,7 +17,7 @@ export function SideNav() {
     <nav
       aria-label="Primary"
       className={cn(
-        'sticky top-0 z-nav flex h-screen shrink-0 flex-col border-r border-border bg-surface-1 transition-[width] duration-slow ease-out',
+        'sticky top-0 z-nav hidden h-screen shrink-0 flex-col md:flex border-r border-border bg-surface-1 transition-[width] duration-slow ease-out',
         collapsed ? 'w-[68px]' : 'w-60',
       )}
     >
@@ -54,11 +54,41 @@ export function SideNav() {
   );
 }
 
-function NavLink({ item, collapsed }: { item: (typeof NAV_ITEMS)[number]; collapsed: boolean }) {
+/** The same navigation on phones: a sheet opened from the top bar. */
+export function MobileNav() {
+  const open = useUiStore((s) => s.menuOpen);
+  const setOpen = useUiStore((s) => s.setMenuOpen);
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetContent side="left" title="Aura Movie Metrics" className="w-72">
+        <nav aria-label="Primary">
+          <ul className="flex flex-col gap-1">
+            {NAV_ITEMS.map((item) => (
+              <li key={item.to}>
+                <NavLink item={item} collapsed={false} onNavigate={() => setOpen(false)} />
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function NavLink({
+  item,
+  collapsed,
+  onNavigate,
+}: {
+  item: (typeof NAV_ITEMS)[number];
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
   const Icon = item.icon;
   const link = (
     <Link
       to={item.to}
+      {...(onNavigate ? { onClick: onNavigate } : {})}
       aria-label={collapsed ? item.label : undefined}
       className={cn(
         'group relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-ink-muted transition-colors duration-fast ease-out hover:bg-surface-2 hover:text-ink',

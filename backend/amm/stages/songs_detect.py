@@ -233,6 +233,9 @@ class SongsDetectStage(Stage):
     @staticmethod
     def _vocal(ctx: StageContext, n: int, cfg: SongsDetectConfig) -> np.ndarray | None:
         """Per-second vocal presence from the P06 vocals / dialogue stems (None without)."""
+        if ctx.upstream.get("audio_separation", {}).get("approximate"):
+            # score leaks into an approximate vocals stem: only sung words prove a song
+            return np.zeros(n)
         stems = ctx.path("audio/stems")
         v, d = stems / "vocals.flac", stems / "dialogue.flac"
         if not (v.is_file() and d.is_file()):

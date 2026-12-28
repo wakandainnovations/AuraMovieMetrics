@@ -63,6 +63,8 @@ export interface AnalyzeRequest {
   language_hint?: string;
   profile: AnalysisProfile;
   tmdb_id?: number;
+  /** ffprobe index of the audio track to analyse; left out = the server's pick. */
+  audio_stream?: number;
 }
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';

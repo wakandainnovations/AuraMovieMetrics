@@ -6,6 +6,7 @@ export * from './health';
 export * from './jobs';
 export * from './movies';
 export * from './scenes';
+export * from './setup';
 export * from './speakers';
 export * from './types';
 export * from './timeline';

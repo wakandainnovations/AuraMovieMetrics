@@ -63,6 +63,7 @@ class WaveformStage(Stage):
     version = "1"
     depends_on = ("audio",)
     resource = "cpu"
+    overlap = True
     config_model = WaveformConfig
     label = "Waveform"
     description = "Peaks JSON for the timeline (audiowaveform v2 format)"

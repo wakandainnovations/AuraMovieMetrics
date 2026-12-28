@@ -27,6 +27,7 @@ import { mockCosts, mockEstimate, mockStory } from './story';
 import { reportHandlers } from './report';
 import { archetypeHandlers } from './archetypes';
 import { personaHandlers } from './personas';
+import { setupHandlers } from './setup';
 import { studioHandlers } from './studio';
 import { trackRecordHandlers } from './track-record';
 import { validationHandlers } from './validation';
@@ -943,6 +944,7 @@ export function createHandlers(db: MockDb) {
       (id) => timelineFor(db, id),
     ),
     ...validationHandlers(() => db.movies),
+    ...setupHandlers,
     ...archetypeHandlers((id) => db.movies.some((m) => m.id === id)),
     ...personaHandlers(),
     ...studioHandlers(),

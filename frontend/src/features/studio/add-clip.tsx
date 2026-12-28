@@ -183,7 +183,7 @@ export function AddClip({
               className="font-mono"
             />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Field id={`${id}-content`} label="What it is" error={errors.content}>
               <Select
                 id={`${id}-content`}

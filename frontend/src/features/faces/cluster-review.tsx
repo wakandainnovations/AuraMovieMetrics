@@ -90,7 +90,7 @@ export function FacesSection({ movieId }: { movieId: number }) {
         survive re-analysis.
       </p>
       {chars.isLoading || clusters.isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="h-40" />
           ))}
@@ -256,7 +256,7 @@ function ClusterGrid({
         </div>
       </div>
       <EditHistory movieId={movieId} stale={counts.stale_edits} />
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {live.map((c) => (
           <li key={c.id}>
             <ClusterCard

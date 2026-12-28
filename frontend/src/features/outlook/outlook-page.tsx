@@ -344,7 +344,7 @@ function Worked({ id, items, critic }: { id: number; items: Strength[]; critic: 
       title="Strengths to keep"
       lede="Measured strengths (scores at or above 70, strong craft areas and the biggest audience peaks), then the story critic’s points."
     >
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section
           aria-label="Measured strengths"
           className="rounded-2xl border border-border bg-surface-1 p-5"
@@ -448,7 +448,7 @@ function Missing({ id, o, why }: { id: number; o: Outlook; why?: string[] | unde
         </>
       }
     >
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {items.map((x) => (
           <ExpectationItem key={`${x.kind}-${x.id}`} id={id} x={x} />
         ))}
@@ -513,7 +513,7 @@ function Accuracy({ id, o }: { id: number; o: Outlook }) {
       title="Calibrate against real ratings"
       lede="The estimate becomes a fitted, tested model once enough analysed films have a real rating. Add this film’s IMDb rating once it has one, and analyse released films across the rating range."
     >
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section
           aria-label="Calibration progress"
           className="space-y-4 rounded-2xl border border-border bg-surface-1 p-5"
@@ -606,7 +606,7 @@ function TruthForm({ id, o }: { id: number; o: Outlook }) {
       aria-label="Real rating"
       className="space-y-3 border-t border-border pt-4"
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field id="ol-imdb" label="IMDb rating" hint="1–10; empty clears it">
           <Input
             id="ol-imdb"

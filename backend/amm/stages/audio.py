@@ -36,17 +36,24 @@ class AudioStage(Stage):
             ctx.log("no audio stream; nothing to extract", "warning")
             return {"files": [], "has_audio": False}
         a = f"0:{ing['audio_stream_index']}"
+        # Fill gaps (damaged packets, a track that starts late) with silence, so the sound keeps
+        # the picture's clock. Bit-identical on an undamaged track.
+        clock = ["-af", "aresample=async=1:first_pts=0"]
         with ExitStack() as stack:
             mono = stack.enter_context(ctx.atomic(MONO))
             stereo = stack.enter_context(ctx.atomic(STEREO))
             args = [
                 "-i", str(ctx.movie.source_path),
-                "-map", a, "-vn", "-ac", "1", "-ar", str(cfg.mono_sample_rate),
+                "-map", a, "-vn", *clock, "-ac", "1", "-ar", str(cfg.mono_sample_rate),
                 "-c:a", "pcm_s16le", "-rf64", "auto", "-f", "wav", str(mono),
-                "-map", a, "-vn", "-ac", "2", "-ar", str(cfg.stereo_sample_rate),
+                "-map", a, "-vn", *clock, "-ac", "2", "-ar", str(cfg.stereo_sample_rate),
                 "-c:a", "pcm_s16le", "-rf64", "auto", "-f", "wav", str(stereo),
             ]  # fmt: skip
-            run_ffmpeg(ctx, args, duration_s=ing.get("duration_s"), message="decoding audio")
+            errors = run_ffmpeg(
+                ctx, args, duration_s=ing.get("duration_s"), message="decoding audio"
+            )
+        if errors:
+            ctx.log(f"{errors} decode error(s): damaged parts of the sound are silent", "warning")
         return {
             "files": [MONO, STEREO],
             "has_audio": True,
@@ -54,4 +61,5 @@ class AudioStage(Stage):
             "stereo_44k": STEREO,
             "mono_sample_rate": cfg.mono_sample_rate,
             "stereo_sample_rate": cfg.stereo_sample_rate,
+            "decode_errors": errors,
         }

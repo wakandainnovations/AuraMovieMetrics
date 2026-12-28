@@ -164,7 +164,7 @@ export function CostDashboard() {
               </CardBody>
             </Card>
           )}
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <div className="space-y-1.5">
               <h3 className="text-sm font-medium text-ink">By movie</h3>
               <DataTable rows={d.by_movie} columns={movieCols} rowKey={(r) => r.movie_id ?? -1}

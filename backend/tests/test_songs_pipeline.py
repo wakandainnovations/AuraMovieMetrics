@@ -310,6 +310,22 @@ def client(sf: sessionmaker[Session], pipe_settings: Settings) -> Iterator[TestC
 
 
 # --------------------------------------------------------------------------------------------
+def test_with_approximate_stems_only_sung_words_make_a_song(
+    sf: sessionmaker[Session], pipe_settings: Settings
+) -> None:
+    """The fast split leaves score in the vocals stem: singing without words is not a song."""
+    mid = make_film(sf, pipe_settings)
+    ctx = _ctx(sf, pipe_settings, mid, "songs_detect")
+    ctx.upstream = UPSTREAM | {
+        "audio_separation": UPSTREAM["audio_separation"] | {"approximate": True}
+    }
+    assert _run("songs_detect", ctx)["count"] >= 1  # the lyric lines carry it
+    with sf.begin() as s:
+        for u in s.scalars(select(Utterance).where(Utterance.movie_id == mid)):
+            u.kind = "dialogue"
+    assert _run("songs_detect", ctx)["count"] == 0
+
+
 def test_song_stages_end_to_end(
     sf: sessionmaker[Session], pipe_settings: Settings, recording: None, client: TestClient
 ) -> None:

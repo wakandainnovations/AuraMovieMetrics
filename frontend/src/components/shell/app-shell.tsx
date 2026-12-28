@@ -8,7 +8,7 @@ import { useApplyUiPrefs, useUiStore } from '@/lib/store';
 
 import { CommandPalette } from './command-palette';
 import { ShortcutsDialog } from './shortcuts-dialog';
-import { SideNav } from './side-nav';
+import { MobileNav, SideNav } from './side-nav';
 import { TopBar } from './top-bar';
 
 const isTyping = (t: EventTarget | null) =>
@@ -82,6 +82,7 @@ export function AppShell() {
           </main>
         </div>
       </div>
+      <MobileNav />
       <CommandPalette />
       <ShortcutsDialog />
       <AnalyzeDialog />

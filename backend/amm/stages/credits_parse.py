@@ -30,7 +30,8 @@ class CreditsParseConfig(StageConfig):
 
 def resolve_parser(name: str) -> str:
     if name == "auto":
-        return "claude" if get_settings().anthropic_api_key else "rules"
+        s = get_settings()
+        return "claude" if s.amm_llm_provider == "claude" and s.anthropic_api_key else "rules"
     return name
 
 
@@ -40,6 +41,7 @@ class CreditsParseStage(Stage):
     version = "1"
     depends_on = ("credits_ocr",)
     resource = "cpu"
+    overlap = True
     config_model = CreditsParseConfig
     label = "Credits parse"
     description = "Roles and names from the OCR cards (rules + optional LLM)"

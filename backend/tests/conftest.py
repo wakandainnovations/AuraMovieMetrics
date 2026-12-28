@@ -4,6 +4,12 @@ import os
 
 # The API's persona scheduler (P23) must never queue jobs from a test run.
 os.environ["AMM_PERSONA_SCHEDULER"] = "0"
+# No test reaches a live service: the keys of `.env` are hidden and no local model is used.
+# AMM_LLM_RECORD=1 is the one deliberate exception (it records the LLM fixtures).
+if os.environ.get("AMM_LLM_RECORD") != "1":
+    os.environ["AMM_LLM_PROVIDER"] = "none"
+    os.environ["ANTHROPIC_API_KEY"] = ""
+    os.environ["TMDB_API_READ_ACCESS_TOKEN"] = ""
 
 from collections.abc import Iterator
 from pathlib import Path

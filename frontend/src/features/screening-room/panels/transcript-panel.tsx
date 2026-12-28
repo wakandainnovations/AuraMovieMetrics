@@ -149,7 +149,11 @@ const TranscriptLine = memo(function TranscriptLine({
   const lowConf = u.confidence != null && u.confidence < 0.45;
   const named = u.speaker_key != null || u.speaker != null;
   return (
-    <li data-current={current || undefined} className={cn('group', head && 'pt-1.5')}>
+    <li data-current={current || undefined} className={cn(
+        // lines out of sight are not laid out or painted (a film has thousands)
+        'group [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto]',
+        head && 'pt-1.5',
+      )}>
       {!lyrics && named && head && (
         <div className="flex items-center gap-2 px-2 pb-0.5">
           <SpeakerChip movieId={movieId} u={u} c={character} color={color} clusterLines={clusterLines} />

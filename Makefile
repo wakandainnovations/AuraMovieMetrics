@@ -4,7 +4,7 @@ BACKEND := backend
 FRONTEND := frontend
 UV := uv --directory $(BACKEND)
 
-.PHONY: help setup dev dev-backend dev-frontend worker fixtures test test-backend test-frontend lint fmt migrate doctor
+.PHONY: help setup dev dev-backend dev-frontend worker fixtures test test-backend test-frontend test-e2e lint fmt openapi models ci migrate doctor
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[33m%-14s\033[0m %s\n", $$1, $$2}'
@@ -36,11 +36,23 @@ fixtures: ## Generate synthetic test clips + fetch the CC-BY test clip (add ARGS
 
 test: test-backend test-frontend ## Run all tests
 
-test-backend:
-	$(UV) run pytest
+test-backend: ## Backend tests in parallel parts (one process: cd backend && uv run pytest)
+	@scripts/test_backend.sh
 
 test-frontend:
 	cd $(FRONTEND) && npm test
+
+test-e2e: ## Playwright in Chrome, on the mock API (PW_BUNDLED=1 for Playwright's own Chromium)
+	cd $(FRONTEND) && npx playwright test smoke.spec.ts phone.spec.ts
+
+ci: ## Everything that must pass before a merge: lint, types, unit, API contract, browser smoke
+	@scripts/ci.sh
+
+openapi: ## Export the API contract to docs/openapi.json
+	$(UV) run amm openapi
+
+models: ## Download the models of a profile now (ARGS="--profile deep")
+	$(UV) run amm models download $(ARGS)
 
 lint: ## ruff + mypy (strict) + eslint + tsc + prettier --check
 	$(UV) run ruff check amm tests

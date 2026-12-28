@@ -175,7 +175,7 @@ function FilmValidation({ movieId }: { movieId: number }) {
             <ScatterSection movieId={movieId} levels={levels} />
           )}
           <Misses movieId={movieId} levels={levels} />
-          <div className="grid gap-8 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
             <SongReception movieId={movieId} songs={s.songs} />
             <TargetList
               movieId={movieId}
@@ -184,7 +184,7 @@ function FilmValidation({ movieId }: { movieId: number }) {
               id="scenes-h"
             />
           </div>
-          <div className="grid gap-8 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
             <TargetList movieId={movieId} title="Characters" rows={s.characters} id="chars-h" />
             <TargetList
               movieId={movieId}

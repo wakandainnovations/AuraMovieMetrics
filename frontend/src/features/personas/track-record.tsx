@@ -93,7 +93,7 @@ export function TrackRecordSection({ personaId }: { personaId: string }) {
           <Status d={d} />
           {d.months.length > 0 && <Accuracy d={d} />}
           {(d.misses.length > 0 || d.hits.length > 0) && (
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <Examples title="Biggest misses" items={d.misses} />
               <Examples title="Closest predictions" items={d.hits} />
             </div>
