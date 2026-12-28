@@ -38,7 +38,9 @@ Open `.env` and fill in:
 | `TMDB_API_READ_ACCESS_TOKEN` | recommended | Cast photos, so faces get names, and posters |
 | `HF_TOKEN` | no | A more exact split of who speaks when (pyannote; accept its terms on Hugging Face) |
 
-To use a local model instead of Claude, set `AMM_LLM_PROVIDER=ollama`; `none` skips those parts.
+Without a Claude key those parts of a film are skipped. To use a local model for them, set
+`AMM_LLM_PROVIDER=ollama`; `none` turns language models off everywhere (audience personas otherwise
+use Ollama when there is no Claude key).
 
 ```bash
 make migrate                      # creates the movie_metrics tables

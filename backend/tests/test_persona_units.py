@@ -496,3 +496,13 @@ def test_diff_lists_moves(tax: PersonaTaxonomy) -> None:
     assert "new top rating like: Horror" in texts
     assert diff(None, new, tax)["summary"] == "First version."
     assert period(date(2026, 12, 1)) == "2026-12"
+
+
+def test_no_language_model_means_none_for_personas_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from amm.services import persona_llm
+
+    off = SimpleNamespace(amm_llm_provider="none", anthropic_api_key=None)
+    monkeypatch.setattr("amm.core.config.get_settings", lambda: off)
+    assert persona_llm.resolve_provider(load_personas(), "persona_tags") is None

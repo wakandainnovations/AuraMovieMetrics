@@ -44,7 +44,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Environment facts (verified 2026-12-13)
 
-- Machine: Apple M3 Pro, 18 GB unified memory, arm64, macOS (Darwin 23.3).
+- Machine: **Apple M1 Pro, 16 GB** unified memory, arm64, macOS (Darwin 24.6; checked 2026-12-28 with
+  `sysctl`). Older notes say "M3 Pro, 18 GB": wrong, read them as this machine.
 - Available: Homebrew, `uv`, Node 24, `psql`, Ollama (`/usr/local/bin/ollama`).
   System Python is 3.14, so **pin 3.11 via uv** for ML wheels.
 - ffmpeg 9.1 installed via Homebrew (2026-12-14, `/opt/homebrew/bin/ffmpeg`).
@@ -332,6 +333,16 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-28 | A role on screen within the first second has no reveal: the key moment is then the biggest drop, else the engagement peak | The first review praised a drop 85 s after a "reveal" at 0:00 |
 | 2026-12-28 | A/B recommends on the criteria measured in **every** take, and calls it too close under 3 points | A take must not win by being measurable on more things |
 | 2026-12-28 | A typed cast member is matched by name among known people, or created. No TMDB lookup | The film is unreleased and its title should not leave the machine |
+| 2026-12-28 | **Speech recognition stays large-v3 in `standard`; turbo only in `fast`** | On four Tamil stretches turbo was faster (3.2× against 2.0× realtime) but repeated itself and labelled every one English |
+| 2026-12-28 | `standard` separates sound with `htdemucs`, `deep` with `htdemucs_ft` | The fine-tuned model is four models run in turn; separation is among the longest stages |
+| 2026-12-28 | Stages marked `overlap` run beside the main lane (2 helpers) when memory allows; GPU models stay one at a time | CPU stages used to wait for GPU ones and the reverse |
+| 2026-12-28 | **A re-run keeps finished upstream stages even when stale**; `--refresh-upstream` asks for them | Re-running one late stage after a code change re-ran hours of work nobody asked for |
+| 2026-12-28 | Settings that change speed but not results are `speed_only` and left out of the fingerprint | Tuning threads or batch sizes must not invalidate films |
+| 2026-12-28 | Out of memory: retry with half the batch. A worker that dies 3 times in a stage fails the job. Disk full: fail at once, with advice | Retrying the same thing loops for ever |
+| 2026-12-28 | HDR becomes standard colour in ffmpeg's scaler (perceptual intent), for the proxy and every frame reader of the source | The Homebrew build has no zscale or libplacebo |
+| 2026-12-28 | **Scheduled persona work waits for films** (and for a first film to exist), a day at most | On a new installation the first film sat behind a persona rebuild of up to 15 minutes |
+| 2026-12-28 | The job log warns when the machine is short of memory | With other programs open, transcription crawled about ten times slower with no error to see |
+| 2026-12-28 | `docs/openapi.json` is exported from the code; tests hold it, API.md and the frontend's mock API together | Three descriptions of one API drift apart |
 
 ## Hand-off notes (latest first)
 

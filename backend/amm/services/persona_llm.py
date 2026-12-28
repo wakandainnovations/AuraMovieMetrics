@@ -64,6 +64,8 @@ def resolve_provider(tax: PersonaTaxonomy, purpose: str) -> LLMProvider | None:
         return None
     settings = get_settings()
     if name == "auto":
+        if settings.amm_llm_provider == "none":  # the user wants no language model at all
+            return None
         name = "claude" if settings.anthropic_api_key else "ollama"
     try:
         return get_provider(
