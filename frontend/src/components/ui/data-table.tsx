@@ -96,6 +96,11 @@ export function DataTable<T>({
     onSortChange?.(next);
   };
 
+  // Narrower than the columns need (phones): the table scrolls sideways, not the page.
+  const minWidth = columns.reduce(
+    (n, c) => n + Number(/(\d+)px/.exec(c.width ?? '')?.[1] ?? 64) + 12,
+    20,
+  );
   const template = columns.map((c) => c.width ?? 'minmax(0, 1fr)').join(' ');
   const alignCls = (a?: Column<T>['align']) =>
     a === 'right'
@@ -121,9 +126,12 @@ export function DataTable<T>({
       role="grid"
       aria-label={label}
       aria-rowcount={sorted.length + 1}
-      className={cn('overflow-hidden rounded-2xl bg-surface-1 ring-1 ring-border', className)}
+      className={cn(
+        'overflow-x-auto overflow-y-hidden rounded-2xl bg-surface-1 ring-1 ring-border',
+        className,
+      )}
     >
-      <div role="rowgroup">
+      <div role="rowgroup" style={{ minWidth }}>
         <div
           role="row"
           aria-rowindex={1}
@@ -181,7 +189,7 @@ export function DataTable<T>({
           ref={scrollRef}
           role="rowgroup"
           className="overflow-y-auto"
-          style={{ maxHeight: height }}
+          style={{ maxHeight: height, minWidth }}
         >
           <div className="relative" style={{ height: virt.getTotalSize() }}>
             {virt.getVirtualItems().map((v) => {

@@ -28,6 +28,7 @@ import {
   type Column,
   type SortState,
 } from '@/components/ui';
+import { SetupBanner } from '@/features/settings/setup-banner';
 import { useMovies, type MovieSort, type MovieSummary } from '@/lib/api';
 import { formatRelative, formatRuntime, languageName } from '@/lib/format';
 import { useUiStore } from '@/lib/store';
@@ -67,6 +68,8 @@ export function LibraryPage() {
           </Button>
         }
       />
+
+      <SetupBanner firstRun={data?.items.length === 0 && !filtered} />
 
       <Toolbar search={search} setSearch={setSearch} facets={data?.facets} />
 

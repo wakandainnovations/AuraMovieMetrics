@@ -212,7 +212,7 @@ function Real({
 export function SegmentStrip({ r }: { r: PersonaRating }) {
   return (
     <section aria-label="Sub-audiences" className="space-y-3">
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {r.segments.map((s) => (
           <li key={s.id} className="rounded-xl border border-border bg-surface-1 p-3">
             <p className="text-xs text-ink-muted">{s.label}</p>
@@ -397,7 +397,7 @@ const NotUsed = ({ t }: { t: RatingTerm }) => (
 // ---------------------------------------------------------------------------------------------
 export function Tastes({ r }: { r: PersonaRating }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Notes title={`What ${r.persona.label} audiences will love`} up items={r.loves} />
       <Notes title={`What ${r.persona.label} audiences will dislike`} items={r.dislikes} />
     </div>
@@ -440,7 +440,7 @@ export function SimilarFilms({ r }: { r: PersonaRating }) {
       title="Similar films"
       lede={s.rule}
     >
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <FilmRow title="Rated highest" items={s.loved} />
         <FilmRow title="Rated lowest" items={s.disliked} />
       </div>
@@ -455,7 +455,7 @@ function FilmRow({ title, items }: { title: string; items: SimilarFilm[] }) {
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">None of these films is close enough to this one.</p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {items.map((f) => (
             <li key={f.key} className="rounded-xl border border-border bg-surface-1 p-3">
               {f.poster_url ? (

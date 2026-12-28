@@ -52,7 +52,7 @@ export function DeclareForm({
       <Field id="edit-scene" label="Scene name">
         <Input id="edit-scene" value={scene} onChange={(e) => setScene(e.target.value)} />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field id="edit-content" label="What it is">
           <Select
             id="edit-content"

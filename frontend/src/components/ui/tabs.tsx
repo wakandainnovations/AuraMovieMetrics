@@ -11,7 +11,10 @@ export const TabsList = forwardRef<
 >(({ className, ...props }, ref) => (
   <T.List
     ref={ref}
-    className={cn('inline-flex items-center gap-1 rounded-xl bg-surface-2 p-1', className)}
+    className={cn(
+      'inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1',
+      className,
+    )}
     {...props}
   />
 ));

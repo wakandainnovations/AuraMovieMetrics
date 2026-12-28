@@ -1,4 +1,6 @@
-export type AnalyzeErrors = Partial<Record<'source_path' | 'tmdb_id' | 'profile' | 'form', string>>;
+export type AnalyzeErrors = Partial<
+  Record<'source_path' | 'tmdb_id' | 'profile' | 'audio_stream' | 'disk' | 'form', string>
+>;
 
 export function validateAnalyzeForm(path: string, tmdb: string): AnalyzeErrors {
   const errs: AnalyzeErrors = {};

@@ -1,51 +1,7 @@
 import { Link, Outlet, getRouteApi } from '@tanstack/react-router';
-import { Component, HeartPulse } from 'lucide-react';
 
 import { MOVIE_TABS } from '@/app/nav';
-import { PlannedPage } from '@/components/layout/planned-page';
-import { Card, CardBody, CardDescription, CardTitle } from '@/components/ui';
-import { CostDashboard } from '@/features/story/cost-dashboard';
 import { useMovie, useMovieTitle } from '@/lib/api';
-
-/* Route skeletons for every page in PLAN.md §9. Each names the prompt that builds it. */
-
-export const SettingsPage = () => (
-  <PlannedPage
-    eyebrow="Settings"
-    title="Settings"
-    description="Data directory, models, LLM provider and keys (never echoed), profiles and the cost dashboard."
-    prompt="P28"
-    layout="settings"
-  >
-    <div className="mt-8 grid gap-4 sm:grid-cols-2">
-      <Link to="/settings/health" className="block rounded-2xl">
-        <Card interactive>
-          <CardBody className="flex items-start gap-4">
-            <HeartPulse className="mt-0.5 size-5 text-accent-fg" aria-hidden />
-            <div>
-              <CardTitle>System health</CardTitle>
-              <CardDescription>Database, migrations, ffmpeg, device and disk.</CardDescription>
-            </div>
-          </CardBody>
-        </Card>
-      </Link>
-      <Link to="/dev/ui" className="block rounded-2xl">
-        <Card interactive>
-          <CardBody className="flex items-start gap-4">
-            <Component className="mt-0.5 size-5 text-accent-fg" aria-hidden />
-            <div>
-              <CardTitle>Component gallery</CardTitle>
-              <CardDescription>The Screening Room design system in both themes.</CardDescription>
-            </div>
-          </CardBody>
-        </Card>
-      </Link>
-    </div>
-    <div className="mt-10">
-      <CostDashboard />
-    </div>
-  </PlannedPage>
-);
 
 const movieRoute = getRouteApi('/movies/$movieId');
 
@@ -56,7 +12,7 @@ export function MovieLayout() {
   const title = useMovie(Number(movieId)).data?.title ?? cached;
   return (
     <div>
-      <div className="border-b border-border bg-surface-1/60 px-6 print:hidden lg:px-10">
+      <div className="border-b border-border bg-surface-1/60 px-4 sm:px-6 print:hidden lg:px-10">
         <div className="mx-auto flex max-w-[1800px] items-end gap-6">
           <p className="hidden py-3 font-display text-lg font-semibold lg:block">
             {title ?? `Movie #${movieId}`}

@@ -59,7 +59,7 @@ describe('App shell', () => {
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(router.state.location.pathname).toBe('/movies/2/report'));
     expect(
-      within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByText('Report'),
+      await within(screen.getByRole('navigation', { name: 'Breadcrumb' })).findByText('Report'),
     ).toBeInTheDocument();
   });
 

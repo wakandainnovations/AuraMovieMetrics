@@ -373,7 +373,7 @@ function Buttons() {
 function Inputs() {
   const [profile, setProfile] = useState<'fast' | 'standard' | 'deep'>('standard');
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Field id="g-path" label="Movie file" hint="Absolute path on this machine">
         <Input
           id="g-path"
@@ -570,12 +570,12 @@ function DataDisplay() {
           color="rgb(var(--emo-surprise))"
         />
       </Row>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Meter value={72} label="Engagement" showLabel />
         <Meter value={0.42} max={1} label="Analysis progress" showLabel color="rgb(var(--info))" />
         <Meter value={38} label="Song placement" showLabel color="rgb(var(--emo-tension))" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader>
             <div>
@@ -640,7 +640,7 @@ function People() {
 
 function States() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div className="space-y-3">
         <Skeleton className="h-36 w-full rounded-2xl" />
         <Skeleton className="h-4 w-3/4" />
@@ -727,7 +727,7 @@ function TableDemo() {
 
 function MotionDemo() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <dl className="space-y-1 text-sm">
         {Object.entries(MOTION.duration).map(([k, v]) => (
           <div key={k} className="flex justify-between">

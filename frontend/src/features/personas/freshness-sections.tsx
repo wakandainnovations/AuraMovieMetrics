@@ -102,7 +102,7 @@ export function FreshnessSection({ t }: { t: PersonaTraits }) {
           </tbody>
         </table>
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
           <h3 className="mb-1 text-sm font-medium text-ink">Does it predict anything?</h3>
           <ul className="space-y-1.5 text-xs text-ink-muted" aria-label="Freshness validation">

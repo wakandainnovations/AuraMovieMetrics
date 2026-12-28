@@ -1,6 +1,6 @@
-import { Plus, Search } from 'lucide-react';
+import { Menu, Plus, Search } from 'lucide-react';
 
-import { Button, Kbd, MOD } from '@/components/ui';
+import { Button, IconButton, Kbd, MOD } from '@/components/ui';
 import { useUiStore } from '@/lib/store';
 
 import { Breadcrumbs } from './breadcrumbs';
@@ -9,11 +9,19 @@ import { ThemeToggle } from './theme-toggle';
 
 export function TopBar() {
   const openCommand = useUiStore((s) => s.setCommandOpen);
+  const openMenu = useUiStore((s) => s.setMenuOpen);
   const openAnalyze = useUiStore((s) => s.setAnalyzeOpen);
   return (
-    <header className="glass sticky top-0 z-sticky flex h-16 items-center gap-4 border-b border-border px-6 lg:px-10">
+    <header className="glass sticky top-0 z-sticky flex h-16 items-center gap-2 border-b border-border px-4 md:gap-4 md:px-6 lg:px-10">
+      <IconButton
+        label="Open navigation"
+        className="-ml-2 md:hidden"
+        onClick={() => openMenu(true)}
+      >
+        <Menu />
+      </IconButton>
       <Breadcrumbs />
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         <button
           type="button"
           onClick={() => openCommand(true)}
@@ -25,8 +33,13 @@ export function TopBar() {
         </button>
         <JobIndicator />
         <ThemeToggle />
-        <Button variant="primary" size="sm" onClick={() => openAnalyze(true)}>
-          <Plus aria-hidden /> Analyze movie
+        <Button
+          variant="primary"
+          size="sm"
+          aria-label="Analyze movie"
+          onClick={() => openAnalyze(true)}
+        >
+          <Plus aria-hidden /> <span className="hidden sm:inline">Analyze movie</span>
         </Button>
       </div>
     </header>

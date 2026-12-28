@@ -98,7 +98,7 @@ export function ProfileSection({ t }: { t: PersonaTraits }) {
       }
     >
       <p className="text-sm text-ink">{p.summary}</p>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {(
           [
             ['Rewards', p.loves, ThumbsUp, 'text-ok'],
@@ -206,7 +206,7 @@ export function LikesSection({ t }: { t: PersonaTraits }) {
       id="likes"
       description="Ranked by the recency-weighted, shrunk difference from the base. Ratings and box office are separate targets."
     >
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {(['rating', 'hit'] as const).map((tgt) => (
           <div key={tgt} className="space-y-4">
             <h3 className="text-sm font-medium text-ink">
@@ -604,7 +604,7 @@ export function FormatSection({ t }: { t: PersonaTraits }) {
       id="format"
       description="Runtime, songs, certificate, remakes, festival timing and release clashes."
     >
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {blocks.map(([k, b]) => (
           <LevelTable key={k} levels={b.levels} label={b.label} />
         ))}
@@ -755,7 +755,7 @@ export function EmotionsSection({ t }: { t: PersonaTraits }) {
       id="emotions"
       description="Emotions in genuine posts, topic mix, and the liked / disliked aspects from film_audience_feedback."
     >
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div>
           <h3 className="mb-1 text-sm font-medium text-ink">Emotions</h3>
           <ul className="space-y-1 text-xs" aria-label="Emotions">
@@ -840,7 +840,7 @@ export function SegmentSection({
         {fmt(s.posts)} genuine opinion posts · net {s.status === 'ok' ? signed(s.net) : 'n/a'}{' '}
         (persona {signed(t.base.sentiment.weighted)}){s.rationale ? ` · ${s.rationale}` : ''}
       </p>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
           <h3 className="mb-1 text-sm font-medium text-ink">Genres</h3>
           {list(s.genres, (r) => r.genre, `${s.label} genres`)}
