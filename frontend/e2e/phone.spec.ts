@@ -25,7 +25,8 @@ for (const [path, heading] of PAGES) {
   test(`${path} fits a phone`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: heading }).first()).toBeVisible();
-    await page.waitForLoadState('networkidle').catch(() => undefined);
+    // Pages with a running job poll, so the network never goes quiet: a short wait is enough.
+    await page.waitForLoadState('networkidle', { timeout: 2_500 }).catch(() => undefined);
     const wide = await page.evaluate(() => {
       const w = document.documentElement.clientWidth;
       if (document.documentElement.scrollWidth <= w) return [];
