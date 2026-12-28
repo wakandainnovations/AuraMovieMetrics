@@ -367,6 +367,13 @@ Screening Room pieces:
 Later prompts add tracks with `registerTrack()`, rail panels with `registerPanel()` and video
 overlays with `registerOverlay()`. They do not edit the page.
 
+### Synced players (P27)
+
+`features/studio/players.tsx` plays two to four clips on one clock: one play button, one seek bar
+(arrow keys work on it), and sound from one clip at a time. Clips line up on their start or on their
+key moment, so the time can read as minus. Each clip carries its comparison-series mark (3a), and
+the engagement chart below uses the same one. Used for takes and for a clip beside its reference.
+
 ## 9. Themes
 
 Dark is the default and light is the alternative, toggled in the top bar or the ⌘K palette and

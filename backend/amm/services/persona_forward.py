@@ -230,7 +230,7 @@ def _analysed(lens: Lens, films: Sequence[Upcoming]) -> dict[str, Subject]:
     """The upcoming films we have watched: rated with everything the analysis measured."""
     out: dict[str, Subject] = {}
     with lens.sf() as s:
-        movies = list(s.scalars(select(Movie).order_by(Movie.id)))
+        movies = list(s.scalars(select(Movie).where(Movie.kind == "film").order_by(Movie.id)))
         for u in films:
             for m in movies:
                 entity = ((m.social or {}).get("match") or {}).get("entity_name")

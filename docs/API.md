@@ -1263,3 +1263,42 @@ model_version, earlier_predictions, segments[], terms[], drivers[]}`. `error` is
 CLI: `amm persona predict [--persona tamil] [--no-llm]`, `amm persona score [--no-sync]`,
 `amm persona track-record <id>`, `amm persona fit --include-forward` (a proposal only: it refuses
 `--activate`).
+
+## Director Studio (P27)
+
+Takes, songs and score cues of a film in production, scored against reference scenes. A clip is a
+`movies` row with `kind = 'clip'` plus a `studio_clips` row, so jobs, media, faces and series work
+with its `movie_id`; film lists, personas, training data and tuning leave clips out. Rules:
+`taxonomy/studio.yaml`. Validation errors are 422 with the field name in `loc`.
+
+### GET /api/studio/meta
+`scene_types[]` {id, label, rubric}, `song_types[]`, `emotions[]`, `roles[]`, `limits` {min_s, max_s,
+upload_max_bytes, video_ext[], audio_ext[]}.
+
+### GET|POST /api/studio/projects · GET|PATCH|DELETE /api/studio/projects/{id}
+Body: `title`, `language`, `notes`, `cast[]` {person_id?, name, character, role}. GET by id adds
+`items[]` (clip cards). DELETE answers 409 while the project has clips.
+
+### POST /api/studio/uploads?name=take1.mov
+Raw file as the body → `{path, name, bytes}` under `$AMM_DATA_DIR/_studio/uploads`. Use `path` as a
+clip's `source_path`. Only these copies are ever deleted with a clip.
+
+### POST /api/studio/projects/{id}/clips
+`{source_path, content: scene|song|bgm, scene_type, scene_name, intended_emotion, notes}` → 201 clip
+card with its `job`. Clips with the same `scene_name` are takes. Audio files take `song` or `bgm`.
+
+### GET|PATCH|DELETE /api/studio/clips/{id} · POST /api/studio/clips/{id}/rerun
+GET adds `review`: `overall`, `groups[]` {kind, score, percentile, refs {basis hits | benchmarks |
+library | none, n, films, thin}, criteria[] (+ `ref_median`, `percentile`, `n_refs`), closest[]
+(+ `play_url`)}, `findings[]`, `key_moment`, `curve`, `drops`, `reads_as`, `assumptions`, `feedback`
+{source llm | rules, summary, items[] {kind, title, text, fix, t, end_s}}; and `cast_stale`, `takes[]`.
+PATCH re-runs only what the change affects. Rerun body: `{what: review|cast|all}`.
+
+### GET|POST /api/studio/clips/{id}/faces
+Face clusters and the project's cast; POST `{cluster, person_id | null}` names a face and re-reviews
+the clip. Several faces can be named in a row. 409 while the clip's faces are still being found.
+
+### GET /api/studio/compare?clips=1,2[,3,4]
+`criteria[]` {group, id, values {clip id: {value, score, percentile, detail}}, best, spread}, `marks`
+(score on the `shared` criteria only), `recommendation` {clip_id or null when too close, margin, text,
+reasons[], cautions[]}. 409 until every clip has a review; 422 for mixed scene types.

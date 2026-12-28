@@ -152,24 +152,14 @@ class AudienceModelStage(Stage):
         ctx.progress(0.05, "loading signals")
         inp = self._inputs(ctx, cfg)
         g = am.make_grid(inp, cfg.step_s)
-        p = self._params(cfg)
+        p = self.params(cfg)
 
-        ctx.progress(0.3, "features")
-        f, missing = am.features(inp, g, cfg.onset_tau_s)
-        over = am.overrun_series(inp, g, tax.norm, p)
-        ctx.progress(0.45, "engagement dynamics")
-        d = am.dynamics(f, over, g, p, inp.interval_end)
-        f["low_attention"] = 1.0 - d.attention
-        f["fatigue"] = d.fatigue
-        f["overrun"] = over
-        f["failed_comedy"] = f["comedy_scene"] * (
-            1 - np.maximum(f["humor_line"], f["laughter_event"])
-        )
+        ctx.progress(0.3, "features, engagement dynamics, reactions, induced emotion")
+        sim = am.simulate(inp, g, p, tax, families)
+        f, missing, d, rx, markers, ind = (
+            sim.features, sim.missing, sim.dynamics, sim.reactions, sim.markers, sim.induced
+        )  # fmt: skip
         ctx.check_cancelled()
-        ctx.progress(0.6, "reactions + induced emotion")
-        rx = am.reactions(f, tax)
-        markers = am.reaction_markers(rx, f, g, tax, inp)
-        ind = am.induced(inp, g, f, rx, families, tax)
 
         story = np.ones(g.n, dtype=bool)
         for k, sc in enumerate(inp.scenes):
@@ -233,7 +223,7 @@ class AudienceModelStage(Stage):
 
     # -- inputs -------------------------------------------------------------------------------
     @staticmethod
-    def _params(cfg: AudienceConfig) -> am.Params:
+    def params(cfg: AudienceConfig) -> am.Params:
         from amm.services.tuning import active_weights
 
         d = cfg.model_dump()
@@ -258,7 +248,7 @@ class AudienceModelStage(Stage):
         mid = ctx.movie.id
         with ctx.db() as s:
             scenes = [
-                self._scene(r)
+                self.scene_in(r)
                 for r in s.scalars(select(Scene).where(Scene.movie_id == mid).order_by(Scene.idx))
             ]
             lines = []
@@ -327,7 +317,7 @@ class AudienceModelStage(Stage):
         )
 
     @staticmethod
-    def _scene(r: Scene) -> am.SceneIn:
+    def scene_in(r: Scene) -> am.SceneIn:
         types: dict[str, float] = {}
         for t in r.scene_types or []:
             if isinstance(t, dict) and t.get("type"):
@@ -363,23 +353,9 @@ class AudienceModelStage(Stage):
         model = str(z["model"]) if "model" in z.files else ""
         if "shot_mean" not in z.files or "color" in model:
             return None
-        e = z["shot_mean"].astype(np.float64)
-        if e.shape[0] != len(shots):
+        if z["shot_mean"].shape[0] != len(shots):
             return None
-        e /= np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9)
-        starts = np.asarray([a for _, a, _ in shots])
-        dist = np.zeros(len(shots))
-        j0 = 0
-        for i, (_, a, _) in enumerate(shots):
-            while starts[j0] < a - window_s:
-                j0 += 1
-            if j0 >= i:
-                continue
-            m = e[j0:i].mean(0)
-            m /= max(float(np.linalg.norm(m)), 1e-9)
-            dist[i] = 1.0 - float(e[i] @ m)
-        nov = am.rel(dist, 50, 98)
-        return [(a, b, float(v)) for (_, a, b), v in zip(shots, nov, strict=True) if v > 0]
+        return am.shot_novelty(z["shot_mean"], [(a, b) for _, a, b in shots], window_s)
 
     # -- outputs ------------------------------------------------------------------------------
     def _write(

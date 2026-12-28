@@ -18,7 +18,7 @@ import { ComparePage } from '@/features/compare/compare-page';
 import { validateCompareSearch } from '@/features/compare/search';
 import { FeaturesPage } from '@/features/predictor/features-page';
 import { OutlookPage } from '@/features/outlook/outlook-page';
-import { MovieLayout, NotFoundPage, SettingsPage, StudioPage } from '@/pages/planned-pages';
+import { MovieLayout, NotFoundPage, SettingsPage } from '@/pages/planned-pages';
 import { CastCrewPage } from '@/features/credits/cast-page';
 import { ReportPage } from '@/features/report/report-page';
 import { validateScenesSearch } from '@/features/scenes/scene-filters';
@@ -28,6 +28,10 @@ import { ValidationPage } from '@/features/validation/validation-page';
 import { PersonaPage } from '@/features/personas/persona-page';
 import { PersonasPage } from '@/features/personas/personas-page';
 import { validatePersonaSearch } from '@/features/personas/search';
+import { ClipPage } from '@/features/studio/clip-page';
+import { validateStudioSearch, validateTakesSearch } from '@/features/studio/search';
+import { StudioPage } from '@/features/studio/studio-page';
+import { TakesPage } from '@/features/studio/takes-page';
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -122,7 +126,26 @@ export const routeTree = rootRoute.addChildren([
     validateSearch: validateCompareSearch,
     staticData: { crumb: 'Compare' },
   }),
-  route('/studio', 'Director Studio', StudioPage),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/studio',
+    component: StudioPage,
+    validateSearch: validateStudioSearch,
+    staticData: { crumb: 'Director Studio' },
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/studio/compare',
+    component: TakesPage,
+    validateSearch: validateTakesSearch,
+    staticData: { crumb: 'Compare takes' },
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/studio/clips/$clipId',
+    component: ClipPage,
+    staticData: { crumb: 'Clip' },
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/validation',

@@ -907,3 +907,51 @@ def scene_audience(
         "sources": src,
         "rationale": "; ".join(bits),
     }
+
+
+# --------------------------------------------------------------------------------------------
+# the whole model on one set of inputs (a film, or one scene on its own: P27)
+# --------------------------------------------------------------------------------------------
+@dataclass
+class Simulation:
+    features: dict[str, np.ndarray]
+    missing: dict[str, str]
+    dynamics: Dynamics
+    reactions: dict[str, np.ndarray]
+    markers: list[dict[str, Any]]
+    induced: Induced
+
+
+def simulate(inp: Inputs, g: Grid, p: Params, tax: Any, families: list[str]) -> Simulation:
+    f, missing = features(inp, g, p.onset_tau_s)
+    over = overrun_series(inp, g, tax.norm, p)
+    d = dynamics(f, over, g, p, inp.interval_end)
+    f["low_attention"] = 1.0 - d.attention
+    f["fatigue"] = d.fatigue
+    f["overrun"] = over
+    f["failed_comedy"] = f["comedy_scene"] * (1 - np.maximum(f["humor_line"], f["laughter_event"]))
+    rx = reactions(f, tax)
+    markers = reaction_markers(rx, f, g, tax, inp)
+    return Simulation(f, missing, d, rx, markers, induced(inp, g, f, rx, families, tax))
+
+
+def shot_novelty(
+    emb: np.ndarray, spans: list[tuple[float, float]], window_s: float
+) -> list[tuple[float, float, float]]:
+    """(start, end, novelty): each shot's cosine distance to the mean of the shots of the last
+    `window_s`, ramped over the given shots (p50 → p98)."""
+    e = emb.astype(np.float64)
+    e = e / np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9)
+    starts = np.asarray([a for a, _ in spans])
+    dist = np.zeros(len(spans))
+    j0 = 0
+    for i, (a, _) in enumerate(spans):
+        while starts[j0] < a - window_s:
+            j0 += 1
+        if j0 >= i:
+            continue
+        m = e[j0:i].mean(0)
+        m /= max(float(np.linalg.norm(m)), 1e-9)
+        dist[i] = 1.0 - float(e[i] @ m)
+    nov = rel(dist, 50, 98)
+    return [(a, b, float(v)) for (a, b), v in zip(spans, nov, strict=True) if v > 0]

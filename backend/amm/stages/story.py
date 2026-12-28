@@ -93,6 +93,9 @@ class SceneUnderstandingStage(Stage):
     def fingerprint_inputs(cls) -> dict[str, str]:
         return _llm.fingerprint("scene_understanding")
 
+    def evidence(self, ctx: StageContext) -> FilmEvidence:
+        return _evidence(ctx, ctx.upstream["cinematography"].get("letterbox"))
+
     def run(self, ctx: StageContext) -> dict[str, Any]:
         cfg: SceneUnderstandingConfig = ctx.config
         if _llm.resolve(cfg.provider) == "none":
@@ -100,7 +103,7 @@ class SceneUnderstandingStage(Stage):
         scfg = su_config(cfg)
         prompt = _llm.prompt("scene_understanding")
         provider = _llm.make_provider(cfg, su.PURPOSE)
-        ev = _evidence(ctx, ctx.upstream["cinematography"].get("letterbox"))
+        ev = self.evidence(ctx)
         n = len(ev.scenes)
         cost = {"usd": 0.0, "live": 0}
 

@@ -1,0 +1,144 @@
+# Director Studio (P27): what a clip is compared with, the extra criteria a clip is scored on, and
+# the wording of the rule-based advice. Bump `version` when you change it: cached measurements of
+# the reference scenes are keyed by this file's hash.
+version: "1.1.0"
+
+limits:
+  min_s: 3
+  max_s: 1200                 # a clip, not a film: longer files belong in the Library
+  upload_max_bytes: 8589934592
+  video_ext: [mp4, mov, mkv, avi, webm, m4v, mxf, ts, mts]
+  audio_ext: [wav, mp3, m4a, aac, flac, ogg, opus, aif, aiff]
+
+song_types: [song, item_number]
+
+# The role a declared scene type is about, and the role its music is taken to belong to.
+key_role:
+  hero_intro: hero
+  hero_buildup: hero
+  villain_intro: villain
+  villain_buildup: villain
+  heroine_intro: heroine
+theme_role:
+  hero_intro: hero
+  hero_buildup: hero
+  villain_intro: villain
+  villain_buildup: villain
+  heroine_intro: romance
+  romance: romance
+  comedy_track: comedy
+  emotional_breakdown: sad
+  family_sentiment: sad
+  fight: tension
+  chase: tension
+  climax: tension
+  pre_climax: tension
+  twist_reveal: tension
+
+benchmark:
+  min_type_confidence: 0.5    # a film scene is a reference for a type from this confidence
+  min_scene_s: 10
+  min_cue_s: 10               # shorter score cues are stings, not references for an intro cue
+  min_refs: 3                 # a tier with fewer scenes of the type falls through to the next one
+  thin_refs: 8                # below this many the percentiles are marked as thin
+  max_refs: 60
+  closest: 3
+  min_shared: 0.5             # share of the criteria two scenes must both have to be compared
+
+# A clip has no place in the film yet.
+skip_signals: [position]
+# A clip's own drop_sync criterion checks the reveal, so this one only claims that the theme drops.
+relabel:
+  theme_drop: Theme drops in the scene
+
+# Criteria added to the scene rubric (taxonomy/rubrics) for clips and their reference scenes.
+timing:
+  - id: drop_sync
+    label: BGM drop on the reveal
+    signal: drop_sync_s
+    weight: 1.0
+    mode: down
+    target: [0.3, 3.0]
+    types: [hero_intro, villain_intro, heroine_intro]
+    why: The music should hit when the face does; a late drop reads as a mistake.
+  - id: line_clarity
+    label: Key lines are clear
+    signal: line_clarity
+    weight: 0.8
+    mode: up
+    target: [0.3, 0.8]
+    types: []                 # every type
+    why: A punch line that is buried under the music gets no whistle.
+
+# For scene types without a rubric.
+generic:
+  - {id: engagement, label: Mean engagement, signal: engagement, params: {stat: mean}, weight: 1.0, mode: up, target: [40, 70], why: The scene has to hold attention.}
+  - {id: peak, label: Peak engagement, signal: engagement, params: {stat: p90}, weight: 0.8, mode: up, target: [50, 80], why: A scene needs one moment people remember.}
+  - {id: drop_risk, label: Low drop risk, signal: drop_risk_share, weight: 0.8, mode: down, target: [0.1, 0.45], why: Audiences check phones when nothing changes.}
+  - {id: induced, label: Emotion reaches the audience, signal: induced_intensity, weight: 0.8, mode: up, target: [15, 55], why: What the characters feel must be felt in the seats.}
+  - {id: aesthetic, label: Visual polish, signal: aesthetic, weight: 0.5, mode: up, target: [4.0, 6.0], why: The images carry the scene when the dialogue rests.}
+
+# A background-score cue on its own (audio only), against the cues of the reference scenes.
+bgm:
+  - {id: first_drop, label: Time to the first drop, signal: cue_first_drop_s, weight: 0.8, mode: range, target: [4, 30], tolerance: 25, why: "A short build makes the drop land; a long wait loses the room."}
+  - {id: drop_rise, label: Size of the drop, signal: cue_drop_rise, weight: 1.0, mode: up, target: [0.3, 0.7], why: The jump in energy is what makes people whistle.}
+  - {id: build, label: Build-up, signal: cue_build_db, weight: 0.8, mode: up, target: [2, 12], why: The cue should grow from its opening to its peak.}
+  - {id: peak_energy, label: Peak energy, signal: cue_peak_energy, weight: 0.8, mode: up, target: [0.4, 0.85], why: An intro cue has to fill a theatre.}
+  - {id: loudness_jump, label: Loudest jump, signal: loudness_jump_db, weight: 0.6, mode: up, target: [3, 10], why: Contrast is felt more than loudness.}
+  - {id: mood, label: Mood fits the scene type, signal: cue_mood_fit, weight: 1.0, mode: up, target: [0.15, 0.5], why: The score tells the audience what to feel.}
+bgm_moods:                    # moods (audio.yaml bgm_moods) that suit a scene type
+  hero_intro: [heroic, action]
+  hero_buildup: [heroic, action, tense]
+  villain_intro: [tense, scary, action]
+  villain_buildup: [tense, scary]
+  heroine_intro: [romantic, happy, calm]
+  romance: [romantic, calm]
+  comedy_track: [comic, happy]
+  emotional_breakdown: [sad]
+  family_sentiment: [sad, calm]
+  fight: [action, tense, heroic]
+  chase: [action, tense]
+  climax: [action, heroic, tense]
+  twist_reveal: [tense, scary]
+
+# How the parts of a review combine into its one score.
+group_weights: {scene: 0.4, song: 0.6, bgm: 1.0}
+song_subscores: [audio, lyrics, video]    # placement needs the film
+
+findings:
+  weak_score: 45              # a criterion at or below this score, or…
+  weak_percentile: 25         # …this percentile with enough references, needs work
+  strong_score: 75
+  strong_percentile: 70
+  sync_ok_s: 0.5              # a drop this close to the reveal is on it
+  sync_window_s: 10           # a drop further away belongs to another moment
+  min_reveal_s: 1.0           # a face on screen from before this is not a reveal
+  key_line_impact: 0.5        # a line this strong is a key line
+  masked_below: 0.5           # …and is masked below this clarity
+  intent_min_share: 0.2       # the intended emotion should be at least this much of the mix
+  long_shot_s: 6
+  max_items: 8
+
+compare:
+  tie_margin: 3.0             # overall scores closer than this are too close to call
+  min_gap: 10                 # a criterion differing by this much is worth a reason
+  max_reasons: 4
+
+advice:                       # rule-based fixes by criterion id (the LLM words them when it is on)
+  reveal_delay: Hold the face back longer, or cut to it sooner, so the reveal comes inside the range.
+  low_angle: Shoot or choose more low-angle set-ups around the reveal.
+  slow_motion: Overcrank the walk or the first strike.
+  hero_shots: Add a framed hero pose and hold it.
+  theme_drop: Bring the theme in with a clear drop on the reveal.
+  drop_sync: Slide the music so the drop hits the reveal.
+  line_clarity: Duck the music under the line, or move the line into a gap.
+  crowd_reaction: Add on-screen people reacting.
+  punch_line: Give the reveal a line that can be quoted.
+  whistle: Put the drop, the pose and the line closer together.
+  engagement: Tighten the slowest stretch.
+  drop_risk: Trim or break up the marked stretch.
+  cut_rate: Adjust the cutting pace towards the reference scenes.
+  first_drop: Move the first drop into the range.
+  drop_rise: Thin the arrangement right before the drop so it hits harder.
+  build: Start smaller and grow.
+  mood: Re-voice the cue towards the mood of the scene.

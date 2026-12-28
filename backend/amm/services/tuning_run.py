@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from amm.core.config import Settings
 from amm.core.storage import movie_dir
-from amm.db.models import Annotation, ModelVersion, Scene, ValidationResult
+from amm.db.models import Annotation, ModelVersion, Movie, Scene, ValidationResult
 from amm.services import tuning as tu
 
 KINDS = ("scene_emotion", "audience_stimulus")
@@ -82,7 +82,8 @@ def gather(session: Session, settings: Settings, tax: Any) -> dict[str, list[tu.
             select(Annotation).where(Annotation.target_type.in_(("scene_emotion", "scene_score")))
         )
     )
-    movies |= {a.movie_id for a in anns}
+    films = set(session.scalars(select(Movie.id).where(Movie.kind == "film")))
+    movies = (movies | {a.movie_id for a in anns}) & films  # P27 clips have no film to rank in
     out: dict[str, list[tu.Sample]] = {k: [] for k in KINDS}
     for mid in sorted(movies):
         scenes = list(

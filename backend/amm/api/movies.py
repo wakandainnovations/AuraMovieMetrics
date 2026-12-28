@@ -132,6 +132,7 @@ def list_movies(
         select(Movie, card.c.rating, card.c.verdict, card.c.top_emotions, active.c.progress)
         .outerjoin(card, card.c.movie_id == Movie.id)
         .outerjoin(active, active.c.movie_id == Movie.id)
+        .where(Movie.kind == "film")
     )
     if q and q.strip():
         pat = f"%{q.strip()}%"
@@ -154,8 +155,12 @@ def list_movies(
     stmt = stmt.order_by(nulls_last(key.asc() if direction == "asc" else key.desc()), Movie.id)
     rows = session.execute(stmt).all()
     items = [summary(m, r, v, e, p) for m, r, v, e, p in rows]
-    langs = session.scalars(select(func.unnest(Movie.languages)).distinct()).all()
-    years = session.scalars(select(Movie.year).where(Movie.year.is_not(None)).distinct()).all()
+    langs = session.scalars(
+        select(func.unnest(Movie.languages)).where(Movie.kind == "film").distinct()
+    ).all()
+    years = session.scalars(
+        select(Movie.year).where(Movie.year.is_not(None), Movie.kind == "film").distinct()
+    ).all()
     return {
         "items": items,
         "total": len(items),

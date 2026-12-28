@@ -24,6 +24,7 @@ from amm.api import (
     screening,
     songs,
     speakers,
+    studio,
     timeline,
     transcript,
     validation,
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(outlook.router, prefix="/api")
     app.include_router(personas.router, prefix="/api")
     app.include_router(archetypes.router, prefix="/api")
+    app.include_router(studio.router, prefix="/api")
     return app
 
 
