@@ -11,7 +11,7 @@ Start with `make doctor`, or **Settings** in the app. Both say what is missing a
 | Database: tables are not created yet | `make migrate` |
 | `pgvector not installed` | Nothing: it is optional and only speeds up similarity searches |
 | The page is empty, "Couldn't load the library" | The API is not running: `make dev`, and look at its output |
-| Port 8090 or 5180 is in use | Another copy is running. Stop it, or set `AMM_PORT` in `.env` |
+| Port 8090 or 5180 is in use | Another copy is running. Stop it, or set `AMM_PORT` (API) or `AMM_WEB_PORT` (app) in `.env` |
 | A model download fails | Press **Try again** in Settings, or `cd backend && uv run amm models download ID`. Behind a proxy, set `HTTPS_PROXY`. Weights can also be copied into `AMM_MODEL_DIR` |
 
 ## An analysis
