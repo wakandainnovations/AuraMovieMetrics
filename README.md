@@ -68,7 +68,19 @@ Your movie files are only ever read, never changed or moved.
 
 ## How long a film takes
 
-@@TIMES@@
+Measured on an Apple M1 Pro with 16 GB, other programs open. 1× is the length of the film.
+
+| Profile | Time | Disk per hour of film | Measured on |
+|---|---|---|---|
+| Fast | 0.44× | 1.9 GB | An English film of 96 min, no language model |
+| Standard | 0.8× to 1.4× | 2.3 to 2.5 GB | The same film with Claude; a Tamil film of 132 min, full of dialogue (in two parts) |
+| Deep | about 2× | more | Earlier runs, older code |
+
+- **Dialogue is what takes time**: speech recognition is the longest stage.
+- **Claude** cost $1.20 for the English film on standard. **A small local model** (Ollama) is free, but
+  added about half the film's length to a fast analysis.
+- **Fast is a preview.** It kept 90% of the words standard found, and its songs are less certain. Do
+  not use it for Tamil.
 
 The profile is chosen per film. Stages that finished are kept: a stopped or failed analysis resumes
 where it was, and changing one thing re-runs only what depends on it.

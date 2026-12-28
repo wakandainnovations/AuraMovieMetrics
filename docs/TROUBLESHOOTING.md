@@ -29,6 +29,7 @@ finished stages are kept.
 | out of memory | The stage already tried again with smaller batches. Close other programs, then Retry. Use the standard profile instead of deep |
 | the worker died 3 times during this stage | It stopped retrying so it would not loop. Look at the log of that stage. Usually memory: close other programs and Retry |
 | no video stream / not a playable video | The file is audio only or broken. Check that it plays in VLC |
+| Your credit balance is too low | The Claude account has no credit left. Add credit, then Retry. Or set `AMM_LLM_PROVIDER=none` (no written parts) or `ollama` in `.env`, restart `make dev`, then Retry |
 | budget reached | The language-model cap for this film. Raise it on the film's **Analysis** page, then Retry |
 
 **The computer slept or the worker was stopped.** Start `make dev` again. The job resumes within a
@@ -56,6 +57,7 @@ stages are kept. Add `--refresh-upstream` to `amm rerun` to run them again too, 
 | "damaged parts of the sound are silent" | The file has broken stretches. Times after them are still right; a better copy gives better results |
 | "The file ends early" | An incomplete copy or download. Only the part that plays is analysed |
 | Two people speaking are taken for one | Set `HF_TOKEN` for the more exact speaker model, or correct lines in the transcript |
+| Fewer or shorter songs than expected on the fast profile | Its sound split is rough, so a song needs words that were recognised. Songs without words are found on standard |
 | No summary, no written report | No language model is set up, or its budget ran out |
 
 ## Starting clean

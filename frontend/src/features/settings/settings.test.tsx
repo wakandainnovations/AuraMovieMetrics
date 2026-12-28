@@ -88,7 +88,7 @@ describe('Analyze dialog: what the file holds', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Analyze a movie' });
     await userEvent.type(within(dialog).getByLabelText('Movie file'), '/f/Nila.HDR.Dual.mkv');
     expect(await within(dialog).findByText(/HDR10 \(PQ\) picture/)).toBeInTheDocument();
-    expect(within(dialog).getByText('≈ 3h 27m')).toBeInTheDocument(); // standard, 1.5×
+    expect(within(dialog).getByText('≈ 3h 13m')).toBeInTheDocument(); // standard, 1.4×
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'Audio track' }));
     await userEvent.click(await screen.findByRole('option', { name: 'hin · stereo' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Start analysis' }));

@@ -38,7 +38,7 @@
 | P26d | Training data for a future rating model | ✅ done, 1 of 100 films captured | 2026-12-24 | branch `p26d-training-data` → main |
 | P26e | Learn from every watched film: Whistle misses and audience summaries | ✅ done, 2 films learned from | 2026-12-25 | branch `p26e-learn-from-watched` → main |
 | P27 | Director Studio (was P20) | ⚠️ done, no hit films in the benchmark library yet | 2026-12-28 | branch `p27-director-studio` → main |
-| P28 | Hardening & polish (was P21) | 🟨 in progress, not merged | 2026-12-28 | branch `p28-hardening` |
+| P28 | Hardening & polish (was P21) | ✅ done: **v1.0 complete** | 2026-12-29 | branch `p28-hardening` → main |
 
 Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (see notes)
 
@@ -343,33 +343,69 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-28 | **Scheduled persona work waits for films** (and for a first film to exist), a day at most | On a new installation the first film sat behind a persona rebuild of up to 15 minutes |
 | 2026-12-28 | The job log warns when the machine is short of memory | With other programs open, transcription crawled about ten times slower with no error to see |
 | 2026-12-28 | `docs/openapi.json` is exported from the code; tests hold it, API.md and the frontend's mock API together | Three descriptions of one API drift apart |
+| 2026-12-29 | **With approximate stems (`fast`), speech and lyrics are read from the mix**, less the sung stretches (`lyrics_audio`, the `dialogue` stem) | The quick split muffles voices: Whisper kept 30–78% of the words of five stretches, against 88–99% from the mix |
+| 2026-12-29 | **With approximate stems a song needs recognised sung words** | Score leaks into the quick vocals stem: 11 false songs in a horror film. Switching the "music + vocals = singing" rule off instead lost every real Tamil song |
+| 2026-12-29 | `fast` looks for dancing only in the songs that are kept (`song_video` poses them) | Most of the pose time went to stretches that were not songs. Songs there are told apart as performance or background by faces alone |
+| 2026-12-29 | `AMM_LLM_PROVIDER` decides for every stage; no key and no Ollama model means those parts are skipped | Stages chose for themselves, so a film failed when the Claude account ran out of credit |
+| 2026-12-29 | Tests hide the keys of `.env` and use no local model (`tests/conftest.py`); `AMM_LLM_RECORD=1` is the exception | `test_cli` ran a real analysis with the real Claude key, on every run |
 
 ## Hand-off notes (latest first)
 
-### P28 — Hardening (in progress, 2026-12-28)
+### P28 — Hardening, v1.0 (2026-12-29)
 
 **Built**: odd formats, failure handling, overlapping stages, set-up checklist and Settings, phone
 layout, README, TROUBLESHOOTING, OpenAPI export with contract tests, `make ci`. See the decisions of
-2026-12-28.
+2026-12-28 and 29.
 
-**Full film 1**: *Night of the Living Dead* (1968, English, 95.9 min), `standard`, M1 Pro 16 GB, code
-`5c7f894`, isolated schema `amm_e2e_p28`. All stages finished.
+**Verify**: `make ci`; `/settings`; `scripts/ci.sh` lists the parts.
 
-- **4568 s = 0.79× runtime** (target 1.5×); stages add up to 5335 s, so overlap saved about 13 min.
-- Slowest: speech recognition 873 s, separation 777, active speaker 450, proxy 388, faces 377, scene
-  understanding 328, cinematography 318, shots 282, audio segmentation 281 (highest peak, 5.2 GB).
-- Disk 4.0 GB. Language model $1.20.
-- Tests and other programs ran at the same time: free memory fell to 1.05 GB and swap reached 18.9 GB,
-  so an idle machine should be faster. Only 38% of this film is speech; talkier films take longer.
+**Full films** (M1 Pro 16 GB, other programs open, separate schemas and data folders)
 
-**Left**
-- Accuracy spot-checks of film 1 (not done). Film 2, *Satyavan Savitri* (Tamil), was started as job 2.
-- Measure `fast` (target 0.5×), tune, and put measured times in the README (`@@TIMES@@` placeholder)
-  and `frontend/src/features/settings/profiles.ts` (still estimates).
-- `make ci` on the final code: the last full run failed on two type checks, since fixed.
-- Finish the fresh-clone test: setup, migrate, doctor and dev work; the short analysis was interrupted.
-- v1.0 with known issues and next steps (cloud GPU worker, multi-user auth via AuraService,
-  trailer alignment), merge to main, drop the schemas `amm_e2e_p28` and `amm_fresh_p28`.
+| | Film 1, `standard` | Film 1, `fast` | Film 2, `standard` |
+|---|---|---|---|
+| Film | *Night of the Living Dead*, English, 95.9 min | the same | *Satyavan Savitri*, Tamil, 132 min |
+| Time | 4568 s = **0.79×** (target 1.5×) | 2525 s = **0.44×** (target 0.5×) | about 11,300 s = **1.42×**, in two parts |
+| Language model | Claude, $1.20 | none | Claude, $0.56, until the credit ran out; then none |
+| Longest stages (s) | speech recognition 873, separation 777, active speaker 450, proxy 388, faces 377 | speech recognition 614, active speaker 389, proxy 354, separation 289, faces 199 | speech recognition 3890, active speaker 1845, Whisper translation 1156, separation 952, faces 645 |
+| Highest stage memory | 5.2 GB (audio segmentation) | 5.6 GB (the same) | 6.8 GB (audio segmentation) |
+| Swap in use, whole machine | up to 18.9 GB | up to 13.7 GB | up to 23 GB |
+| Disk | 4.0 GB | 3.1 GB | 5.0 GB |
+
+- `fast` before tuning: 0.96×, with a local Ollama model (about 2000 s of it) and 11 false songs.
+- No run of `fast` with Claude was made: the account had no credit. Expect some minutes more.
+
+**Accuracy spot-checks**
+- Film 1, `standard`: famous lines word for word; the six main characters with the right names and
+  actors; the plot summary is right (the model may know the film). Wrong: "Inc" and "Pittsburgh"
+  credited as actors, two stray Hindi lines. No human-made subtitles found, so no word error rate.
+- Film 1, `fast` against `standard`: 90% of its words found, 96% of the words match. One false song
+  (a newsreader over music, 51 s).
+- Film 2 against the stored `htdemucs_ft` analysis: shots 2250 = 2250, scenes 87 / 84, songs 5 / 4,
+  lines 2384 / 2374. Transcripts agree on 77% of the characters (mean of 20 s windows; median 85%);
+  mean confidence 0.628 / 0.633. So the lighter separation shows no clear harm to Tamil, but without a
+  checked transcript it is not proven equal.
+
+**Fresh clone**: setup, migrate, doctor, `make dev`, a 30 s clip and a whole film all finished from a
+clean clone following the README, on other ports and without keys. The model files were already on
+this machine, so a first download of everything was not timed.
+
+**Known issues in v1.0**
+- **Restart `make dev`**: the running worker has the old code.
+- When the Claude credit runs out, the film fails at that stage until Retry (docs/TROUBLESHOOTING.md).
+- `fast` is a preview: not for Tamil, and songs without recognised words are missed. Its songs were
+  tested on a whole film only in English.
+- Film 2 was not one continuous run and had no story stages; `deep` was not measured again.
+- Words such as "Inc" on credit cards can become people.
+- Memory is the limit on 16 GB: when the machine swaps, stages can run many times slower.
+- InsightFace and Essentia models are for non-commercial use only.
+- Without `HF_TOKEN`, speakers are told apart by the simpler wespeaker model.
+- No hit films in the benchmark library yet (P27).
+
+**Next steps**
+- Cloud GPU worker (the job queue is already in Postgres; media storage has to move).
+- Several users, with sign-in through AuraService.
+- Trailer alignment: where a trailer's shots sit in the film. Never an input to a rating.
+- A hand-checked Tamil transcript, to measure word error rate.
 
 ### P27 — Director Studio (2026-12-28)
 

@@ -14,8 +14,8 @@ export const PROFILE_FACTS: Record<
   standard: {
     label: 'Standard',
     blurb: 'Everything, at the usual density',
-    eta: '≈ 1.5× runtime',
-    realtime: 1.5,
+    eta: '≈ 0.8–1.4× runtime',
+    realtime: 1.4,
   },
   deep: {
     label: 'Deep',
