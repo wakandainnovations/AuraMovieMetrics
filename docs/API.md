@@ -5,13 +5,45 @@ shape: `{"detail": "message"}` or, for validation (422), `{"detail": [{"loc": [.
 
 Status: **everything below is live in FastAPI (P03)**: `backend/amm/api/{movies,jobs}.py`. The
 MSW mock (`frontend/src/mocks/handlers.ts`) mirrors the same contract for offline UI work and
-tests. It is **off by default** and turned on with `VITE_API_MOCKS=on` (Vitest and the Playwright
+tests. The machine-readable version is [`openapi.json`](openapi.json), exported by `make openapi`.
+Contract tests keep this page, the export, the backend and the mock in step. The mock is **off by default** and turned on with `VITE_API_MOCKS=on` (Vitest and the Playwright
 smoke tests always use it). Types: `frontend/src/lib/api/types.ts`.
 
 ## GET /api/health (P01)
 
 Versions, DB/migrations/pgvector, ffmpeg, device, disk, LLM provider, and which secrets are present
 (booleans only). See `frontend/src/lib/api/health.ts`.
+
+## Set-up (P28)
+
+### GET /api/setup
+
+The first-run checklist and every model.
+
+```json
+{ "ready": true, "complete": false, "downloading": false,
+  "items": [{ "id": "ffmpeg", "title": "ffmpeg", "required": true, "ok": true,
+              "detail": "Version 9.1", "fix": null }],
+  "models": [{ "id": "panns", "title": "PANNs CNN14", "used_for": "Sound events…",
+               "licence": "CC BY 4.0 (weights), MIT (code)", "commercial": true, "size_mb": 327,
+               "profiles": ["fast", "standard", "deep"], "status": "missing",
+               "progress": null, "error": null }] }
+```
+
+`ready`: every required item (ffmpeg, database, disk) is ok. `complete`: everything except the
+optional Hugging Face token. `items[].fix` is what to run or change. Model `status`: `ready |
+missing | queued | downloading | failed`; `progress` (0–1) while downloading; `error` when failed.
+
+### POST /api/setup/models → 202 · DELETE /api/setup/models → 204
+
+`{"ids": ["panns"]}`, or `{"profile": "standard"}` for every missing model of a profile →
+`{"queued": [...]}`. One downloads at a time, in a child process; poll `GET /api/setup`. DELETE
+stops. 422 for an unknown id or profile, 507 when the disk is too full.
+
+### GET /api/setup/config
+
+`{paths: {data, models}, llm_provider, secrets_present, profiles: [{id, description}], pipeline:
+{parallel_stages, max_crashes}}`. Never a secret's value.
 
 ## GET /api/movies
 
@@ -56,7 +88,10 @@ languages), `year`, `sort` (`recent` (default) | `title` | `year` | `rating` | `
   "language_hint": "te", "tmdb_id": 1084736 }
 ```
 
-`language_hint` and `tmdb_id` are optional. Server rules (the mock implements them too):
+`language_hint`, `tmdb_id` and `audio_stream` (P28: the ffprobe index of the track to analyse) are
+optional. Without `audio_stream` the server picks the track in the hinted language, else the
+default one, else the first; commentary and audio description only when there is nothing else.
+A 422 can name `audio_stream` (no such track) or `disk` (not enough room). Server rules (the mock implements them too):
 `source_path` must be absolute, must exist and must be a video file. It is opened **read only**
 and is never modified or moved. `profile` ∈ fast/standard/deep, and `tmdb_id` is a positive
 integer. Errors are 422 with `loc: ["body", "<field>"]` (e.g. "File not found", "That is a
@@ -70,6 +105,13 @@ shows `detail` under the field with an "Open it" link.
 
 `201` → `{ "movie": MovieSummary, "job": Job }`. The movie starts as `queued`, and the job runs
 every registered stage with the chosen profile.
+
+### POST /api/movies/inspect (P28)
+
+`{source_path, language_hint?}` → what the file holds, before adding it; nothing is stored:
+`{title, duration_s, width, height, audio: [{index, label, language, channels, commentary}],
+picked_audio, notes: ["HDR10 (PQ) picture: …"], disk: {free_gb, need_gb: {fast, standard, deep}}}`.
+Same 422 on `source_path` as `POST /api/movies`.
 
 ## GET /api/movies/{id}
 
@@ -109,7 +151,8 @@ frame header (fast enough on localhost).
 
 `{ "stage": "proxy", "downstream": true }` → `201 Job` (kind `rerun_stage`, priority over new
 analyses). The named stage, plus everything downstream when `downstream` is true, runs even if
-it is up to date. Upstream stages run only if they are stale. If the movie already has an active
+it is up to date. Finished upstream stages are kept, even when their settings or code changed since
+(P28), so re-running one late stage takes minutes; `"refresh_upstream": true` runs those again too. If the movie already has an active
 job the response is `409 { detail, job_id }`. An unknown stage gives `422`.
 
 ## GET /api/jobs?status=active|all|queued|running|done|failed|cancelled&movie_id=&limit=
@@ -448,7 +491,7 @@ start_s, end_s, quality, thumb_url}]}`. Tiny unnamed clusters (`extra`) are hidd
 One cluster with all of its tracks (`tracks: [{track_id, start_s, end_s, quality, n, thumb_url}]`),
 for splitting.
 
-### GET /api/movies/{id}/faces/edits · POST → 201 · DELETE /{edit_id}
+### GET /api/movies/{id}/faces/edits · POST → 201 · DELETE /api/movies/{id}/faces/edits/{edit_id}
 
 Cluster corrections, saved as annotations (`target_type = face_cluster`, `field = identity`).
 Identity and characters are re-derived at once from the saved plans, with no models. Each edit
@@ -491,7 +534,7 @@ voice: {key, sim, second, rejected?}, coverage, offscreen, unresolved}`.
 
 `SpeakerPerson` = the transcript's `people` entry (dialogue metrics) plus the avatar fields.
 
-### GET /api/movies/{id}/speakers/edits · POST → 201 · DELETE /{edit_id}
+### GET /api/movies/{id}/speakers/edits · POST → 201 · DELETE /api/movies/{id}/speakers/edits/{edit_id}
 
 Reassign who is speaking, saved as annotations (`target_type = speaker`, `field = speaker`).
 The speakers and the characters (dialogue time feeds the lead ranking) are re-derived at once,
@@ -720,7 +763,7 @@ signal, params, value, target, mode: range|up|down, score, weight, detail, why}]
 rubric, memorability, drag (+flag), skippable, novelty (+basis library|film, nearest[])},
 engagement, audience_emotion, feedback[]}`.
 
-### GET · POST /api/movies/{id}/scores/feedback · DELETE /{fid}
+### GET · POST /api/movies/{id}/scores/feedback · DELETE /api/movies/{id}/scores/feedback/{fid}
 
 👍 / ✏️ on a score, stored as an annotation (`target_type: "scene_score"`). Body `{scene_idx,
 score, verdict: confirm | correct, value? (0–100, required for correct), note?}`; `score` is
@@ -774,7 +817,7 @@ confidence ≥ `min_confidence`) and P15 song starts. Moments of the same catego
 `merge_within_s` keep the stronger. The UI jumps to `t − preroll_s` (scene and song starts jump
 exactly).
 
-### GET · POST /api/movies/{id}/ratings · DELETE /{rid}
+### GET · POST /api/movies/{id}/ratings · DELETE /api/movies/{id}/ratings/{rid}
 Your own rating of a scene's emotion (feedback mode), stored as an annotation
 (`target_type: "scene_emotion"`, `field: "rating"`). One per scene: a second POST for the same
 scene replaces it. Body `{scene_idx, intensity (1–5), family, nuance?, note?}`; an unknown family
@@ -1194,7 +1237,8 @@ is `ok` or `not_ratable` with `why`; `differences` are the terms, widest spread 
 
 ### GET /api/personas/{id}/calibration
 The active weights, recent versions and their reports (leave-one-out errors, hype effect).
-`POST …/calibration/{version_id}/activate` and `POST …/calibration/rollback` switch them.
+`POST /api/personas/{id}/calibration/{version_id}/activate` and
+`POST /api/personas/{id}/calibration/rollback` switch them.
 
 ### Whistle: GET /api/whistle
 Whistle is whistle-site's audience score in percent; / 10 it is the film's real rating and the target

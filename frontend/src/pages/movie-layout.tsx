@@ -1,4 +1,5 @@
-import { Link, Outlet, getRouteApi } from '@tanstack/react-router';
+import { Link, Outlet, getRouteApi, useRouterState } from '@tanstack/react-router';
+import { useEffect, useRef } from 'react';
 
 import { MOVIE_TABS } from '@/app/nav';
 import { useMovie, useMovieTitle } from '@/lib/api';
@@ -10,6 +11,14 @@ export function MovieLayout() {
   const { movieId } = movieRoute.useParams();
   const cached = useMovieTitle(movieId);
   const title = useMovie(Number(movieId)).data?.title ?? cached;
+  const nav = useRef<HTMLElement>(null);
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => {
+    // on a phone the row of tabs scrolls: keep the current one in view
+    const el = nav.current;
+    const tab = el?.querySelector<HTMLElement>('[data-status=active]');
+    if (el && tab) el.scrollLeft = tab.offsetLeft - (el.clientWidth - tab.offsetWidth) / 2;
+  }, [path]);
   return (
     <div>
       <div className="border-b border-border bg-surface-1/60 px-4 sm:px-6 print:hidden lg:px-10">
@@ -17,7 +26,11 @@ export function MovieLayout() {
           <p className="hidden py-3 font-display text-lg font-semibold lg:block">
             {title ?? `Movie #${movieId}`}
           </p>
-          <nav aria-label="Movie sections" className="-mb-px flex gap-1 overflow-x-auto">
+          <nav
+            ref={nav}
+            aria-label="Movie sections"
+            className="relative -mb-px flex gap-1 overflow-x-auto"
+          >
             {MOVIE_TABS.map((t) => (
               <Link
                 key={t.to}

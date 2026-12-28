@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { PageHeader } from '@/components/layout/page-header';
+import { Page, PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui';
 import { fetchHealth, type Health } from '@/lib/api';
 
@@ -67,7 +67,7 @@ export function HealthPage() {
   const toggleDetails = () => setShowDetails((v) => !v);
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-8 lg:px-10">
+    <Page className="max-w-2xl">
       <PageHeader
         eyebrow="Settings"
         title="System health"
@@ -98,8 +98,10 @@ export function HealthPage() {
                     <span className={`w-4 font-mono ${l.cls}`} aria-label={l.label}>
                       {l.icon}
                     </span>
-                    <span className="w-28 font-medium">{r.name}</span>
-                    <span className="font-mono text-sm text-ink-muted">{r.detail}</span>
+                    <span className="w-24 shrink-0 font-medium">{r.name}</span>
+                    <span className="min-w-0 break-words font-mono text-sm text-ink-muted">
+                      {r.detail}
+                    </span>
                   </li>
                 );
               })}
@@ -122,6 +124,6 @@ export function HealthPage() {
           )}
         </div>
       </section>
-    </div>
+    </Page>
   );
 }

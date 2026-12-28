@@ -1,7 +1,30 @@
 # Features and data sources
 
-What AuraMovieMetrics reads from its sibling projects, how each source maps onto our targets, and
-the derived social features. Everything here is **read-only** on the other projects' tables.
+Three parts: what the software measures in a film, what it reads from its sibling projects (always
+**read-only**) and how that maps onto a film, and every feature exported to AuraPredictor.
+
+## What is measured (v1.0)
+
+Every score keeps its inputs and a short reason, shown in the app. The stage names are those of the
+Analysis page and `backend/amm/stages`.
+
+| Area | Measured | Stages | Where to see it |
+|---|---|---|---|
+| Structure | Shots, scenes, acts, interval, opening and end credits, sagging stretches | `shots`, `scenes`, `credit_regions`, `refine_scenes` | Screening Room, Scenes |
+| Sound | Dialogue, music and effects apart; speech, singing, silence; applause, gunfire and other events; loudness | `audio_separation`, `audio_segmentation`, `audio_events`, `audio_features` | Screening Room |
+| Score | Background-music cues, recurring themes, drops, mood | `bgm_cues` | Screening Room |
+| Words | Transcript with word times, language per line, English translation, who speaks, by name | `asr`, `diarization`, `translate`, `transcript_qc`, `active_speaker`, `speaker_identity` | Screening Room transcript |
+| People | Faces, screen time, characters and lead order, entrances, cast matched to credits | `faces`, `face_tracks`, `face_clusters`, `identity`, `characters`, `roles` | Cast & Crew |
+| Credits | Names read from the cards, matched to TMDB | `credits_ocr`, `credits_parse`, `tmdb_enrich` | Cast & Crew |
+| Emotion shown | From faces, voices and words, joined per person and moment | `facial_emotion`, `speech_emotion`, `text_emotion`, `emotion_fusion` | Screening Room |
+| Picture | Setting, crowd, weather, time of day; camera movement, slow motion, colour, framing; dance and fight energy | `visual_tags`, `cinematography`, `pose_energy` | Screening Room, Scenes |
+| Story | What happens in each scene, its type, stakes, comedy, twists; logline and synopsis; film archetypes | `scene_understanding`, `movie_synthesis`, `film_archetypes` | Report, Scenes |
+| Audience | Emotion felt, engagement and tension over time, peaks, drop-off risk | `audience_model` | Screening Room, Report |
+| Scores | Per scene (emotion, rubric, craft, memorability), per song (audio, lyrics, video, placement), and the film's rating with its parts and penalties | `scene_scores`, `songs_detect`, `song_*`, `movie_scorecard` | Report, Scenes, Songs |
+| Outlook | Expected rating for an audience, what works, what is missing, what to fix and what that is worth | on request, from the scorecard and a persona | Outlook, Personas |
+| Clips | One take, song or cue against reference scenes; two takes compared | the clip graph (`stages/clips.py`) | Director Studio |
+| Check | Reception of released films against the scores; the rating's miss against Whistle | `social_link`, `social_validation` | Validation, Outlook |
+| Export | The features below | `predictor_export` | Features |
 
 ## Social sources (P18)
 

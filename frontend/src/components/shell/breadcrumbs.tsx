@@ -2,12 +2,13 @@ import { Link, useMatches } from '@tanstack/react-router';
 import { ChevronRight } from 'lucide-react';
 import { Fragment } from 'react';
 
-import { useMovieTitle } from '@/lib/api';
+import { useMovie, useMovieTitle } from '@/lib/api';
 
 export function Breadcrumbs() {
   const matches = useMatches();
   const movieId = matches.map((m) => (m.params as { movieId?: string }).movieId).find(Boolean);
-  const movieTitle = useMovieTitle(movieId);
+  const cached = useMovieTitle(movieId);
+  const movieTitle = useMovie(movieId ? Number(movieId) : undefined).data?.title ?? cached;
 
   const raw = matches
     .filter((m) => m.staticData.crumb)

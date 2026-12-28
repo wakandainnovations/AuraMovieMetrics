@@ -212,7 +212,7 @@ function Hero({ d }: { d: ReportResponse }) {
         />
       )}
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-base via-base/85 to-base/40 print:hidden" />
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-end gap-8 px-6 pb-10 pt-16 lg:px-10 print:px-0 print:pt-2">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-end gap-6 px-4 pb-10 pt-10 sm:gap-8 sm:px-6 sm:pt-16 lg:px-10 print:px-0 print:pt-2">
         {m.poster_url ? (
           <img
             src={m.poster_url}
@@ -224,7 +224,7 @@ function Hero({ d }: { d: ReportResponse }) {
             <Film className="size-8 text-ink-subtle" aria-hidden />
           </div>
         )}
-        <div className="min-w-0 flex-1 space-y-3">
+        <div className="min-w-0 basis-full space-y-3 sm:flex-1 sm:basis-0">
           <p className="text-xs font-medium uppercase tracking-[0.18em] text-accent-fg">
             Movie report · Virtual audience
           </p>
@@ -254,7 +254,7 @@ function Hero({ d }: { d: ReportResponse }) {
             </Button>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-5 rounded-2xl border border-border bg-surface-1/80 p-5 backdrop-blur print:bg-transparent">
+        <div className="flex min-w-0 items-center gap-5 rounded-2xl border border-border bg-surface-1/80 p-5 lg:shrink-0 backdrop-blur print:bg-transparent">
           <ScoreRing
             value={r?.value ?? null}
             max={10}

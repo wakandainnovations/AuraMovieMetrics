@@ -1,6 +1,6 @@
 [project]
 name = "amm"
-version = "0.1.0"
+version = "1.0.0"
 description = "AuraMovieMetrics backend: a virtual audience that watches movies and measures them."
 requires-python = ">=3.11,<3.12"
 dependencies = [

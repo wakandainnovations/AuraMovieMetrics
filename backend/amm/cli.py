@@ -10,7 +10,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from amm.core.config import get_settings
+from amm.core.config import REPO_ROOT, get_settings
 from amm.core.logging import configure_logging
 
 app = typer.Typer(help="AuraMovieMetrics backend CLI.", no_args_is_help=True)
@@ -127,6 +127,17 @@ def analyze(
         console.print(
             f"[green]✓[/] movie #{sub.movie.id} “{sub.movie.title}” queued as job #{sub.job.id}"
         )
+
+
+@app.command("openapi")
+def openapi(
+    out: Path = typer.Option(REPO_ROOT / "docs" / "openapi.json", help="Where to write it."),
+) -> None:
+    """Export the API's OpenAPI document (docs/openapi.json; `make openapi`)."""
+    from amm.api.contract import openapi_text
+
+    out.write_text(openapi_text(), encoding="utf-8")
+    console.print(f"[green]✓[/] {out}")
 
 
 @models_app.command("list")
