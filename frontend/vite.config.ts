@@ -7,7 +7,10 @@ import { defineConfig, loadEnv } from 'vite';
 
 // Ports come from the repo's .env, like the backend's (only these two are read; nothing reaches the
 // browser bundle).
-const env = loadEnv('', fileURLToPath(new URL('..', import.meta.url)), ['AMM_PORT', 'AMM_WEB_PORT']);
+const env = loadEnv('', fileURLToPath(new URL('..', import.meta.url)), [
+  'AMM_PORT',
+  'AMM_WEB_PORT',
+]);
 const backend = process.env.AMM_BACKEND_URL ?? `http://127.0.0.1:${env.AMM_PORT || 8090}`;
 
 export default defineConfig({
