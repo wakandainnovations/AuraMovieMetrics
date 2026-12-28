@@ -26,7 +26,7 @@ from amm.ml import audio_io
 from amm.ml.active_speaker import (
     VIDEO_FPS,
     ASDUnavailable,
-    LightASD,
+    LightASDPair,
     face_crop,
     mfcc,
     mouth_motion_scores,
@@ -165,7 +165,7 @@ class ActiveSpeakerStage(Stage):
         shutil.rmtree(ctx.path(asd.PARTS_DIR), ignore_errors=True)
 
     # -- steps --------------------------------------------------------------------------------
-    def _load(self, ctx: StageContext, cfg: ActiveSpeakerConfig) -> tuple[LightASD | None, str]:
+    def _load(self, ctx: StageContext, cfg: ActiveSpeakerConfig) -> tuple[LightASDPair | None, str]:
         if cfg.backend == "heuristic":
             return None, "mouth_motion"
         from amm.core.config import get_settings
@@ -174,7 +174,7 @@ class ActiveSpeakerStage(Stage):
         ctx.progress(0.01, "loading Light-ASD")
         try:
             dev = resolve_device(cfg.device)
-            return LightASD(get_settings().amm_model_dir, dev, cfg.durations), "light_asd"
+            return LightASDPair(get_settings().amm_model_dir, dev, cfg.durations), "light_asd"
         except ASDUnavailable as exc:
             if cfg.backend == "light_asd":
                 raise NonRetryableError(str(exc)) from exc
@@ -185,7 +185,7 @@ class ActiveSpeakerStage(Stage):
         self,
         ctx: StageContext,
         cfg: ActiveSpeakerConfig,
-        model: LightASD | None,
+        model: LightASDPair | None,
         src: Path,
         stem: Path,
         w: int,
@@ -237,8 +237,9 @@ class ActiveSpeakerStage(Stage):
             raise
         got = k - k0  # frames actually decoded (the last frames of a film may be missing)
 
-        out = []
         info = audio_io.info(stem)
+        kept: list[tuple[int, np.ndarray, np.ndarray]] = []
+        items: list[tuple[np.ndarray, np.ndarray]] = []
         for seg, ft, _, crops in plan:
             n = int(np.clip(round(ft[-1] * VIDEO_FPS) - k0 + 1, 0, None))
             if got < n:  # truncate to what was decoded
@@ -246,18 +247,23 @@ class ActiveSpeakerStage(Stage):
                 ft, crops = ft[:keep], crops[:keep]
             if not len(ft):
                 continue
+            kept.append((seg.track, ft, crops))
             if model is not None:
-                a0 = ft[0]
-                audio = audio_io.read(stem, round(a0 * info.sample_rate),
+                audio = audio_io.read(stem, round(ft[0] * info.sample_rate),
                                       round((len(ft) / VIDEO_FPS + 0.05) * info.sample_rate),
                                       mono=True, sr_out=16000)  # fmt: skip
-                p = model.score(crops, mfcc(audio))
+                items.append((crops, mfcc(audio)))
+        scores = model.score_many(items) if model is not None else None
+        out = []
+        for i, (track, ft, crops) in enumerate(kept):
+            if scores is not None:
+                p = scores[i]
                 if np.isnan(p).all():
                     continue
                 p = np.where(np.isnan(p), np.nanmean(p), p)
             else:  # mouth motion x speech presence
                 p = mouth_motion_scores(crops) * (0.1 + 0.9 * asd.presence(self._speech, ft))
-            out.append((np.full(len(ft), seg.track, np.int32), ft, p.astype(np.float32)))
+            out.append((np.full(len(ft), track, np.int32), ft, p.astype(np.float32)))
         return out
 
     @staticmethod

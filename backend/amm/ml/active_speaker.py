@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import hashlib
 import math
+import threading
 import urllib.request
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -309,6 +311,45 @@ class LightASD:
 
     def close(self) -> None:
         self.net = None
+
+
+class LightASDPair:
+    """Scores segments on the GPU and the CPU at once. The model is so small that both run at the
+    same speed on Apple Silicon (~125 face-frames/s) and agree to 4 decimals, so sharing the
+    segments doubles the throughput. Without a GPU it is one CPU model."""
+
+    def __init__(self, model_dir: Path, device: str, durations: Sequence[int] = (1, 2, 4)) -> None:
+        devices = [device] if device == "cpu" else [device, "cpu"]
+        self.models = [LightASD(model_dir, d, durations) for d in devices]
+
+    def score_many(self, items: Sequence[tuple[np.ndarray, np.ndarray]]) -> list[np.ndarray]:
+        """`score` for every (crops, mfcc), in order. The first model runs on this thread."""
+        out: list[np.ndarray | None] = [None] * len(items)
+        # longest first, so neither model is left with one long segment at the end
+        todo = sorted(range(len(items)), key=lambda i: len(items[i][0]))
+        lock = threading.Lock()
+
+        def work(model: LightASD) -> None:
+            while True:
+                with lock:
+                    if not todo:
+                        return
+                    i = todo.pop()
+                out[i] = model.score(*items[i])
+
+        if len(self.models) == 1 or len(items) < 2:
+            work(self.models[0])
+        else:
+            with ThreadPoolExecutor(len(self.models) - 1) as pool:
+                jobs = [pool.submit(work, m) for m in self.models[1:]]
+                work(self.models[0])
+                for j in jobs:
+                    j.result()
+        return [x for x in out if x is not None]
+
+    def close(self) -> None:
+        for m in self.models:
+            m.close()
 
 
 # --------------------------------------------------------------------------------------------

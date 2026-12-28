@@ -200,7 +200,8 @@ stages:
   # --- P06: audio_separation → audio_segmentation → audio_events / audio_features → bgm_cues ----
   audio_separation:
     backend: demucs           # demucs | hpss (weight-free approximation: tests, offline, fast profile)
-    model: htdemucs_ft        # bag of 4 fine-tuned HTDemucs (~3.5× realtime on MPS; htdemucs ≈ 4× faster)
+    model: htdemucs           # 11.6× realtime on MPS; the deep profile's htdemucs_ft (a bag of 4) 2.9×,
+                              #   vocals agree within 18-20 dB SDR (PROGRESS, P28)
     device: auto
     shifts: 0                 # Demucs random-shift averaging; > 0 is slower and non-deterministic
     overlap: 0.25             # Demucs' own segment overlap inside a chunk
@@ -404,6 +405,7 @@ stages:
     embed_min_px: 20          # faces at least this tall get an ArcFace embedding
     max_height: 720           # decode height (the proxy is 720p by default)
     rec_batch: 64
+    detect_threads: 2         # detector calls at a time (speed only; 55 → 88 fps, 3 is no faster)
     part_s: 600.0             # decoded + saved in parts this long (resume point)
     quality:                  # 0-1 quality = det · size · blur · pose factors
       size_lo_px: 24.0
@@ -858,6 +860,7 @@ profiles:
     description: Every frame, stems, LLM per scene
     stages:
       proxy: {height: 1080, x264_crf: 20, x264_preset: medium, videotoolbox_quality: 68}
+      audio_separation: {model: htdemucs_ft}
       faces: {fps: 8.0, max_height: 1080, det_size: 960}
   # Director Studio clips (P27), not offered for films. Fast where speed does not change what is
   # measured; everything a clip is compared on (stems, shots, camera, music) stays at the standard

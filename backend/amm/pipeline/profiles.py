@@ -114,7 +114,7 @@ class PipelineConfig:
             payload: dict[str, Any] = {
                 "stage": name,
                 "version": cls.version,
-                "config": cfg.model_dump(mode="json"),
+                "config": cfg.model_dump(mode="json", exclude=set(cfg.speed_only)),
                 "deps": {d: out[d] for d in cls.depends_on},
             }
             # only when present, so stages without extra inputs keep their fingerprints

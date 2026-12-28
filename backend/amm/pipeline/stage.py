@@ -56,6 +56,9 @@ class StageConfig(BaseModel):
     """Base for stage config models. Unknown keys are errors (typos in profiles.yaml fail loud)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+    # Fields that change how fast a stage runs but not what it produces: left out of the stage
+    # fingerprint, so tuning them does not re-run finished films.
+    speed_only: ClassVar[frozenset[str]] = frozenset()
 
 
 class EmptyConfig(StageConfig):
