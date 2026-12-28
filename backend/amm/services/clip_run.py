@@ -123,6 +123,10 @@ def feedback(
     moment = f"{key['what']} at {tc(key['t'])}"
     if clip.media == "video" and role and "reveal" not in key["what"]:
         moment += f". There is no reveal of the {role} in this clip"
+    who = ", ".join(
+        f"{r['name'] or 'unnamed'} is the {r['role'].replace('_', ' ')}"
+        for r in (ctx.upstream.get("roles") or {}).get("roles") or []
+    )
     refs = "; ".join(
         f"{k}: {len(p.refs)} from {p.films} film(s), {cb.BASIS_LABEL[p.basis]}"
         for k, p in pools.items()
@@ -135,6 +139,7 @@ def feedback(
             prompt.render_user(
                 clip=what,
                 moment=moment,
+                roles=who or "not declared",
                 references=refs or "none",
                 story=summary or "(sound only)" if clip.media == "audio" else summary or "unknown",
                 lines="\n".join(lines) or "(no dialogue)",

@@ -16,6 +16,7 @@ Rules:
 - `fix`: one concrete change in the edit, the mix, the score, the shot choice or the performance.
   Say what to do, not that something should be better. Leave it empty for a `strength`.
 - Speak of a reveal only when KEY MOMENT is one. Otherwise name the moment for what it is.
+- ROLES is the director's own casting. Never treat somebody else as the hero, heroine or villain.
 - Reference scenes are heuristics, not law. If the story context clearly justifies a choice the
   numbers dislike, say so in the observation.
 - `summary`: two sentences. First what works, then what to fix first. No numbers.
@@ -25,6 +26,7 @@ Rules:
 === user ===
 CLIP: $clip
 KEY MOMENT: $moment
+ROLES: $roles
 REFERENCES: $references
 
 WHAT HAPPENS
