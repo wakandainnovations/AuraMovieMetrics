@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import numpy as np
 from pydantic import field_validator
@@ -55,6 +55,8 @@ class SongRegionConfig(StageConfig):
 
 
 class AudioSegmentationConfig(StageConfig):
+    speed_only: ClassVar[frozenset[str]] = frozenset({"ina_max_s"})
+
     tagger: Literal["panns", "heuristic"]
     device: Literal["auto", "mps", "cpu"]
     tag_hz: float
@@ -63,6 +65,7 @@ class AudioSegmentationConfig(StageConfig):
     frame_hz: float
     ina: bool
     ina_batch: int
+    ina_max_s: float
     speech_labels: list[str]
     singing_labels: list[str]
     music_labels: list[str]
@@ -186,8 +189,11 @@ class AudioSegmentationStage(Stage):
 
             ctx.progress(0.5, "inaSpeechSegmenter (speech / music / noise)")
             try:
-                ina_segs = ina.segment(
+                ina_segs = ina.segment_long(
                     mix16,
+                    cfg.ina_max_s,
+                    ctx.path(INA_JSON).parent,
+                    lambda f: ctx.progress(0.5 + 0.2 * f),
                     batch_size=cfg.ina_batch,
                     should_stop=lambda: ctx.cancelled,
                     on_pid=ctx.track_child,

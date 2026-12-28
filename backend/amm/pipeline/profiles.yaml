@@ -217,6 +217,7 @@ stages:
     frame_hz: 10.0            # class frames per second
     ina: true                 # inaSpeechSegmenter in a subprocess (TensorFlow); false = PANNs + stems only
     ina_batch: 64
+    ina_max_s: 9000.0         # longer films go through in equal pieces (its memory grows with length)
     speech_labels: [Speech, "Male speech, man speaking", "Female speech, woman speaking", "Child speech, kid speaking", Conversation, "Narration, monologue", Whispering]
     singing_labels: [Singing, Male singing, Female singing, Child singing, Choir, Chant, Rapping, Humming, Vocal music, Mantra, Opera, A capella]
     music_labels: [Music]

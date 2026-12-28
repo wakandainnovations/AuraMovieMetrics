@@ -93,6 +93,9 @@ def analyze(
     path: str = typer.Argument(..., help="Absolute path to the movie file (read only)."),
     profile: str = typer.Option("standard", help="fast | standard | deep"),
     language: str | None = typer.Option(None, help="Language hint, ISO 639-1 (e.g. te)."),
+    audio: int | None = typer.Option(
+        None, "--audio", help="Audio track to analyse (ffprobe stream index)."
+    ),
 ) -> None:
     """Add a movie and queue its analysis (same rules as the UI's Analyze dialog)."""
     from amm.core.db import session_scope
@@ -111,6 +114,7 @@ def analyze(
                 source_path=path,
                 profile=profile,
                 language_hint=language,
+                audio_stream=audio,
             )
         except svc.SubmitError as exc:
             console.print(f"[red]✗[/] {exc.field}: {exc.message}")

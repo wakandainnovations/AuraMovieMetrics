@@ -46,6 +46,12 @@ class AnalyzeBody(BaseModel):
     profile: Literal["fast", "standard", "deep"] = "standard"
     language_hint: str | None = Field(default=None, pattern=r"^[a-z]{2,3}$")
     tmdb_id: PositiveInt | None = None
+    audio_stream: int | None = Field(default=None, ge=0)  # ffprobe stream index
+
+
+class InspectBody(BaseModel):
+    source_path: str = Field(min_length=1, max_length=4096)
+    language_hint: str | None = Field(default=None, pattern=r"^[a-z]{2,3}$")
 
 
 class RerunBody(BaseModel):
@@ -191,6 +197,7 @@ def analyze_movie(
             profile=body.profile,
             language_hint=body.language_hint,
             tmdb_id=body.tmdb_id,
+            audio_stream=body.audio_stream,
         )
     except svc.SubmitError as exc:
         return _field_error(exc.field, exc.message)
@@ -205,6 +212,19 @@ def analyze_movie(
         "movie": summary(sub.movie, progress=0.0),
         "job": job_summary(sub.job, sub.movie, rows, realtime_history(session), pconfig),
     }
+
+
+@router.post("/movies/inspect", response_model=None)
+def inspect_movie(
+    body: InspectBody,
+    settings: Settings = Depends(get_settings),
+    pconfig: PipelineConfig = Depends(get_pipeline),
+) -> dict[str, Any] | JSONResponse:
+    """Look at a file before adding it: audio tracks, anything unusual, disk space."""
+    try:
+        return svc.inspect_source(settings, pconfig, body.source_path, body.language_hint)
+    except svc.SubmitError as exc:
+        return _field_error(exc.field, exc.message)
 
 
 def _get_movie(session: Session, movie_id: int) -> Movie:

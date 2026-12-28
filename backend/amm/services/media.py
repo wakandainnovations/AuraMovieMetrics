@@ -159,11 +159,31 @@ def assert_video(probe: dict[str, Any]) -> dict[str, Any]:
     return vids[0]
 
 
-def pick_audio_stream(probe: dict[str, Any], language_hint: str | None) -> dict[str, Any] | None:
-    """Language-hint match first, then the default-flagged track, then the first one."""
+_SIDE_TRACK = re.compile(r"commentar|descri(ption|ptive)|visually impaired", re.IGNORECASE)
+
+
+def is_side_track(s: dict[str, Any]) -> bool:
+    """A commentary or audio-description track, not the film's own sound."""
+    d = s.get("disposition", {})
+    return bool(
+        d.get("comment")
+        or d.get("visual_impaired")
+        or _SIDE_TRACK.search(str(s.get("tags", {}).get("title") or ""))
+    )
+
+
+def pick_audio_stream(
+    probe: dict[str, Any], language_hint: str | None, chosen: int | None = None
+) -> dict[str, Any] | None:
+    """The user's choice (a stream index), then a language-hint match, then the default-flagged
+    track, then the first one. Commentary tracks only when there is nothing else."""
     auds = audio_streams(probe)
     if not auds:
         return None
+    for s in auds:
+        if chosen is not None and s.get("index") == chosen:
+            return s
+    auds = [s for s in auds if not is_side_track(s)] or auds
     if language_hint:
         wanted = ISO639_2.get(language_hint, set()) | {language_hint}
         for s in auds:
@@ -316,6 +336,7 @@ class FfmpegRun:
     should_stop: Callable[[], bool] | None = None
     on_pid: Callable[[int | None], None] | None = None
     stderr_tail: deque[str] = field(default_factory=lambda: deque(maxlen=40))
+    error_lines: int = 0  # what ffmpeg complained about (damaged packets…) while carrying on
 
     def run(self) -> None:
         cmd = [
@@ -354,6 +375,7 @@ class FfmpegRun:
             assert proc.stderr is not None
             for line in proc.stderr:
                 if line.strip():
+                    self.error_lines += 1
                     self.stderr_tail.append(line.rstrip())
 
         threads = [

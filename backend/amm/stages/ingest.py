@@ -12,6 +12,7 @@ from typing import Any
 
 from amm.pipeline.registry import register
 from amm.pipeline.stage import NonRetryableError, Stage, StageConfig, StageContext
+from amm.services import formats
 from amm.services.media import (
     BITMAP_SUBTITLE_CODECS,
     TEXT_SUBTITLE_CODECS,
@@ -76,8 +77,24 @@ class IngestStage(Stage):
 
         summary = summarize_probe(probe)
         hint = ctx.movie.languages[0] if ctx.movie.languages else None
-        audio = pick_audio_stream(probe, hint)
+        chosen = self._chosen_audio(ctx)
+        audio = pick_audio_stream(probe, hint, chosen)
+        if chosen is not None:
+            summary["audio_choice"] = chosen
         fps = parse_rate(video.get("avg_frame_rate")) or parse_rate(video.get("r_frame_rate"))
+        if fps and formats.is_vfr(video):
+            fps = formats.snap_rate(fps)
+        field_order = video.get("field_order")
+        if video and not formats.flagged_interlaced(video) and duration:
+            ctx.progress(0.07, "checking for interlacing")
+            if formats.measure_interlaced(src, int(video["index"]), duration):
+                field_order = "unmarked"
+                ctx.log("The picture is interlaced although the file does not say so")
+        for note in formats.notes(probe, video):
+            ctx.log(note)
+        if audio is not None and len(summary["audio"]) > 1:
+            ctx.log(f"Audio track {audio['index']} of {len(summary['audio'])}: "
+                    f"{formats.audio_label(audio) or 'no label'}")  # fmt: skip
         ctx.update_movie(
             file_hash=digest,
             file_size_bytes=src.stat().st_size,
@@ -120,11 +137,23 @@ class IngestStage(Stage):
             "width": video.get("width"),
             "height": video.get("height"),
             "fps": fps,
-            "field_order": video.get("field_order"),
+            "field_order": field_order,
             "subtitles": subtitles,
             "chapters": chapters,
             "metrics": {"source_bytes": src.stat().st_size},
         }
+
+    @staticmethod
+    def _chosen_audio(ctx: StageContext) -> int | None:
+        """The track picked in the Analyze dialog (kept in `movies.codec_info.audio_choice`)."""
+        from amm.db.models import Movie
+
+        if ctx._sessions is None:
+            return None
+        with ctx.db() as s:
+            m = s.get(Movie, ctx.movie.id)
+            v = (m.codec_info or {}).get("audio_choice") if m else None
+        return int(v) if v is not None else None
 
     def video_stream(self, probe: dict[str, Any]) -> dict[str, Any]:
         """The primary video stream (an audio-only clip has none, see stages/clips.py)."""
