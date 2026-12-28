@@ -29,7 +29,7 @@ import threading
 import time
 import traceback
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -88,10 +88,20 @@ def gpu_lock_key(schema: str) -> int:
 
 
 class PeakMemory:
-    """Samples RSS of this process + its children; `.peak_mb` is the max seen."""
+    """Samples RSS of this process + its children; `.peak_mb` is the max seen. Also watches the
+    whole machine: `on_low` is called once when under `low_gb` was available for `low_after_s`,
+    because a machine that swaps makes a stage many times slower without any error."""
 
-    def __init__(self, interval_s: float) -> None:
+    def __init__(
+        self,
+        interval_s: float,
+        low_gb: float = 0.0,
+        low_after_s: float = 20.0,
+        on_low: Callable[[float], None] | None = None,
+    ) -> None:
         self.interval_s = interval_s
+        self.low_gb, self.low_after_s, self.on_low = low_gb, low_after_s, on_low
+        self.low_s = 0.0  # time spent short of memory
         self.peak = 0
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -108,8 +118,23 @@ class PeakMemory:
         self.peak = max(self.peak, total)
 
     def _loop(self) -> None:
+        streak = 0.0
         while not self._stop.wait(self.interval_s):
             self._sample()
+            if not self.low_gb:
+                continue
+            free = psutil.virtual_memory().available / 1024**3
+            if free >= self.low_gb:
+                streak = 0.0
+                continue
+            streak += self.interval_s
+            self.low_s += self.interval_s
+            if self.on_low is not None and streak >= self.low_after_s:
+                tell, self.on_low = self.on_low, None
+                try:
+                    tell(free)
+                except Exception:
+                    log.exception("could not report low memory")
 
     def __enter__(self) -> PeakMemory:
         self._sample()
@@ -336,7 +361,13 @@ class JobRunner:
                 cpu0 = psutil.Process().cpu_times()
                 error: BaseException | None = None
                 outputs: dict[str, Any] = {}
-                with PeakMemory(self.pconfig.settings.memory_sample_s) as mem:
+                cfg = self.pconfig.settings
+                with PeakMemory(
+                    cfg.memory_sample_s,
+                    cfg.low_memory_gb,
+                    cfg.low_memory_after_s,
+                    lambda free: self._tell_low_memory(job_id, name, free),
+                ) as mem:
                     try:
                         ctx.check_cancelled()
                         check_disk(self.settings.amm_data_dir, self.pconfig.settings.min_free_gb)
@@ -351,6 +382,8 @@ class JobRunner:
                     "cpu_s": round((cpu1.user - cpu0.user) + (cpu1.system - cpu0.system), 2),
                     "attempts": attempt,
                 }
+                if mem.low_s >= self.pconfig.settings.low_memory_after_s:
+                    metrics["low_memory_s"] = round(mem.low_s)
                 if movie.duration_s:
                     metrics["realtime_factor"] = round(runtime / movie.duration_s, 4)
 
@@ -428,6 +461,17 @@ class JobRunner:
                 )
             if cancel.wait(delay):
                 return self._stopped(job_id, name, stop_reason["value"], metrics)
+
+    def _tell_low_memory(self, job_id: int, name: str, free_gb: float) -> None:
+        with self.sf.begin() as s:
+            emit(
+                s,
+                job_id,
+                f"{name}: this computer is short of memory ({free_gb:.1f} GB free), which can make "
+                "it many times slower. Close other programs, such as browsers and IDEs",
+                stage=name,
+                level="warning",
+            )
 
     def _stopped(self, job_id: int, name: str, reason: str, metrics: dict[str, Any]) -> str:
         with self.sf.begin() as s:

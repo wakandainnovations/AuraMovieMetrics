@@ -46,6 +46,8 @@ class PipelineSettings(BaseModel):
     poll_s: float = Field(gt=0)
     progress_flush_s: float = Field(ge=0)
     memory_sample_s: float = Field(gt=0)
+    low_memory_gb: float = Field(default=0.0, ge=0)
+    low_memory_after_s: float = Field(default=20.0, ge=0)
     overlap: OverlapSettings
     max_crashes: int = Field(ge=1)
     min_free_gb: float = Field(ge=0)

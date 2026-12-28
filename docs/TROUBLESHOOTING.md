@@ -34,8 +34,9 @@ finished stages are kept.
 **The computer slept or the worker was stopped.** Start `make dev` again. The job resumes within a
 minute at the stage it was in. `caffeinate -i make dev` keeps a Mac awake.
 
-**It is slow.** Look at the memory pressure in Activity Monitor: when the Mac swaps, everything
-crawls. Close browsers and IDEs, or use the fast profile. The time left is a guess until a few
+**It is slow.** Usually memory: when the Mac swaps, everything crawls (speech recognition ran about
+ten times slower in our test). The job's log says so when it happens. Close browsers, IDEs and
+Ollama models, or use the fast profile. The time left is a guess until a few
 stages have finished.
 
 **I changed the code or pulled an update, and nothing changed.** Restart `make dev`: a running

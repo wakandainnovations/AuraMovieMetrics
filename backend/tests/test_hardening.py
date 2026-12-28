@@ -343,3 +343,21 @@ def test_a_job_that_cannot_start_fails_instead_of_hanging(
         assert job is not None and movie is not None
         assert (job.status, movie.status) == ("failed", "failed")
         assert "scenes.yaml: bad value" in (job.error or "")
+
+
+def test_low_memory_is_reported_once_and_counted(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from amm.pipeline import runner
+
+    free = SimpleNamespace(available=0.5 * 1024**3)
+    monkeypatch.setattr("psutil.virtual_memory", lambda: free)
+    told: list[float] = []
+    with runner.PeakMemory(0.01, low_gb=1.5, low_after_s=0.03, on_low=told.append) as mem:
+        time.sleep(0.3)
+    assert told == [0.5]
+    assert mem.low_s >= 0.03
+    free.available = 8 * 1024**3
+    with runner.PeakMemory(0.01, low_gb=1.5, low_after_s=0.03, on_low=told.append) as mem:
+        time.sleep(0.1)
+    assert (len(told), mem.low_s) == (1, 0.0)

@@ -12,6 +12,8 @@ pipeline:
   poll_s: 1.0                 # idle worker poll interval
   progress_flush_s: 0.5       # min interval between progress writes to the DB
   memory_sample_s: 0.5        # peak-RSS sampler (worker + child processes)
+  low_memory_gb: 1.5          # warn in the job log when less than this is available…
+  low_memory_after_s: 20      # …for this long (0 GB = never)
   overlap:                    # stages marked `overlap` run beside the main lane (runner.py)
     lanes: 2                  # helper threads; 0 = one stage at a time
     min_free_memory_gb: 2.5   # a helper stage waits while less memory than this is available
