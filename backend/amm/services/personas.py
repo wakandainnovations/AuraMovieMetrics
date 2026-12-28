@@ -30,7 +30,7 @@ from typing import Any
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from amm.db.models import Job, PersonaPostSignal, PersonaVersion
+from amm.db.models import Job, Movie, PersonaPostSignal, PersonaVersion
 from amm.services import persona_capture as cap
 from amm.services import persona_freshness as pf
 from amm.services import persona_signals as sig
@@ -820,16 +820,32 @@ def run_job(
         return j.status
 
 
+def wait_reason(sf: sessionmaker[Session]) -> str | None:
+    """Why scheduled persona work should wait: a rebuild takes minutes and the worker runs one
+    job at a time, so it must not hold up a film, least of all the first one."""
+    with sf() as s:
+        if s.scalar(select(Movie.id).limit(1)) is None:
+            return "no film yet"
+        busy = select(Job.id).where(
+            Job.movie_id.is_not(None), Job.status.in_(("queued", "running"))
+        )
+        return "a film is being analysed" if s.scalar(busy.limit(1)) is not None else None
+
+
 class DailyScheduler:
-    """Runs `schedule()` shortly after start-up and then every `interval_s` (a daemon thread)."""
+    """Runs `schedule()` shortly after start-up and then every `interval_s` (a daemon thread).
+    It waits for films (`wait_reason`), looking again every `retry_s`, for a day at most: the source
+    deletes post text after 28 days."""
 
     def __init__(
         self,
         sf_factory: Callable[[], sessionmaker[Session]],
         interval_s: float = 86400,
         delay_s: float = 5.0,
+        retry_s: float = 300,
     ):
         self.sf_factory = sf_factory
+        self.retry_s = retry_s
         self.interval_s = interval_s
         self.delay_s = delay_s
         self.stop = threading.Event()
@@ -856,6 +872,8 @@ class DailyScheduler:
             from amm.services.watched_learning import learn_safely
 
             learn_safely(self.sf_factory())
+            if not self._wait_for_films():
+                return
             try:
                 res = schedule(self.sf_factory())
                 if res.get("queued"):
@@ -868,6 +886,23 @@ class DailyScheduler:
                 log.exception("persona scheduler check failed")
             if self.stop.wait(self.interval_s):
                 return
+
+    def _wait_for_films(self) -> bool:
+        """False when the app is shutting down."""
+        waited = 0.0
+        while not self.stop.is_set():
+            try:
+                why = wait_reason(self.sf_factory())
+            except Exception:
+                log.exception("persona scheduler could not read the queue")
+                return True
+            if why is None or (why != "no film yet" and waited >= 86400):
+                return True
+            if waited == 0:
+                log.info("persona work waits: %s", why)
+            waited += self.retry_s
+            self.stop.wait(self.retry_s)
+        return False
 
     def shutdown(self) -> None:
         self.stop.set()

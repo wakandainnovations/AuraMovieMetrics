@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -775,3 +776,28 @@ def test_personas_api(client: TestClient) -> None:
     assert client.post("/api/personas/bollywood/rebuild", json={}).status_code == 422
     jobs = client.get("/api/jobs", params={"status": "active"}).json()["items"]
     assert jobs[0]["kind"] == "persona_rebuild" and jobs[0]["label"] == "Persona rebuild: tamil"
+
+
+def test_scheduled_persona_work_never_holds_up_a_film(psf: sessionmaker[Session]) -> None:
+    from amm.db.models import Movie
+    from amm.pipeline.queue import create_job
+
+    assert ps.wait_reason(psf) == "no film yet"  # a new installation: the first film goes first
+    sched = ps.DailyScheduler(lambda: psf, retry_s=0.01)
+    threading.Timer(0.1, sched.shutdown).start()
+    assert sched._wait_for_films() is False  # stops with the app
+    with psf.begin() as s:
+        m = Movie(title="First", source_path="/x/first.mp4", analysis_profile="fast")
+        s.add(m)
+        s.flush()
+        job = create_job(s, m, kind="analyze", stages=["ingest"])
+        jid = job.id
+    assert ps.wait_reason(psf) == "a film is being analysed"
+    # …but a queue that is never empty puts it off for a day at most
+    busy = ps.DailyScheduler(lambda: psf, retry_s=50_000)
+    busy.stop.wait = lambda _s: False  # type: ignore[method-assign, assignment, misc]
+    assert busy._wait_for_films() is True
+    with psf.begin() as s:
+        s.execute(text("UPDATE jobs SET status = 'done' WHERE id = :i"), {"i": jid})
+    assert ps.wait_reason(psf) is None
+    assert ps.DailyScheduler(lambda: psf)._wait_for_films() is True
