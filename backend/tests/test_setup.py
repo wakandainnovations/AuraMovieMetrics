@@ -39,7 +39,11 @@ def client(settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     from amm.api.app import create_app
 
     mine = settings.model_copy(
-        update={"amm_model_dir": tmp_path / "models", "anthropic_api_key": None}
+        update={
+            "amm_model_dir": tmp_path / "models",
+            "anthropic_api_key": None,
+            "amm_llm_provider": "claude",
+        }
     )
     monkeypatch.setattr(setup, "installer", setup.Installer())
     app = create_app()

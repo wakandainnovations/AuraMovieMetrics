@@ -106,6 +106,15 @@ def test_p06_pipeline_on_the_soundtrack_clip(
     assert ok.mean() > 0.99
     np.testing.assert_allclose(stems["music"][ok], summed[ok], atol=2e-4)
     assert not (data / "audio/stems/.parts").exists()
+    # approximate stems muffle voices, so speech is read from the mix, less the sung stretches
+    seg = outs["audio_segmentation"]
+    assert seg["lyrics_audio"] == "audio/mix_44k_stereo.wav"
+    dialogue = audio_io.read(data / seg["stems"]["dialogue"])
+    unsung = np.ones(len(mix), bool)
+    for a, b in seg["song_regions"]:
+        unsung[int((a - 1) * 44100) if a > 1 else 0 : int((b + 1) * 44100)] = False
+    assert unsung.any()
+    np.testing.assert_allclose(dialogue[unsung], np.clip(mix[unsung], -1, 1), atol=2e-4)
 
     # -- classes: contiguous cover, and the known sections ------------------------------------
     with sf() as s:
@@ -240,7 +249,8 @@ def test_separation_resumes_from_its_checkpoint(
     mid, _jid, status = _run(sf, pipe_settings, fast_pconfig, soundtrack)
     assert status == "done"
     n_chunks = 8  # 30 s in 4 s chunks (the 2 s tail joins the last chunk)
-    assert len(calls) == n_chunks + 1, calls  # chunk 4 ran twice, chunks 1-3 were not redone
+    # chunks 1-3 were not redone; chunk 4 was, with at most the 2 worked on beside it
+    assert n_chunks + 1 <= len(calls) <= n_chunks + 3, calls
     data = pipe_settings.amm_data_dir / str(mid)
     mix = audio_io.read(data / "audio/mix_44k_stereo.wav")
     st = {

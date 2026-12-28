@@ -7,7 +7,8 @@
 4. Fusion → Viterbi → min-duration cleanup (`amm.services.audio_classes`) → `audio_segments` rows,
    `audio/segments.json`, and the `audio.class` series (per-class posteriors).
 5. Song-like regions (long singing, joined across short gaps and across instrumental breaks of
-   music only) → the derived `dialogue` stem: vocals with sung stretches faded out,
+   music only) → the derived `dialogue` stem: vocals (the mix, when the stems are approximate)
+   with sung stretches faded out,
    `audio/stems/dialogue.flac`.
 """
 
@@ -240,7 +241,10 @@ class AudioSegmentationStage(Stage):
 
         # 5. dialogue stem
         ctx.progress(0.82, "dialogue stem")
-        self._dialogue(ctx, ctx.path(stems["vocals"]), songs, cfg.song_regions.ramp_s)
+        # the approximate split muffles voices (Whisper then misses about a third of the words):
+        # speech is read from the mix instead
+        voices = audio["stereo_44k"] if sep.get("approximate") else stems["vocals"]
+        self._dialogue(ctx, ctx.path(voices), songs, cfg.song_regions.ramp_s)
 
         # persist
         totals = {c: 0.0 for c in ac.CLASSES}
@@ -310,6 +314,7 @@ class AudioSegmentationStage(Stage):
             "share": share,
             "song_regions": [[round(x, 2), round(y, 2)] for x, y in songs],
             "stems": {"dialogue": DIALOGUE},
+            "lyrics_audio": voices,
             "metrics": {"segments": len(segs), "tagger": tag_model, "ina": ina_note},
         }
 

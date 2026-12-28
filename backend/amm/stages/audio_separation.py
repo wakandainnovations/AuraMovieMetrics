@@ -18,7 +18,11 @@ from __future__ import annotations
 
 import shutil
 import time
-from typing import Any, Literal
+from collections import deque
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
+from typing import Any, ClassVar, Literal
 
 import numpy as np
 
@@ -37,6 +41,8 @@ def stem_rel(name: str) -> str:
 
 
 class AudioSeparationConfig(StageConfig):
+    speed_only: ClassVar[frozenset[str]] = frozenset({"hpss_threads"})
+
     backend: Literal["demucs", "hpss"]
     model: str
     device: Literal["auto", "mps", "cpu"]
@@ -45,6 +51,35 @@ class AudioSeparationConfig(StageConfig):
     chunk_s: float
     context_s: float
     crossfade_s: float
+    hpss_threads: int  # chunks separated at once by the approximate split (same output)
+
+
+def _separated(
+    sep: Separator, src: Any, chunks: list[Any], threads: int
+) -> Iterator[tuple[Any, np.ndarray]]:
+    """(chunk, separated audio) in order; up to `threads` chunks are worked on at once."""
+
+    def one(ch: Any) -> np.ndarray:
+        x = audio_io.read(src, ch.read_start, ch.read_end - ch.read_start)
+        if x.shape[1] == 1:
+            x = np.repeat(x, 2, axis=1)
+        return sep.separate(x[:, :2])
+
+    if threads <= 1:
+        for ch in chunks:
+            yield ch, one(ch)
+        return
+    todo = iter(chunks)
+    pool = ThreadPoolExecutor(threads)
+    try:
+        ahead = deque((ch, pool.submit(one, ch)) for ch in islice(todo, threads))
+        while ahead:
+            ch, fut = ahead.popleft()
+            out = fut.result()
+            ahead.extend((nxt, pool.submit(one, nxt)) for nxt in islice(todo, 1))
+            yield ch, out
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 @register
@@ -96,12 +131,9 @@ class AudioSeparationStage(Stage):
 
         t0 = time.monotonic()
         try:
-            for ch in chunks[start:]:
+            threads = cfg.hpss_threads if sep.name.startswith("hpss") else 1
+            for ch, out in _separated(sep, src, chunks[start:], threads):
                 ctx.check_cancelled()
-                x = audio_io.read(src, ch.read_start, ch.read_end - ch.read_start)
-                if x.shape[1] == 1:
-                    x = np.repeat(x, 2, axis=1)
-                out = sep.separate(x[:, :2])
                 kept = out[:, ch.offset : ch.offset + (ch.keep_end - ch.keep_start)]
                 kept = np.concatenate(
                     [kept, kept[[sep.sources.index(s) for s in DERIVED["music"]]].sum(0)[None]]

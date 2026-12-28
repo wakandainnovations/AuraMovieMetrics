@@ -163,9 +163,12 @@ class TranslateStage(Stage):
 
         wh = ctx.upstream["asr"].get("whisper") or {}
         pad = 0.1
+        seg = ctx.upstream["audio_segmentation"]
         stems = {
-            "dialogue": ctx.path(ctx.upstream["audio_segmentation"]["stems"]["dialogue"]),
-            "lyrics": ctx.path(ctx.upstream["audio_separation"]["stems"]["vocals"]),
+            "dialogue": ctx.path(seg["stems"]["dialogue"]),
+            "lyrics": ctx.path(
+                seg.get("lyrics_audio") or ctx.upstream["audio_separation"]["stems"]["vocals"]
+            ),
         }
         infos = {k: audio_io.info(v) for k, v in stems.items()}
 

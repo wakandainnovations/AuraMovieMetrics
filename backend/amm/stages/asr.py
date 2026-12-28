@@ -134,7 +134,7 @@ class AsrStage(Stage):
             return self._finish(ctx, lines, [], [], {}, "subtitles", sub, declared, t0)
 
         dialogue = ctx.path(seg["stems"]["dialogue"])
-        vocals = ctx.path(sep["stems"]["vocals"])
+        vocals = ctx.path(seg.get("lyrics_audio") or sep["stems"]["vocals"])
         duration = audio_io.info(dialogue).duration_s
         songs: list[Region] = [(float(a), float(b)) for a, b in seg.get("song_regions") or []]
 

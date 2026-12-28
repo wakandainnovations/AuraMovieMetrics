@@ -210,6 +210,7 @@ stages:
     chunk_s: 60.0             # audio separated per step (bounded memory, resumable per chunk)…
     context_s: 5.0            # …with this much extra audio on each side…
     crossfade_s: 0.5          # …and neighbouring chunks crossfaded over this much
+    hpss_threads: 3           # hpss only: chunks at once (speed only; 13× → 35× realtime, 5 is no faster)
   audio_segmentation:
     tagger: panns             # panns (Cnn14 SED, AMM_MODEL_DIR) | heuristic (weight-free stand-in)
     device: auto
@@ -854,7 +855,7 @@ profiles:
       facial_emotion: {track_hz: 1.0}
       speech_emotion: {model: emotion2vec/emotion2vec_plus_base}
       cinematography: {decode_fps: 4.0, aesthetic: {kinds: [mid]}}
-      pose_energy: {fps: 2.0}
+      pose_energy: {fps: 2.0, songs: false}   # song_video poses the songs that are kept
       song_audio: {embedder: chroma}
   standard:
     description: Full pipeline at default density

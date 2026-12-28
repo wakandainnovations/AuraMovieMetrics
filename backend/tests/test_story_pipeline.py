@@ -282,6 +282,12 @@ def client(sf: sessionmaker[Session], pipe_settings: Settings) -> Iterator[TestC
     app.dependency_overrides.clear()
 
 
+@pytest.fixture
+def auto_is_claude(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prices are Claude's, as with a key. Nothing is called: the stages replay fixtures."""
+    monkeypatch.setattr("amm.stages._llm.auto_provider", lambda _s: "claude")
+
+
 def _run(stage: str, ctx: StageContext) -> dict[str, Any]:
     return default_registry().get(stage)().run(ctx)
 
@@ -290,6 +296,7 @@ def test_llm_stages_end_to_end(
     sf: sessionmaker[Session],
     pipe_settings: Settings,
     recording: None,
+    auto_is_claude: None,
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -456,7 +463,7 @@ def test_llm_stages_end_to_end(
 
 
 def test_budget_blocks_the_run_and_can_be_raised(
-    sf: sessionmaker[Session], pipe_settings: Settings, client: TestClient
+    sf: sessionmaker[Session], pipe_settings: Settings, auto_is_claude: None, client: TestClient
 ) -> None:
     mid = make_film(sf, pipe_settings)
     with sf.begin() as s:  # pretend $9.99 was already spent on this movie
