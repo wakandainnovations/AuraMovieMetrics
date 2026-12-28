@@ -27,6 +27,7 @@ finish() { # wait for the current wave
   for i in "${!pids[@]}"; do
     if wait "${pids[$i]}"; then
       printf '\033[32m✓\033[0m %-14s %4ss\n' "${names[$i]}" "$(cat "$logs/${names[$i]}.s")"
+      grep -hE '[0-9]+ passed' "$logs/${names[$i]}" | sed 's/^/    /'
     else
       failed=1
       printf '\033[31m✗\033[0m %-14s\n' "${names[$i]}"

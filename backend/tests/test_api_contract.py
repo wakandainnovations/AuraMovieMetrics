@@ -3,8 +3,11 @@ The frontend checks its mock API against the same export (src/mocks/contract.tes
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
+
+import pytest
 
 from amm.api.contract import openapi_spec, openapi_text
 from amm.core.config import REPO_ROOT
@@ -13,9 +16,14 @@ DOCS = REPO_ROOT / "docs"
 
 
 def test_the_committed_openapi_export_is_current() -> None:
-    assert (DOCS / "openapi.json").read_text(encoding="utf-8") == openapi_text(), (
-        "the API changed: run `make openapi`, and update docs/API.md if it affects callers"
-    )
+    old = (DOCS / "openapi.json").read_text(encoding="utf-8").splitlines()
+    changed = list(difflib.unified_diff(old, openapi_text().splitlines(), n=0, lineterm=""))
+    if changed:
+        pytest.fail(
+            "the API changed: run `make openapi`, and update docs/API.md if it affects callers\n"
+            + "\n".join(changed[:30]),
+            pytrace=False,
+        )
 
 
 def test_every_path_is_described_in_api_md() -> None:

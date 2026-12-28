@@ -14,12 +14,12 @@ pids=()
 for ((i = 0; i < parts; i++)); do
   mine=()
   for ((k = i; k < ${#files[@]}; k += parts)); do mine+=("${files[$k]}"); done
-  uv run pytest -q -p no:cacheprovider "${mine[@]}" >"$logs/$i" 2>&1 &
+  uv run pytest -p no:cacheprovider "${mine[@]}" >"$logs/$i" 2>&1 &
   pids+=($!)
 done
 status=0
 for ((i = 0; i < parts; i++)); do
-  if wait "${pids[$i]}"; then tail -1 "$logs/$i"; else
+  if wait "${pids[$i]}"; then grep -E "[0-9]+ passed" "$logs/$i" | tail -1; else
     status=1
     cat "$logs/$i"
   fi

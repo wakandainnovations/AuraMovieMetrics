@@ -278,7 +278,7 @@ def checklist(settings: Settings) -> dict[str, Any]:
     models = models_status(settings)
     missing = [m for m in models if m["status"] != "ready" and "standard" in m["profiles"]]
     claude = settings.amm_llm_provider == "claude"
-    items = [
+    items: list[dict[str, Any]] = [
         {
             "id": "ffmpeg",
             "title": "ffmpeg",

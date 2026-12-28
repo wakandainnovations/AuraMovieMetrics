@@ -1,13 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { HttpHandler } from 'msw';
 import { describe, expect, it } from 'vitest';
 
+import specText from '../../../docs/openapi.json?raw';
 import { createDb, createHandlers } from './handlers';
 
 /** The mock API and the backend share one contract: docs/openapi.json (`make openapi`). */
-const spec = JSON.parse(readFileSync(resolve(process.cwd(), '../docs/openapi.json'), 'utf8')) as {
+const spec = JSON.parse(specText) as {
   paths: Record<string, Record<string, unknown>>;
 };
 
