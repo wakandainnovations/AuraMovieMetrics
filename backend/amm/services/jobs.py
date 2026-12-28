@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from amm.db.models import Job, JobEvent, Movie, StageRun
 from amm.pipeline.clips import registry_for
+from amm.pipeline.lanes import makespan
 from amm.pipeline.profiles import PipelineConfig
 from amm.pipeline.queue import now
 from amm.pipeline.registry import Registry
@@ -93,7 +94,14 @@ def stage_eta(
     pending = [v for k, v in out.items() if v is None and _status(rows, k) not in FINISHED]
     if pending:
         return out, None
-    return out, float(sum(v for v in out.values() if v))
+    from amm.pipeline import default_registry
+
+    registry = default_registry()
+    left = {k: v for k, v in out.items() if v}
+    known = {k: v for k, v in left.items() if k in registry}
+    done = {r.stage for r in rows if r.status in FINISHED}
+    total = makespan(registry, known, done, pconfig.settings.overlap.lanes)
+    return out, total + sum(v for k, v in left.items() if k not in known)
 
 
 def _status(rows: list[StageRun], stage: str) -> str:

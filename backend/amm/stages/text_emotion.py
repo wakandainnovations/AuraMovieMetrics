@@ -78,7 +78,7 @@ class TextEmotionStage(Stage):
 
             md = get_settings().amm_model_dir
             ctx.progress(0.05, f"loading {cfg.en_model}")
-            m = self._model(md, cfg.en_model, cfg)
+            m = self._model(md, cfg.en_model, cfg, ctx.batch(cfg.batch))
             try:
                 labels_en = m.labels
                 en_scores = m.predict(en_txt)
@@ -88,7 +88,7 @@ class TextEmotionStage(Stage):
             ctx.check_cancelled()
             if orig_idx:
                 ctx.progress(0.5, f"loading {cfg.multilingual_model}")
-                m = self._model(md, cfg.multilingual_model, cfg)
+                m = self._model(md, cfg.multilingual_model, cfg, ctx.batch(cfg.batch))
                 try:
                     labels_ml = m.labels
                     orig_scores = m.predict([lines[i].text_original for i in orig_idx])
@@ -135,11 +135,11 @@ class TextEmotionStage(Stage):
         }
 
     @staticmethod
-    def _model(md: Path, repo: str, cfg: TextEmotionConfig) -> TextEmotionModel:
+    def _model(md: Path, repo: str, cfg: TextEmotionConfig, batch: int) -> TextEmotionModel:
         try:
             from amm.ml.device import resolve_device
 
-            return TextEmotionModel(md, repo, resolve_device(cfg.device), cfg.batch,
+            return TextEmotionModel(md, repo, resolve_device(cfg.device), batch,
                                     cfg.max_tokens)  # fmt: skip
         except EmotionModelUnavailable as exc:
             raise NonRetryableError(str(exc)) from exc

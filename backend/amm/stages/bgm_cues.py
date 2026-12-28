@@ -206,6 +206,7 @@ class BgmCuesStage(Stage):
         cfg: BgmCuesConfig,
     ) -> list[svc.Cue]:
         inf = audio_io.info(music)
+        batch = ctx.batch(cfg.batch)
         out: list[svc.Cue] = []
         for i, c in enumerate(cues):
             ctx.check_cancelled()
@@ -217,7 +218,7 @@ class BgmCuesStage(Stage):
                 hi = round((we - c.start_s) * embedder.sample_rate)
                 clips.append(x[max(0, lo) : max(lo + 1, hi)])
             emb = np.concatenate(
-                [embedder.embed(clips[j : j + cfg.batch]) for j in range(0, len(clips), cfg.batch)]
+                [embedder.embed(clips[j : j + batch]) for j in range(0, len(clips), batch)]
             )
             out.extend(svc.split_cue(c, emb, cfg.cues))
             ctx.progress(

@@ -123,3 +123,31 @@ class Lanes:
                 self._execute(name)
             except BaseException:
                 return  # kept in self.error; raised by run()
+
+
+def makespan(registry: Registry, left: dict[str, float], done: set[str], helpers: int) -> float:
+    """Seconds until every stage in `left` (seconds each still needs) is finished, run the way
+    `Lanes` runs them: the main lane in plan order, `overlap` stages beside it."""
+    plan = registry.order([n for n in left if n in registry])
+    side = [n for n in plan if registry.get(n).overlap] if helpers else []
+    main = [n for n in plan if n not in side]
+    end: dict[str, float] = {}
+    lanes = [0.0] * (helpers + 1)  # when each lane is free; 0 = main
+
+    def ready_at(n: str) -> float | None:
+        deps = [d for d in registry.get(n).depends_on if d in left and d not in done]
+        return max((end[d] for d in deps), default=0.0) if all(d in end for d in deps) else None
+
+    while main or side:
+        options = [(max(lanes[0], r), 0, main[0]) for r in [ready_at(main[0])] if r is not None] \
+            if main else []  # fmt: skip
+        if side:
+            lane = min(range(1, helpers + 1), key=lanes.__getitem__)
+            options += [(max(lanes[lane], r), lane, n) for n in side
+                        if (r := ready_at(n)) is not None]  # fmt: skip
+        if not options:  # a dependency that will never run: count the rest one after another
+            return max(lanes) + sum(left[n] for n in (*main, *side))
+        start, lane, name = min(options, key=lambda o: o[0])
+        end[name] = lanes[lane] = start + left[name]
+        (side if name in side else main).remove(name)
+    return max(lanes)

@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from amm.core.config import Settings
-from amm.db.models import Job, JobEvent
+from amm.db.models import Job, JobEvent, Movie
 from amm.pipeline import failures
 from amm.pipeline.failures import DiskFullError, is_disk_full, is_oom
 from amm.pipeline.lanes import Lanes
@@ -299,3 +299,47 @@ def test_create_job_default_does_not_keep_upstream(sf: sessionmaker[Session]) ->
         m = s.get(Movie, mid)
         assert m is not None
         assert "keep_upstream" not in create_job(s, m, kind="analyze", stages=["a"]).params
+
+
+def test_eta_counts_overlapping_stages_once() -> None:
+    from amm.pipeline import default_registry
+    from amm.pipeline.lanes import makespan
+
+    reg = default_registry()
+    left = {"proxy": 100.0, "audio_separation": 300.0, "waveform": 20.0}
+    done = {"ingest", "audio"}
+    assert makespan(reg, left, done, 0) == 420.0
+    assert makespan(reg, left, done, 2) == 300.0  # proxy and waveform fit beside separation
+    # faces waits for the proxy, which starts at once on a helper
+    assert makespan(reg, {"proxy": 100.0, "faces": 50.0}, done, 2) == 150.0
+    assert makespan(reg, {}, done, 2) == 0.0
+
+
+def test_a_job_that_cannot_start_fails_instead_of_hanging(
+    sf: sessionmaker[Session], pipe_settings: Settings, fast_pconfig: PipelineConfig,
+    clips: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from amm.pipeline import default_registry
+    from amm.pipeline.worker import Worker
+    from amm.services import movies as movies_svc
+    from tests.conftest import INGEST_STAGES
+
+    reg = default_registry().subset(INGEST_STAGES)
+    with sf.begin() as s:
+        sub = movies_svc.submit_movie(
+            s, pipe_settings, reg, fast_pconfig, source_path=str(clips / "bars.mkv"), profile="fast"
+        )
+        mid, jid = sub.movie.id, sub.job.id
+    w = Worker(sf, pipe_settings, reg, fast_pconfig, "test-host:1")
+
+    def broken(*_: object, **__: object) -> dict[str, str]:
+        raise ValueError("scenes.yaml: bad value")
+
+    monkeypatch.setattr(fast_pconfig, "fingerprints", broken)
+    with pytest.raises(ValueError, match="bad value"):
+        w.run_once()
+    with sf() as s:
+        job, movie = s.get(Job, jid), s.get(Movie, mid)
+        assert job is not None and movie is not None
+        assert (job.status, movie.status) == ("failed", "failed")
+        assert "scenes.yaml: bad value" in (job.error or "")

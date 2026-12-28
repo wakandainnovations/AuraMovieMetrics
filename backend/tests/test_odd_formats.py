@@ -216,7 +216,10 @@ def test_audio_pick_order() -> None:
                 "disposition": {"default": default}}  # fmt: skip
 
     probe = {"streams": [a(1, "eng", "Audio Description", 1), a(2, "tel"), a(3, "hin", "", 1)]}
-    pick = lambda *x: (pick_audio_stream(probe, *x) or {}).get("index")  # noqa: E731
+
+    def pick(hint: str | None, chosen: int | None = None) -> int | None:
+        return (pick_audio_stream(probe, hint, chosen) or {}).get("index")
+
     assert pick("te") == 2
     assert pick(None) == 3
     assert pick("en") == 3  # the only English track is a description track
@@ -245,7 +248,7 @@ def test_long_films_are_segmented_in_pieces(
     monkeypatch.setattr(ina, "segment", fake)
     got = ina.segment_long(wav, 4.0, tmp_path / "w", lambda f: None)
     assert sum(lengths) == pytest.approx(10.0) and len(lengths) == 3
-    assert got[0] == ("speech", 0.0, pytest.approx(5 / 3, abs=0.001))
+    assert got[0][:2] == ("speech", 0.0) and got[0][2] == pytest.approx(5 / 3, abs=0.001)
     assert got[-1][0] == "music" and got[-1][2] == pytest.approx(10.0)
     assert len(got) == 4  # music on both sides of the last cut is one segment
     assert not (tmp_path / "w" / "ina_piece.wav").exists()

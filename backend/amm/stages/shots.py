@@ -309,7 +309,9 @@ class ShotsStage(Stage):
 
         t0 = time.monotonic()
         try:
-            single, many = model.predict_stream(chunks(), batch=cfg.batch, on_frames=on_frames)
+            single, many = model.predict_stream(
+                chunks(), batch=ctx.batch(cfg.batch), on_frames=on_frames
+            )
         except MediaCancelled:
             ctx.check_cancelled()
             raise

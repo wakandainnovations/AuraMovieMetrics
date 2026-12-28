@@ -249,6 +249,19 @@ def heartbeat(sf: sessionmaker[Session], job_id: int, worker_id: str) -> tuple[b
     return True, bool(row[0])
 
 
+def fail_job(sf: sessionmaker[Session], job_id: int, worker_id: str, error: str) -> None:
+    """Mark a job this worker holds as failed (nothing if it finished or moved on meanwhile)."""
+    with sf.begin() as s:
+        job = s.get(Job, job_id, with_for_update=True)
+        if job is None or job.worker_id != worker_id or job.status != "running":
+            return
+        job.status, job.finished_at, job.error = "failed", now(), error[:2000]
+        if job.movie_id is not None and (movie := s.get(Movie, job.movie_id)) is not None:
+            movie.status = "failed"
+        emit(s, job_id, f"Job failed ({error[:500]})", kind="job", level="error",
+             data={"status": "failed"})  # fmt: skip
+
+
 def request_cancel(session: Session, job: Job) -> Job:
     if job.status not in ACTIVE:
         return job

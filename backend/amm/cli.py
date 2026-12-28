@@ -25,6 +25,8 @@ validate_app = typer.Typer(
     help="Social validation (P18): link posts, tune weights, report.", no_args_is_help=True
 )
 app.add_typer(validate_app, name="validate")
+models_app = typer.Typer(help="Model weights: list and download.", no_args_is_help=True)
+app.add_typer(models_app, name="models")
 features_app = typer.Typer(
     help="AuraPredictor features (P19): export, regenerate docs/FEATURES.md, send.",
     no_args_is_help=True,
@@ -125,6 +127,46 @@ def analyze(
         console.print(
             f"[green]✓[/] movie #{sub.movie.id} “{sub.movie.title}” queued as job #{sub.job.id}"
         )
+
+
+@models_app.command("list")
+def models_list() -> None:
+    """Every model, its size, its licence and whether it is on this machine."""
+    from amm.services import setup
+
+    t = Table("", "id", "size", "licence", "profiles", "used for")
+    for m in setup.models_status(get_settings()):
+        ok = "[green]✓[/]" if m["status"] == "ready" else "[yellow]-[/]"
+        t.add_row(ok, m["id"], f"{m['size_mb']:,} MB", m["licence"], ", ".join(m["profiles"]),
+                  m["used_for"])  # fmt: skip
+    console.print(t)
+
+
+@models_app.command("download")
+def models_download(
+    ids: list[str] = typer.Argument(None, help="Model ids (default: the profile's)."),
+    profile: str = typer.Option("standard", help="fast | standard | deep"),
+) -> None:
+    """Download missing models now instead of during the first analysis."""
+    from amm.services import setup
+
+    settings, known = get_settings(), setup.catalog()
+    if unknown := [i for i in ids or [] if i not in known]:
+        typer.echo(f"unknown model(s): {', '.join(unknown)}", err=True)
+        raise typer.Exit(2)
+    todo = [known[i] for i in ids] if ids else [
+        m for m in setup.applicable() if profile in m.profiles]  # fmt: skip
+    for m in todo:
+        if setup.is_present(m, settings):
+            console.print(f"[green]✓[/] {m.id} already here")
+            continue
+        console.print(f"↓ {m.id} ({m.size_mb:,} MB)")
+        try:
+            setup.download(m, settings)
+        except Exception as exc:
+            typer.echo(f"{m.id}: {exc}", err=True)
+            raise typer.Exit(1) from None
+        console.print(f"[green]✓[/] {m.id}")
 
 
 @app.command()

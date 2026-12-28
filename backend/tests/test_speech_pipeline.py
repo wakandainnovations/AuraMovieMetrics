@@ -224,13 +224,16 @@ def test_whisper_wespeaker_on_two_voices(tmp_path: Path, monkeypatch: pytest.Mon
     speech = detect(wav, "silero", threshold=0.5, min_speech_s=0.25, min_silence_s=0.3, pad_s=0.2)
     model = MlxWhisper("mlx-community/whisper-large-v3-turbo")
     try:
-        audio = np.concatenate(parts)
+        # Like the asr stage: Whisper hears audio from where the VAD found speech. Given leading
+        # silence it may stretch the first segment back to 0 s.
+        lead = max(0.0, speech[0][0])
+        audio = np.concatenate(parts)[round(lead * sr) :]
         segs = model.transcribe(audio, language="en", task="transcribe", opts=DecodeOptions())
     finally:
         model.close()
     text = " ".join(s.text for s in segs).lower()
     assert "captain" in text and "dawn" in text
-    starts = [s.start for s in segs if s.text.strip()]
+    starts = [lead + s.start for s in segs if s.text.strip()]
     for t0, _ in truth:  # every scripted line has a segment starting within 300 ms (+ say lead-in)
         assert min(abs(s - t0) for s in starts) < 0.45, (t0, starts)
 

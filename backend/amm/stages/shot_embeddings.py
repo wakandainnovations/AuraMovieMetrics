@@ -60,15 +60,16 @@ class ShotEmbeddingsStage(Stage):
         if shots and not rows:
             raise NonRetryableError("shots have no keyframes to embed")
 
+        batch = ctx.batch(cfg.batch)
         embedder = self._load(ctx, cfg)
         t0 = time.monotonic()
         try:
             parts: list[np.ndarray] = []
-            for i in range(0, len(rows), cfg.batch):
+            for i in range(0, len(rows), batch):
                 ctx.check_cancelled()
-                paths = [ctx.path(r[3]) for r in rows[i : i + cfg.batch]]
+                paths = [ctx.path(r[3]) for r in rows[i : i + batch]]
                 parts.append(embedder.embed(paths))
-                ctx.progress(0.05 + 0.9 * min(1.0, (i + cfg.batch) / len(rows)),
+                ctx.progress(0.05 + 0.9 * min(1.0, (i + batch) / len(rows)),
                              f"embedding keyframes ({embedder.device})")  # fmt: skip
         finally:
             embedder.close()

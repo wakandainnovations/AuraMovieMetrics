@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from amm.core.config import Settings
 from amm.pipeline.profiles import PipelineConfig
-from amm.pipeline.queue import claim_next_job, requeue_orphans, worker_identity
+from amm.pipeline.queue import claim_next_job, fail_job, requeue_orphans, worker_identity
 from amm.pipeline.registry import Registry
 from amm.pipeline.runner import JobRunner
 
@@ -51,7 +51,11 @@ class Worker:
         if job_id is None:
             return None
         log.info("worker %s: running job %s", self.worker_id, job_id)
-        status = self._run(job_id)
+        try:
+            status = self._run(job_id)
+        except Exception as exc:  # outside any stage: settings, a taxonomy file, the plan
+            fail_job(self.sf, job_id, self.worker_id, f"could not run: {type(exc).__name__}: {exc}")
+            raise
         log.info("worker %s: job %s → %s", self.worker_id, job_id, status)
         return job_id
 
