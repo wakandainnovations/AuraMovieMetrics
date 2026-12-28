@@ -132,3 +132,39 @@ def test_stopping_and_bad_requests(
     wait(lambda: not setup.installer.busy)
     assert setup.installer.state("light-asd")["error"] == "Stopped"
     assert setup.installer.state("panns") == {}  # never started
+
+
+def test_the_language_model_setting_reaches_every_stage(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from amm.llm import provider as lp
+    from amm.services import persona_llm
+    from amm.stages import _llm, credits_parse, translate
+    from amm.taxonomy.personas import load_personas
+
+    def choose(setting: str, key: str | None, has_ollama: bool) -> tuple[str, str, str, bool]:
+        st = SimpleNamespace(
+            amm_llm_provider=setting, anthropic_api_key=key, ollama_base_url="x", ollama_max_ctx=1
+        )
+        for m in (_llm, credits_parse, translate):
+            monkeypatch.setattr(m, "get_settings", lambda: st)
+        monkeypatch.setattr("amm.core.config.get_settings", lambda: st)
+        monkeypatch.setattr(lp, "_ollama_has", lambda *_: has_ollama)
+        cfg: Any = SimpleNamespace(provider="auto")
+        persona = (
+            persona_llm.resolve_provider(load_personas(), "persona_tags") if key is None else 1
+        )
+        return (
+            _llm.resolve("auto"),
+            translate.resolve_provider(cfg),
+            credits_parse.resolve_parser("auto"),
+            persona is not None,
+        )
+
+    assert choose("none", "k", True)[:3] == ("none", "whisper", "rules")  # off is off, key or not
+    assert choose("none", None, True) == ("none", "whisper", "rules", False)
+    assert choose("claude", "k", False)[:3] == ("claude", "claude", "claude")
+    assert choose("claude", None, True) == ("ollama", "whisper", "rules", True)
+    # a newcomer with neither: those parts are skipped, the film does not fail
+    assert choose("claude", None, False) == ("none", "whisper", "rules", False)
+    assert choose("ollama", None, False)[:3] == ("ollama", "ollama", "rules")

@@ -57,16 +57,16 @@ class _Profile(BaseModel):
 def resolve_provider(tax: PersonaTaxonomy, purpose: str) -> LLMProvider | None:
     """personas.yaml `llm.provider` → a provider, or None (`none`, or nothing configured)."""
     from amm.core.config import get_settings
-    from amm.llm.provider import LLMUnavailable, get_provider
+    from amm.llm.provider import LLMUnavailable, auto_provider, get_provider
 
-    name = tax.llm.provider
+    name: str = tax.llm.provider
     if name == "none":
         return None
     settings = get_settings()
     if name == "auto":
-        if settings.amm_llm_provider == "none":  # the user wants no language model at all
+        name = auto_provider(settings)
+        if name == "none":
             return None
-        name = "claude" if settings.anthropic_api_key else "ollama"
     try:
         return get_provider(
             name,
