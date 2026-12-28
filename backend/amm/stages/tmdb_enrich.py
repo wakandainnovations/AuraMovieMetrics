@@ -118,6 +118,7 @@ class TmdbEnrichStage(Stage):
     version = "1"
     depends_on = ("credits_parse", "credits_ocr")
     resource = "io"
+    overlap = True
     config_model = TmdbEnrichConfig
     label = "TMDB + cast & crew"
     description = "Find the movie on TMDB, merge with the credits, photos, track records"

@@ -36,6 +36,7 @@ class TranscriptQcStage(Stage):
     version = "1"
     depends_on = ("ingest", "translate")
     resource = "cpu"
+    overlap = True
     config_model = TranscriptQcConfig
     label = "Transcript check"
     description = "Agreement with embedded subtitles (WER-ish, coverage, timing)"

@@ -33,6 +33,12 @@ class RetryPolicy(BaseModel):
         return float(min(self.backoff_max_s, self.backoff_base_s * 2 ** (attempt - 1)))
 
 
+class OverlapSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lanes: int = Field(ge=0, le=8)
+    min_free_memory_gb: float = Field(ge=0)
+
+
 class PipelineSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     heartbeat_s: float = Field(gt=0)
@@ -40,6 +46,10 @@ class PipelineSettings(BaseModel):
     poll_s: float = Field(gt=0)
     progress_flush_s: float = Field(ge=0)
     memory_sample_s: float = Field(gt=0)
+    overlap: OverlapSettings
+    max_crashes: int = Field(ge=1)
+    min_free_gb: float = Field(ge=0)
+    disk_mb_per_min: dict[str, float]
     retry: RetryPolicy
     weights: dict[str, float]
 
@@ -90,9 +100,15 @@ class PipelineConfig:
             for name in registry.names:
                 self.stage_config(registry, name, profile)
 
-    def fingerprints(self, registry: Registry, profile: str) -> dict[str, str]:
+    def fingerprints(
+        self, registry: Registry, profile: str, pinned: dict[str, str] | None = None
+    ) -> dict[str, str]:
+        """`pinned`: stages kept from an earlier run, with the hash they ran under."""
         out: dict[str, str] = {}
         for name in registry.names:
+            if pinned and name in pinned:
+                out[name] = pinned[name]
+                continue
             cls = registry.get(name)
             cfg = self.stage_config(registry, name, profile)
             payload: dict[str, Any] = {

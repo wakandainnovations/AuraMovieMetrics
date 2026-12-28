@@ -118,6 +118,7 @@ class CreditsOcrStage(Stage):
     version = "1"
     depends_on = ("ingest", "proxy", "shots", "credit_regions")
     resource = "cpu"
+    overlap = True
     config_model = CreditsOcrConfig
     label = "Credits OCR"
     description = "Read opening/end credits and title cards (Apple Vision; crawls stitched)"

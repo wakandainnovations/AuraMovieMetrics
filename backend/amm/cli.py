@@ -128,8 +128,14 @@ def rerun(
     movie: int = typer.Option(..., "--movie", help="Movie id."),
     stage: str = typer.Option(..., "--stage", help="Stage name (see `amm jobs --stages`)."),
     downstream: bool = typer.Option(False, "--downstream", help="Also re-run dependents."),
+    refresh_upstream: bool = typer.Option(
+        False,
+        "--refresh-upstream",
+        help="Also re-run earlier stages whose settings or code changed (can take hours).",
+    ),
 ) -> None:
-    """Force a stage to run again (and its dependents with --downstream)."""
+    """Force a stage to run again (and its dependents with --downstream). Finished earlier stages
+    are kept as they are."""
     from amm.core.db import session_scope
     from amm.db.models import Movie
     from amm.pipeline import default_registry
@@ -141,7 +147,14 @@ def rerun(
             console.print(f"[red]✗[/] movie {movie} not found")
             raise typer.Exit(2)
         try:
-            job = svc.rerun_stage(s, default_registry(), m, stage, downstream=downstream)
+            job = svc.rerun_stage(
+                s,
+                default_registry(),
+                m,
+                stage,
+                downstream=downstream,
+                refresh_upstream=refresh_upstream,
+            )
         except (svc.SubmitError, svc.ConflictError) as exc:
             console.print(f"[red]✗[/] {exc}")
             raise typer.Exit(2) from None

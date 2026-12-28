@@ -35,6 +35,7 @@ class ProxyStage(Stage):
     version = "1"
     depends_on = ("ingest",)
     resource = "cpu"
+    overlap = True
     config_model = ProxyConfig
     label = "Proxy"
     description = "Browser-safe H.264/AAC MP4 with a keyframe every second"

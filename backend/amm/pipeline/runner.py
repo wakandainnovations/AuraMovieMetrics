@@ -1,5 +1,10 @@
 """Runs one claimed job: its stages in DAG order, with skip, retry, cancel and resume semantics.
 
+The main lane runs the plan strictly in order. Stages marked `overlap` (the proxy encode, credits
+OCR, the scene LLM calls…) run beside it on up to `pipeline.overlap.lanes` helper threads as soon as
+their dependencies are done, if enough memory is free. Models stay on the main thread: MLX and MPS
+state is tied to it. With 0 lanes everything runs in order on one thread.
+
 Per stage:
 1. Already `done`/`skipped` in this job (a resumed job)? Keep it.
 2. Not forced, and an earlier run for this movie has the same `stage_version` + `config_hash`
@@ -7,6 +12,10 @@ Per stage:
 3. Otherwise run it: gpu-heavy stages first take the global GPU slot (a Postgres advisory lock, so
    at most one runs across all workers). Failures retry with exponential backoff; a
    NonRetryableError fails at once. Runtime, attempts and peak RSS (worker + children) are recorded.
+
+Out of memory: the retry runs with half the batch size (`StageContext.batch`). A stage that takes
+the whole worker down `max_crashes` times fails its job instead of looping (queue.requeue_orphans).
+Disk full: the stage fails at once with what to do, and a stage never starts under `min_free_gb`.
 
 A cancel request, a worker shutdown (Ctrl-C/SIGTERM) or losing the job (another worker re-queued
 it after a missed heartbeat) all stop the running stage at its next `check_cancelled()` (ffmpeg is
@@ -34,6 +43,8 @@ from amm.core.config import Settings
 from amm.core.storage import movie_dir
 from amm.db.models import Job, Movie, StageRun
 from amm.pipeline.clips import registry_for
+from amm.pipeline.failures import DiskFullError, check_disk, is_disk_full, is_oom
+from amm.pipeline.lanes import Lanes
 from amm.pipeline.profiles import PipelineConfig
 from amm.pipeline.queue import emit, heartbeat, now, settled_movie_status
 from amm.pipeline.registry import Registry
@@ -44,6 +55,7 @@ from amm.pipeline.stage import (
     Stage,
     StageCancelled,
     StageContext,
+    reap_movie_dir,
 )
 
 log = logging.getLogger(__name__)
@@ -121,15 +133,14 @@ class _JobState:
     weights: dict[str, float]
     registry: Registry
     done: set[str] = field(default_factory=set)
-    current: str | None = None
-    current_fraction: float = 0.0
+    running: dict[str, float] = field(default_factory=dict)  # stage → fraction done
+    kept: dict[str, int] = field(default_factory=dict)  # stage → earlier run kept as it is
 
     @property
     def progress(self) -> float:
         total = sum(self.weights[s] for s in self.plan) or 1.0
         got = sum(self.weights[s] for s in self.done)
-        if self.current and self.current not in self.done:
-            got += self.weights[self.current] * self.current_fraction
+        got += sum(self.weights[s] * f for s, f in list(self.running.items()) if s not in self.done)
         return min(1.0, got / total)
 
 
@@ -181,18 +192,30 @@ class JobRunner:
                         )
                     )
             movie.status = "analyzing"
+            crashes = dict(job.params.get("crashes") or {})
+            kept = _kept_upstream(s, movie.id, registry, plan, force, job)
             if unknown:
                 emit(s, job_id, f"Ignoring stages no longer registered: {unknown}", level="warning")
 
-        fingerprints = self.pconfig.fingerprints(registry, profile)
-        state = _JobState(job_id, plan, {n: self.pconfig.weight(n) for n in plan}, registry)
+        fingerprints = self.pconfig.fingerprints(
+            registry, profile, pinned={n: h for n, (_, h) in kept.items()}
+        )
+        state = _JobState(
+            job_id,
+            plan,
+            {n: self.pconfig.weight(n) for n in plan},
+            registry,
+            kept={n: run_id for n, (run_id, _) in kept.items()},
+        )
+        self._clean_up_after_crash(job_id, info.id)
         cancel = threading.Event()
         stop_reason = {"value": "cancelled"}
         hb = _Heartbeat(self, job_id, cancel, stop_reason)
         hb.start()
         try:
-            for name in plan:
-                result = self._run_stage(
+
+            def run(name: str) -> str:
+                return self._run_stage(
                     name,
                     info.id,
                     profile,
@@ -201,9 +224,13 @@ class JobRunner:
                     state,
                     cancel,
                     stop_reason,
+                    crashes=int(crashes.get(name, 0)),
                 )
-                if result != "ok":
-                    return self._finish(job_id, info.id, result, stop_reason["value"])
+
+            ov = self.pconfig.settings.overlap
+            result = Lanes(registry, plan, run, ov.lanes, min_free_gb=ov.min_free_memory_gb).run()
+            if result != "ok":
+                return self._finish(job_id, info.id, result, stop_reason["value"])
             return self._finish(job_id, info.id, "done", None)
         finally:
             hb.stop()
@@ -219,6 +246,7 @@ class JobRunner:
         state: _JobState,
         cancel: threading.Event,
         stop_reason: dict[str, str],
+        crashes: int = 0,
     ) -> str:
         """→ 'ok' | 'failed' | 'stopped'."""
         cls = state.registry.get(name)
@@ -237,7 +265,8 @@ class JobRunner:
                 row.error = "an upstream stage has no usable outputs"
                 emit(s, job_id, f"{name}: missing upstream outputs", level="error", stage=name)
                 return "failed"
-            prev = (
+            kept = s.get(StageRun, state.kept[name]) if name in state.kept else None
+            prev = kept or (
                 None if forced else _fresh_run(s, movie.id, name, cls.version, fingerprint, job_id)
             )
 
@@ -252,15 +281,22 @@ class JobRunner:
             with self.sf.begin() as s:
                 row = _row(s, job_id, name)
                 row.status, row.progress = "skipped", 1.0
-                row.stage_version, row.config_hash = cls.version, fingerprint
+                row.stage_version, row.config_hash = prev.stage_version, fingerprint
                 row.outputs = prev.outputs
                 row.metrics = {"skipped_from_run": prev.id, "skipped_from_job": prev.job_id}
-                row.message = "up to date (same version + config)"
+                old = kept is not None and prev.stage_version != cls.version
+                row.message = (
+                    f"kept from an earlier run (v{prev.stage_version}, now v{cls.version})"
+                    if old
+                    else "kept from an earlier run"
+                    if kept is not None
+                    else "up to date (same version + config)"
+                )
                 row.started_at = row.finished_at = now()
                 emit(
                     s,
                     job_id,
-                    f"{name}: skipped, up to date (v{cls.version})",
+                    f"{name}: skipped, {row.message}",
                     kind="stage",
                     stage=name,
                     data={"status": "skipped"},
@@ -271,9 +307,7 @@ class JobRunner:
 
         if forced:
             ctx.clear_checkpoint()
-        reaped = ctx.reap_orphans()
-        if reaped:
-            ctx.log(f"Killed orphaned process(es) {reaped} from a previous worker", "warning")
+        ctx.oom_retries = crashes  # a stage that took a worker down starts with smaller batches
 
         retry = self.pconfig.settings.retry
         attempt = 0
@@ -297,7 +331,7 @@ class JobRunner:
                         stage=name,
                         data={"status": "running"},
                     )
-                state.current, state.current_fraction = name, 0.0
+                state.running[name] = 0.0
                 t0 = time.monotonic()
                 cpu0 = psutil.Process().cpu_times()
                 error: BaseException | None = None
@@ -305,6 +339,7 @@ class JobRunner:
                 with PeakMemory(self.pconfig.settings.memory_sample_s) as mem:
                     try:
                         ctx.check_cancelled()
+                        check_disk(self.settings.amm_data_dir, self.pconfig.settings.min_free_gb)
                         outputs = stage.run(ctx) or {}
                     except BaseException as exc:
                         error = exc
@@ -337,7 +372,7 @@ class JobRunner:
                     )
                 ctx.clear_checkpoint()
                 state.done.add(name)
-                state.current = None
+                state.running.pop(name, None)
                 self._flush_job_progress(state)
                 return "ok"
 
@@ -348,6 +383,13 @@ class JobRunner:
 
             if isinstance(error, KeyboardInterrupt | SystemExit):
                 raise error
+            state.running.pop(name, None)
+            if is_disk_full(error) and not isinstance(error, DiskFullError):
+                error = DiskFullError.from_error(self.settings.amm_data_dir, error)
+            oom = is_oom(error)
+            if oom:
+                ctx.oom_retries += 1
+                _free_memory()
             msg = f"{type(error).__name__}: {error}"
             retryable = not isinstance(error, NonRetryableError) and attempt < retry.max_attempts
             log.warning("stage %s attempt %d failed: %s", name, attempt, msg)
@@ -380,7 +422,8 @@ class JobRunner:
                     s,
                     job_id,
                     f"{name}: retrying in {delay:.1f}s "
-                    f"(attempt {attempt + 1} of {retry.max_attempts})",
+                    f"(attempt {attempt + 1} of {retry.max_attempts}"
+                    f"{', smaller batches: it ran out of memory' if oom else ''})",
                     stage=name,
                 )
             if cancel.wait(delay):
@@ -471,7 +514,8 @@ class JobRunner:
         flush_s = self.pconfig.settings.progress_flush_s
 
         def progress(fraction: float, message: str | None) -> None:
-            state.current_fraction = fraction
+            if name in state.running:
+                state.running[name] = fraction
             t = time.monotonic()
             if t - last_flush["t"] < flush_s and fraction < 1.0:
                 return
@@ -514,6 +558,28 @@ class JobRunner:
             _stop_reason=lambda: stop_reason["value"],
             _sessions=self.sf,
         )
+
+    def _clean_up_after_crash(self, job_id: int, movie_id: int) -> None:
+        """Before any stage starts: kill ffmpeg children a dead worker left for this movie, then
+        delete its half-written files. Never later: stages overlap, and a sweep would delete what
+        another one is writing."""
+        d = movie_dir(self.settings.amm_data_dir, movie_id)
+        killed, swept = reap_movie_dir(d)
+        with self.sf.begin() as s:
+            if killed:
+                emit(
+                    s,
+                    job_id,
+                    f"Killed orphaned process(es) {killed} from a previous worker",
+                    level="warning",
+                )
+            if swept:
+                emit(
+                    s,
+                    job_id,
+                    f"Removed {len(swept)} stale partial file(s) from an interrupted run",
+                    level="warning",
+                )
 
     def _flush_job_progress(self, state: _JobState) -> None:
         with self.sf.begin() as s:
@@ -648,6 +714,51 @@ def _fresh_run(
         .order_by(StageRun.finished_at.desc().nulls_last(), StageRun.id.desc())
         .limit(1)
     ).first()
+
+
+def _kept_upstream(
+    s: Session, movie_id: int, registry: Registry, plan: list[str], force: set[str], job: Job
+) -> dict[str, tuple[int, str]]:
+    """A rerun keeps finished upstream stages even if their settings or version changed since
+    (`keep_upstream`): rerunning one score must not quietly repeat hours of separation and speech
+    recognition. → {stage: (run id, its config hash)}; the hash feeds the fingerprints of what is
+    rebuilt on it, so a later full analysis still sees that it stands on older inputs."""
+    if not job.params.get("keep_upstream"):
+        return {}
+    rebuilt = set(force)
+    out: dict[str, tuple[int, str]] = {}
+    for name in plan:
+        if name in rebuilt or rebuilt & set(registry.get(name).depends_on):
+            rebuilt.add(name)
+            continue
+        run = s.scalars(
+            select(StageRun)
+            .where(
+                StageRun.movie_id == movie_id,
+                StageRun.stage == name,
+                StageRun.status.in_(("done", "skipped")),
+                StageRun.config_hash != "",
+                StageRun.job_id != job.id,
+            )
+            .order_by(StageRun.finished_at.desc().nulls_last(), StageRun.id.desc())
+            .limit(1)
+        ).first()
+        if run is None:
+            rebuilt.add(name)
+        else:
+            out[name] = (run.id, run.config_hash)
+    return out
+
+
+def _free_memory() -> None:
+    import sys
+
+    if "torch" in sys.modules:
+        from amm.ml.device import free_device_memory
+
+        free_device_memory()
+    if "mlx.core" in sys.modules:
+        sys.modules["mlx.core"].clear_cache()
 
 
 def _outputs_ok(stage: Stage, ctx: StageContext, outputs: dict[str, Any]) -> bool:

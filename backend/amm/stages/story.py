@@ -85,6 +85,7 @@ class SceneUnderstandingStage(Stage):
         "audio_events",
     )
     resource = "io"
+    overlap = True  # waits on the API; pose_energy runs meanwhile
     config_model = SceneUnderstandingConfig
     label = "Scene understanding (LLM)"
     description = "Per scene: types, genre mix, summary, function, emotions, dialogue impact"

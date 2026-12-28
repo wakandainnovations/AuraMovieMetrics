@@ -42,7 +42,9 @@ class Worker:
 
     def run_once(self) -> int | None:
         """Recover orphans, then claim and run at most one job. Returns the job id run."""
-        recovered = requeue_orphans(self.sf, self.pconfig.settings.stale_after_s)
+        recovered = requeue_orphans(
+            self.sf, self.pconfig.settings.stale_after_s, self.pconfig.settings.max_crashes
+        )
         if recovered:
             log.warning("re-queued orphaned job(s) %s; resuming", recovered)
         job_id = claim_next_job(self.sf, self.worker_id)

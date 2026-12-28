@@ -40,6 +40,7 @@ class CreditsParseStage(Stage):
     version = "1"
     depends_on = ("credits_ocr",)
     resource = "cpu"
+    overlap = True
     config_model = CreditsParseConfig
     label = "Credits parse"
     description = "Roles and names from the OCR cards (rules + optional LLM)"

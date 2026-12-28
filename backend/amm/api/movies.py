@@ -51,6 +51,8 @@ class AnalyzeBody(BaseModel):
 class RerunBody(BaseModel):
     stage: str
     downstream: bool = False
+    # False: finished upstream stages are kept even if their settings changed since
+    refresh_upstream: bool = False
 
 
 def _field_error(field: str, msg: str) -> JSONResponse:
@@ -328,7 +330,14 @@ def rerun(
 ) -> dict[str, Any] | JSONResponse:
     m = _get_movie(session, movie_id)
     try:
-        job = svc.rerun_stage(session, registry, m, body.stage, downstream=body.downstream)
+        job = svc.rerun_stage(
+            session,
+            registry,
+            m,
+            body.stage,
+            downstream=body.downstream,
+            refresh_upstream=body.refresh_upstream,
+        )
     except svc.SubmitError as exc:
         return _field_error(exc.field, exc.message)
     except svc.ConflictError as exc:

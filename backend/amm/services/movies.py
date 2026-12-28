@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from amm.core.config import Settings
 from amm.db.models import Job, Movie, StageRun
 from amm.pipeline.clips import registry_for
+from amm.pipeline.failures import free_gb
 from amm.pipeline.profiles import PROFILE_NAMES, PipelineConfig
 from amm.pipeline.queue import active_job, create_job
 from amm.pipeline.registry import Registry
@@ -26,6 +27,7 @@ from amm.services.media import (
     assert_video,
     fast_hash,
     ffprobe,
+    probe_duration,
     title_from_path,
     validate_source_path,
 )
@@ -61,6 +63,25 @@ class Submitted:
     job: Job
 
 
+def disk_need_gb(pconfig: PipelineConfig, profile: str, duration_s: float) -> float:
+    """Roughly what an analysis writes (proxy, audio mixes and stems, keyframes, series)."""
+    per_min = pconfig.settings.disk_mb_per_min.get(profile, 60.0)
+    return per_min * duration_s / 60 / 1024
+
+
+def check_room(
+    settings: Settings, pconfig: PipelineConfig, profile: str, duration_s: float
+) -> None:
+    need = disk_need_gb(pconfig, profile, duration_s) + pconfig.settings.min_free_gb
+    free = free_gb(settings.amm_data_dir)
+    if free < need:
+        raise SubmitError(
+            "disk",
+            f"Not enough disk space: this film needs about {need:.1f} GB with the {profile} "
+            f"profile and {settings.amm_data_dir} has {free:.1f} GB free",
+        )
+
+
 def submit_movie(
     session: Session,
     settings: Settings,
@@ -79,11 +100,14 @@ def submit_movie(
     except SourcePathError as exc:
         raise SubmitError("source_path", str(exc)) from exc
     try:
-        assert_video(ffprobe(path, timeout=30))
+        probe = ffprobe(path, timeout=30)
+        assert_video(probe)
     except NotAVideoError as exc:
         raise SubmitError("source_path", f"Not a video file ({exc})") from exc
     except MediaError as exc:
         raise SubmitError("source_path", str(exc)) from exc
+
+    check_room(settings, pconfig, profile, probe_duration(probe) or 0.0)
 
     ingest_cfg = pconfig.raw_stage_config("ingest", profile)
     digest = fast_hash(path, int(ingest_cfg["hash_chunk_bytes"]), int(ingest_cfg["hash_chunks"]))
@@ -126,9 +150,12 @@ def rerun_stage(
     *,
     downstream: bool = False,
     profile: str | None = None,
+    refresh_upstream: bool = False,
 ) -> Job:
     """Force `stage` (and, with downstream, everything that depends on it) to run again.
-    Missing upstream outputs are (re)built too, but only if they are stale."""
+
+    Upstream stages that finished before are kept as they are, even when their settings or code
+    changed since; missing ones are built. `refresh_upstream` re-runs the stale ones too."""
     registry = registry_for(session, movie, registry)
     if stage not in registry:
         raise SubmitError("stage", f"Unknown stage {stage!r}. Known: {', '.join(registry.names)}")
@@ -143,6 +170,7 @@ def rerun_stage(
         force=registry.order(forced),
         profile=profile,
         priority=1,
+        keep_upstream=not refresh_upstream,
     )
 
 

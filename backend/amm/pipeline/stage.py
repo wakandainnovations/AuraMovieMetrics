@@ -82,6 +82,7 @@ class StageContext:
     stage_name: str
     config_hash: str
     forced: bool = False
+    oom_retries: int = 0  # times this stage ran out of memory; see `batch`
     cancel_event: Event = field(default_factory=Event)
     _progress: Callable[[float, str | None], None] = lambda f, m: None
     _log: Callable[[str, LogLevel], None] = lambda m, lvl: None
@@ -173,23 +174,25 @@ class StageContext:
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(str(pid))
 
-    def reap_orphans(self) -> list[int]:
-        """Clean up after a worker that died mid-stage: kill its child (only our own ffmpeg),
-        then delete half-written temp outputs it left (one job per movie, so none are live)."""
-        from amm.core.storage import sweep_partials
-        from amm.services.media import kill_orphans
+    # -- memory ------------------------------------------------------------------------------
+    def batch(self, size: int) -> int:
+        """`size`, halved for each time this stage already ran out of memory (at least 1)."""
+        return max(1, int(size) >> self.oom_retries)
 
-        f = self._pid_file
-        killed: list[int] = []
-        if f.is_file():
-            pids = [int(x) for x in f.read_text().split() if x.isdigit()]
-            f.unlink(missing_ok=True)
-            killed = kill_orphans(pids, self.movie_dir)
-        swept = sweep_partials(self.movie_dir)
-        if swept:
-            n = len(swept)
-            self.log(f"Removed {n} stale partial file(s) from an interrupted run", "warning")
-        return killed
+
+def reap_movie_dir(movie_dir: Path) -> tuple[list[int], list[Path]]:
+    """Clean up after a worker that died: kill the children it recorded (only our own ffmpeg),
+    then delete half-written temp outputs. One job per movie, so before its first stage none are
+    live. → (killed pids, removed files)."""
+    from amm.core.storage import sweep_partials
+    from amm.services.media import kill_orphans
+
+    killed: list[int] = []
+    for f in sorted((movie_dir / ".checkpoints").glob("*.pid")):
+        pids = [int(x) for x in f.read_text().split() if x.isdigit()]
+        f.unlink(missing_ok=True)
+        killed += kill_orphans(pids, movie_dir)
+    return killed, sweep_partials(movie_dir)
 
 
 class Stage(ABC):
@@ -198,6 +201,9 @@ class Stage(ABC):
     depends_on: ClassVar[tuple[str, ...]] = ()
     config_model: ClassVar[type[StageConfig]] = EmptyConfig
     resource: ClassVar[ResourceClass] = "cpu"
+    # May run beside the main lane. Only for stages that load no GPU model and declare everything
+    # they read: the others rely on running in plan order.
+    overlap: ClassVar[bool] = False
     label: ClassVar[str] = ""
     description: ClassVar[str] = ""
 
