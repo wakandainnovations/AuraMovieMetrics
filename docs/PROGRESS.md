@@ -38,7 +38,7 @@
 | P26d | Training data for a future rating model | ✅ done, 1 of 100 films captured | 2026-12-24 | branch `p26d-training-data` → main |
 | P26e | Learn from every watched film: Whistle misses and audience summaries | ✅ done, 2 films learned from | 2026-12-25 | branch `p26e-learn-from-watched` → main |
 | P27 | Director Studio (was P20) | ⚠️ done, no hit films in the benchmark library yet | 2026-12-28 | branch `p27-director-studio` → main |
-| P28 | Hardening & polish (was P21) | ⬜ todo | | |
+| P28 | Hardening & polish (was P21) | 🟨 in progress, not merged | 2026-12-28 | branch `p28-hardening` |
 
 Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (see notes)
 
@@ -345,6 +345,31 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-28 | `docs/openapi.json` is exported from the code; tests hold it, API.md and the frontend's mock API together | Three descriptions of one API drift apart |
 
 ## Hand-off notes (latest first)
+
+### P28 — Hardening (in progress, 2026-12-28)
+
+**Built**: odd formats, failure handling, overlapping stages, set-up checklist and Settings, phone
+layout, README, TROUBLESHOOTING, OpenAPI export with contract tests, `make ci`. See the decisions of
+2026-12-28.
+
+**Full film 1**: *Night of the Living Dead* (1968, English, 95.9 min), `standard`, M1 Pro 16 GB, code
+`5c7f894`, isolated schema `amm_e2e_p28`. All stages finished.
+
+- **4568 s = 0.79× runtime** (target 1.5×); stages add up to 5335 s, so overlap saved about 13 min.
+- Slowest: speech recognition 873 s, separation 777, active speaker 450, proxy 388, faces 377, scene
+  understanding 328, cinematography 318, shots 282, audio segmentation 281 (highest peak, 5.2 GB).
+- Disk 4.0 GB. Language model $1.20.
+- Tests and other programs ran at the same time: free memory fell to 1.05 GB and swap reached 18.9 GB,
+  so an idle machine should be faster. Only 38% of this film is speech; talkier films take longer.
+
+**Left**
+- Accuracy spot-checks of film 1 (not done). Film 2, *Satyavan Savitri* (Tamil), was started as job 2.
+- Measure `fast` (target 0.5×), tune, and put measured times in the README (`@@TIMES@@` placeholder)
+  and `frontend/src/features/settings/profiles.ts` (still estimates).
+- `make ci` on the final code: the last full run failed on two type checks, since fixed.
+- Finish the fresh-clone test: setup, migrate, doctor and dev work; the short analysis was interrupted.
+- v1.0 with known issues and next steps (cloud GPU worker, multi-user auth via AuraService,
+  trailer alignment), merge to main, drop the schemas `amm_e2e_p28` and `amm_fresh_p28`.
 
 ### P27 — Director Studio (2026-12-28)
 
