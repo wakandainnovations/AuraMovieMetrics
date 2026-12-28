@@ -405,7 +405,7 @@ def validate_report(
 
     st = get_settings()
     with session_scope() as s:
-        q = select(Movie).order_by(Movie.id)
+        q = select(Movie).where(Movie.kind == "film").order_by(Movie.id)
         if movie is not None:
             q = q.where(Movie.id == movie)
         for m in s.scalars(q):

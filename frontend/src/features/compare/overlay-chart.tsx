@@ -48,6 +48,7 @@ export function OverlayChart({
   format,
   reference,
   labels,
+  labelName = 'Month',
 }: {
   title: string;
   x: number[];
@@ -58,6 +59,8 @@ export function OverlayChart({
   reference?: number;
   /** What each x is called, when x is not a share of the story (P26: months). */
   labels?: string[];
+  /** What `labels` are, for the table view. */
+  labelName?: string;
 }) {
   const name = (i: number) => labels?.[i] ?? `${Math.round((x[i] ?? 0) * 100)}%`;
   const [ref, width] = useElementWidth<HTMLDivElement>();
@@ -105,7 +108,10 @@ export function OverlayChart({
   const hx = hover != null ? xs[hover] : null;
   const steps = x
     .map((p, i) => ({ p, i }))
-    .filter(({ i }) => labels || i % Math.max(1, Math.round((x.length - 1) / 10)) === 0);
+    .filter(
+      ({ i }) =>
+        (labels && x.length <= 40) || i % Math.max(1, Math.round((x.length - 1) / 10)) === 0,
+    );
   // at most six month labels, always with the last one
   const every = Math.max(1, Math.ceil((x.length - 1) / 5));
   const marks = labels
@@ -295,12 +301,12 @@ export function OverlayChart({
         <div className="mt-2 overflow-x-auto">
           <table className="text-xs">
             <caption className="sr-only">
-              {title} {labels ? 'by month' : 'every 10% of the story'}
+              {title} {labels ? `by ${labelName.toLowerCase()}` : 'every 10% of the story'}
             </caption>
             <thead>
               <tr>
                 <th scope="col" className="px-2 py-1 text-left font-medium text-ink-subtle">
-                  {labels ? 'Month' : 'Story'}
+                  {labels ? labelName : 'Story'}
                 </th>
                 {drawn.map((s) => (
                   <th

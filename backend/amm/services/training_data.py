@@ -587,7 +587,8 @@ def build(
     lens = lens or pr.Lens(sf)
     observe_feedback(sf, lens.engine)
     with sf() as s:
-        ids = list(s.scalars(select(Movie.id).where(Movie.status == "analyzed").order_by(Movie.id)))
+        analysed = select(Movie.id).where(Movie.status == "analyzed", Movie.kind == "film")
+        ids = list(s.scalars(analysed.order_by(Movie.id)))
     problems = []
     for mid in ids:
         try:
@@ -717,7 +718,8 @@ def status(sf: sessionmaker[Session]) -> dict[str, Any]:
             ).group_by(OutcomeObservation.source)
         )
         rep["history"] = {src: {"days": d, "films": f} for src, d, f in days}
-        analysed = set(s.scalars(select(Movie.id).where(Movie.status == "analyzed")))
+        done = select(Movie.id).where(Movie.status == "analyzed", Movie.kind == "film")
+        analysed = set(s.scalars(done))
         rep["not_captured"] = sorted(analysed - {x.movie_id for x in samples})
     return rep
 

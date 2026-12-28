@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from amm.core.config import Settings
 from amm.db.models import Job, Movie, StageRun
+from amm.pipeline.clips import registry_for
 from amm.pipeline.profiles import PROFILE_NAMES, PipelineConfig
 from amm.pipeline.queue import active_job, create_job
 from amm.pipeline.registry import Registry
@@ -86,7 +87,8 @@ def submit_movie(
 
     ingest_cfg = pconfig.raw_stage_config("ingest", profile)
     digest = fast_hash(path, int(ingest_cfg["hash_chunk_bytes"]), int(ingest_cfg["hash_chunks"]))
-    existing = session.scalars(select(Movie).where(Movie.file_hash == digest)).first()
+    same_film = select(Movie).where(Movie.file_hash == digest, Movie.kind == "film")
+    existing = session.scalars(same_film).first()
     if existing is not None:
         raise DuplicateMovieError(existing)
 
@@ -108,7 +110,7 @@ def submit_movie(
         session.flush()
     except IntegrityError as exc:  # a concurrent submit of the same file won the race
         session.rollback()
-        dup = session.scalars(select(Movie).where(Movie.file_hash == digest)).first()
+        dup = session.scalars(same_film).first()
         if dup is not None:
             raise DuplicateMovieError(dup) from exc
         raise
@@ -127,6 +129,7 @@ def rerun_stage(
 ) -> Job:
     """Force `stage` (and, with downstream, everything that depends on it) to run again.
     Missing upstream outputs are (re)built too, but only if they are stale."""
+    registry = registry_for(session, movie, registry)
     if stage not in registry:
         raise SubmitError("stage", f"Unknown stage {stage!r}. Known: {', '.join(registry.names)}")
     _no_active_job(session, movie)
@@ -165,6 +168,7 @@ def retry_job(session: Session, registry: Registry, job: Job) -> Job:
     movie = session.get(Movie, job.movie_id) if job.movie_id else None
     if movie is None:
         raise ConflictError("The movie for this job no longer exists")
+    registry = registry_for(session, movie, registry)
     _no_active_job(session, movie)
     finished = set(
         session.scalars(

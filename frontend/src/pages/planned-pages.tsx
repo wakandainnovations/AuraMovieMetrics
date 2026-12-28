@@ -9,16 +9,6 @@ import { useMovie, useMovieTitle } from '@/lib/api';
 
 /* Route skeletons for every page in PLAN.md §9. Each names the prompt that builds it. */
 
-export const StudioPage = () => (
-  <PlannedPage
-    eyebrow="Director Studio"
-    title="Director Studio"
-    description="Drop a clip, song or BGM, pick a scene type and get a rubric score against the benchmark library. Compare takes A/B."
-    prompt="P27"
-    layout="studio"
-  />
-);
-
 export const SettingsPage = () => (
   <PlannedPage
     eyebrow="Settings"

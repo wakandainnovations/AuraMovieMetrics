@@ -63,17 +63,20 @@ class Movie(Base, TimestampMixin):
     # P18: the AuraSocialMediaService match (tracked_release / managed_entity ids, method,
     # confidence, candidates; `manual` when a person picked it)
     social: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    # P27: film (the library) | clip (a Director Studio take, song or cue, see StudioClip). Queries
+    # over "every film" must filter on it: a clip is never a film.
+    kind: Mapped[str] = mapped_column(String(8), server_default="film", index=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    # Dedup: one movie per source file content (fast hash, see amm.services.media.fast_hash).
+    # Dedup: one film per source file content (fast hash, see amm.services.media.fast_hash).
     __table_args__ = (
         Index(
             "uq_movies_file_hash",
             "file_hash",
             unique=True,
-            postgresql_where=text("file_hash IS NOT NULL"),
+            postgresql_where=text("file_hash IS NOT NULL AND kind = 'film'"),
         ),
     )
 
@@ -973,3 +976,49 @@ class TrainingSample(Base, TimestampMixin):
     content_hash: Mapped[str] = mapped_column(String(64))
     inputs: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     lineage: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+
+
+class StudioProject(Base, TimestampMixin):
+    """An in-production movie in the Director Studio (P27) and its cast list."""
+
+    __tablename__ = "studio_projects"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    title: Mapped[str] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(16))
+    notes: Mapped[str | None] = mapped_column(Text)
+    # [{person_id, name, character, role, faces: [{key, movie_id, tracks, emb}]}]: `faces` are the
+    # embeddings of the faces a person tagged, so the next clip recognises them by itself
+    cast_list: Mapped[list[Any]] = mapped_column(server_default="[]")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class StudioClip(Base, TimestampMixin):
+    """One take, song or cue of a project (P27). Its measurements live in the usual per-movie
+    tables under `movie_id` (a `movies` row of kind `clip`); this row holds what the director
+    declared and the review against the benchmark scenes."""
+
+    __tablename__ = "studio_clips"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("studio_projects.id", ondelete="CASCADE"), index=True
+    )
+    movie_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("movies.id", ondelete="CASCADE"), unique=True
+    )
+    media: Mapped[str] = mapped_column(String(8))  # video | audio
+    content: Mapped[str] = mapped_column(String(8))  # scene | song | bgm
+    scene_name: Mapped[str] = mapped_column(Text)  # takes of one scene share it
+    take: Mapped[int] = mapped_column(Integer)
+    scene_type: Mapped[str] = mapped_column(String(32))  # declared (scene_types.yaml)
+    intended_emotion: Mapped[str | None] = mapped_column(String(32))  # emotions.yaml family
+    notes: Mapped[str | None] = mapped_column(Text)
+    review: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (UniqueConstraint("project_id", "scene_name", "take"),)

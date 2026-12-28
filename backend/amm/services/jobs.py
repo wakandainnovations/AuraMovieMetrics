@@ -16,6 +16,7 @@ from sqlalchemy import Float, func, select
 from sqlalchemy.orm import Session
 
 from amm.db.models import Job, JobEvent, Movie, StageRun
+from amm.pipeline.clips import registry_for
 from amm.pipeline.profiles import PipelineConfig
 from amm.pipeline.queue import now
 from amm.pipeline.registry import Registry
@@ -127,6 +128,7 @@ def job_detail(
     session: Session, job: Job, registry: Registry, pconfig: PipelineConfig
 ) -> dict[str, Any]:
     movie = session.get(Movie, job.movie_id) if job.movie_id else None
+    registry = registry_for(session, movie, registry)
     rows = _ordered(
         list(session.scalars(select(StageRun).where(StageRun.job_id == job.id))), job, registry
     )

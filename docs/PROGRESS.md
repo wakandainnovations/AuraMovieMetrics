@@ -37,7 +37,7 @@
 | P26b | Personas learn from audience summaries and fanbases; guarded learning from Whistle; Analysis Monitor fix | ✅ done, fanbase not predictive yet | 2026-12-24 | branches `fix-persona-job-monitor`, `p26b-persona-learning` → main |
 | P26d | Training data for a future rating model | ✅ done, 1 of 100 films captured | 2026-12-24 | branch `p26d-training-data` → main |
 | P26e | Learn from every watched film: Whistle misses and audience summaries | ✅ done, 2 films learned from | 2026-12-25 | branch `p26e-learn-from-watched` → main |
-| P27 | Director Studio (was P20) | ⬜ todo | | |
+| P27 | Director Studio (was P20) | ⚠️ done, no hit films in the benchmark library yet | 2026-12-28 | branch `p27-director-studio` → main |
 | P28 | Hardening & polish (was P21) | ⬜ todo | | |
 
 Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (see notes)
@@ -323,8 +323,49 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-25 | A film's own Whistle and summary never touch its own rating, strengths or fixes; `plain` (without learning) is what the lessons are made of, so learning never feeds on itself | Predict before showcase |
 | 2026-12-25 | Audience summaries move how a score is read by at most 10 points, scale a fix's gain, and turn a fix into a strength only when the score read that way reaches 70 | Summaries lean towards praise (both films about 9 to 1), so they must not wipe out the fixes |
 | 2026-12-25 | Points of ours that a summary does not mention are not counted as wrong | The user: a summary covers only a few aspects |
+| 2026-12-28 | **A clip is a `movies` row (`kind = 'clip'`) plus a `studio_clips` row**; every film list, persona, training and tuning query leaves clips out | Stages, jobs, media, faces and series work unchanged with a movie id |
+| 2026-12-28 | **Deviation: clips use their own stage graph and a `clip` profile, not `fast`.** Film-wide stages are left out; separation, shots, camera and music stay at the standard density | At `fast` density a clip would differ from its references by how it was measured, not by what is in it |
+| 2026-12-28 | References are **measured again as if each were a clip** (`clip_measure`, cached per film in `$AMM_DATA_DIR/_studio/refs`), not read from their stored scores | A film scene's stored scores use its place in the film, which a clip does not have |
+| 2026-12-28 | References come from the first tier with at least 3 scenes of the type: hit films, then benchmark films, then any analysed film. The page always says which one | The benchmark library is empty, so a strict "hits only" rule would give no percentile at all |
+| 2026-12-28 | **The LLM words findings, it does not make them.** Kind, timecode and numbers come from the measurement; an observation with a number that is not in its finding is replaced by the rule text. Its suggested fixes are its own | Notes a director acts on must be traceable |
+| 2026-12-28 | Something no worse than hit or benchmark references is never a fix. Against an unlabelled library a tie still counts, because the rubric then knows more than the references | The first review asked for more crowd while the clip was already ahead of 80% of the scenes |
+| 2026-12-28 | A role on screen within the first second has no reveal: the key moment is then the biggest drop, else the engagement peak | The first review praised a drop 85 s after a "reveal" at 0:00 |
+| 2026-12-28 | A/B recommends on the criteria measured in **every** take, and calls it too close under 3 points | A take must not win by being measurable on more things |
+| 2026-12-28 | A typed cast member is matched by name among known people, or created. No TMDB lookup | The film is unreleased and its title should not leave the machine |
 
 ## Hand-off notes (latest first)
+
+### P27 — Director Studio (2026-12-28)
+
+**Built**
+- Migration 0022 (`movies.kind`, `studio_projects`, `studio_clips`). `pipeline/clips.py` + `stages/clips.py`: one graph for video (39 stages), one for audio only (17), job kind `studio`, ahead of films in the queue.
+- `services/clip_measure.py` (a stretch measured on its own, drop against reveal, line clarity), `clip_benchmark.py` (references, percentiles, closest scenes), `clip_review.py` (findings, feedback), `clip_run.py`, `studio.py` (clips, cast, faces, compare). Rules and wording: `taxonomy/studio.yaml`. Prompt `studio_feedback`.
+- API `/api/studio/*` (docs/API.md). UI `features/studio/`: projects, drop zone and path, clip cards, review, face tagging, reference beside the clip, takes on synced players.
+
+**Verify**: `tests/test_studio_units.py`, `tests/test_studio_pipeline.py`, `features/studio/studio.test.tsx`; in the app press G then D.
+
+**Recorded** (test clips cut from movie 1, in a separate schema and data folder; M3 Pro)
+
+| Clip | Length | Time | Score | References |
+|---|---|---|---|---|
+| Hero intro, take 1 | 132 s | 312 s (other work running) | 46.5, hero tagged | 5 scenes, library |
+| Hero intro, take 2 (its middle cut out) | 107 s | 230 s (machine idle) | 43.8 | 5 scenes, library |
+| Song, audio only | 138 s | 196 s (test suite running) | 71.4 | 18 songs, library |
+| Score cue, audio only | 60 s | 65 s | 14.2 (no drop) | 5 cues, library |
+
+- Slowest stages: speech recognition 53 s, stem separation 40 s, faces and active speaker 20 s each. A new review alone takes about 10 s, a face tag 20 to 30 s.
+- A/B of the two takes: too close to call (46.5 against 43.8, under the 3-point margin); take 1 has the better punch line.
+
+- Feedback: about $0.012 per review (Sonnet). References measured in about 3 s per scene type.
+- Tagging the hero moved the reveal from "none" to 0:09 and the score from 42.7 to 46.5. Both people were then recognised in take 2 without tagging.
+- Synced playback held two takes within 0.03 s.
+
+**Known issues**
+- **Restart `make dev` before queueing a clip**: the running worker has the old code. Migration 0022 is already applied to the real database.
+- **No hit films in the benchmark library**, so percentiles compare with 3 analysed films, one of which is the source of the test clips. Hero intro has 5 references and is marked thin. Mark hits with `amm benchmark add`.
+- Rubric targets are still heuristic. Scores rank takes better than they grade a scene.
+- An untagged clip takes the face on screen longest as the hero (it was the heroine in the test). The page says so; tag the faces.
+- `test_whisper_wespeaker_on_two_voices` fails on this machine, and also on `main` before P27: Whisper starts the first line at 0.0 s instead of 1.0 s.
 
 ### Fix — Analysis tab crash after the Screening Room (2026-12-26)
 

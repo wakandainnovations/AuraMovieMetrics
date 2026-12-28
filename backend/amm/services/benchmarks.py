@@ -139,7 +139,7 @@ def add(
     """Mark a movie as a reference. Without `label`, it comes from AuraPredictor (else
     `unknown`). Re-adding updates the row."""
     m = session.get(Movie, movie_id)
-    if m is None:
+    if m is None or m.kind != "film":
         raise BenchmarkError(f"movie {movie_id} not found")
     if label is not None and label not in LABELS:
         raise BenchmarkError(f"label must be one of {', '.join(LABELS)}")

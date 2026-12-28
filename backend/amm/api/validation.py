@@ -239,7 +239,7 @@ def validation_overview(
 
     tax = load_social()
     films = []
-    for m in session.scalars(select(Movie).order_by(Movie.id)):
+    for m in session.scalars(select(Movie).where(Movie.kind == "film").order_by(Movie.id)):
         doc = _doc(settings, m.id)
         social = m.social or {}
         if not social and not doc:

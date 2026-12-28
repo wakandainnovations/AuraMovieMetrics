@@ -67,7 +67,7 @@ class IngestStage(Stage):
         ctx.progress(0.05, "probing streams")
         try:
             probe = ffprobe(src)
-            video = assert_video(probe)
+            video = self.video_stream(probe)
         except NotAVideoError as exc:
             raise NonRetryableError(f"not a playable video: {exc}") from exc
         duration = probe_duration(probe)
@@ -125,6 +125,10 @@ class IngestStage(Stage):
             "chapters": chapters,
             "metrics": {"source_bytes": src.stat().st_size},
         }
+
+    def video_stream(self, probe: dict[str, Any]) -> dict[str, Any]:
+        """The primary video stream (an audio-only clip has none, see stages/clips.py)."""
+        return assert_video(probe)
 
     def _extract_subtitles(
         self, ctx: StageContext, probe: dict[str, Any], duration: float | None

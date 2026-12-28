@@ -101,6 +101,7 @@ class FilmEvidence:
     cues: list[dict[str, Any]]
     songs: list[tuple[float, float, str | None]]
     letterbox: tuple[float, float] = (0.0, 1.0)
+    note: str = ""  # said under the film line (P27: "this is one unfinished clip")
 
     # ----------------------------------------------------------------------------------------
     @classmethod
@@ -368,7 +369,8 @@ class FilmEvidence:
             f"{self.title}"
             + (f" ({self.year})" if self.year else "")
             + f" · language {langs} · runtime {tc(self.duration)} · {len(self.scenes)} scenes"
-            + f" · TMDB genres: {g}"
+            + f" · TMDB genres: {g}",
+            *([self.note] if self.note else []),
         ]
         if not self.characters:  # before the characters stage: who speaks, from the transcript
             talk: dict[str, int] = defaultdict(int)

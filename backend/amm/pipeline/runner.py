@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from amm.core.config import Settings
 from amm.core.storage import movie_dir
 from amm.db.models import Job, Movie, StageRun
+from amm.pipeline.clips import registry_for
 from amm.pipeline.profiles import PipelineConfig
 from amm.pipeline.queue import emit, heartbeat, now, settled_movie_status
 from amm.pipeline.registry import Registry
@@ -118,6 +119,7 @@ class _JobState:
     job_id: int
     plan: list[str]
     weights: dict[str, float]
+    registry: Registry
     done: set[str] = field(default_factory=set)
     current: str | None = None
     current_fraction: float = 0.0
@@ -158,10 +160,9 @@ class JobRunner:
             movie = s.get(Movie, job.movie_id)
             assert movie is not None
             profile = str(job.params.get("profile") or movie.analysis_profile)
-            plan = self.registry.order(
-                [n for n in job.params.get("stages", []) if n in self.registry]
-            )
-            unknown = [n for n in job.params.get("stages", []) if n not in self.registry]
+            registry = registry_for(s, movie, self.registry)  # P27: clips have their own graph
+            plan = registry.order([n for n in job.params.get("stages", []) if n in registry])
+            unknown = [n for n in job.params.get("stages", []) if n not in registry]
             force = set(job.params.get("force", []))
             info = _movie_info(movie, profile)
             existing = {
@@ -183,8 +184,8 @@ class JobRunner:
             if unknown:
                 emit(s, job_id, f"Ignoring stages no longer registered: {unknown}", level="warning")
 
-        fingerprints = self.pconfig.fingerprints(self.registry, profile)
-        state = _JobState(job_id, plan, {n: self.pconfig.weight(n) for n in plan})
+        fingerprints = self.pconfig.fingerprints(registry, profile)
+        state = _JobState(job_id, plan, {n: self.pconfig.weight(n) for n in plan}, registry)
         cancel = threading.Event()
         stop_reason = {"value": "cancelled"}
         hb = _Heartbeat(self, job_id, cancel, stop_reason)
@@ -220,7 +221,7 @@ class JobRunner:
         stop_reason: dict[str, str],
     ) -> str:
         """→ 'ok' | 'failed' | 'stopped'."""
-        cls = self.registry.get(name)
+        cls = state.registry.get(name)
         job_id = state.job_id
         with self.sf.begin() as s:
             m = s.get(Movie, movie_id)
@@ -501,7 +502,7 @@ class JobRunner:
         return StageContext(
             movie=movie,
             movie_dir=movie_dir(self.settings.amm_data_dir, movie.id),
-            config=self.pconfig.stage_config(self.registry, name, profile),
+            config=self.pconfig.stage_config(state.registry, name, profile),
             upstream=upstream,
             stage_name=name,
             config_hash=fingerprint,

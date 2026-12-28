@@ -449,7 +449,7 @@ def watched(lens: Lens) -> dict[str, Any]:
     tax, films = load_outlook(), []
     with lens.sf() as s:
         todo = []
-        for m in s.scalars(select(Movie).order_by(Movie.id)):
+        for m in s.scalars(select(Movie).where(Movie.kind == "film").order_by(Movie.id)):
             row = find(s, m)
             y = rating_of(row, lens.today) if row else None
             got = [t for t in truth_candidates(s, m, tax) if t["usable"]]

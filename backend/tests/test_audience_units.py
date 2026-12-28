@@ -36,7 +36,7 @@ KEY_TYPES = (
 
 def params() -> am.Params:
     raw = load_pipeline_config().raw_stage_config("audience_model", "standard")
-    return AudienceModelStage._params(AudienceConfig.model_validate(raw))
+    return AudienceModelStage.params(AudienceConfig.model_validate(raw))
 
 
 # --------------------------------------------------------------------------------------------

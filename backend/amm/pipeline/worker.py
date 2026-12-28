@@ -56,18 +56,20 @@ class Worker:
     def _run(self, job_id: int) -> str:
         """Movie jobs go to the stage runner; system jobs (no movie, e.g. the P23 persona
         rebuild) to their own handler."""
-        from amm.db.models import Job
+        from amm.db.models import Job, Movie
         from amm.services import personas
 
         with self.sf() as s:
             job = s.get(Job, job_id)
             kind = job.kind if job else None
+            movie = s.get(Movie, job.movie_id) if job and job.movie_id else None
+            is_film = movie is not None and movie.kind == "film"
         if kind == personas.JOB_KIND:
             return personas.run_job(
                 self.sf, job_id, self.worker_id, heartbeat_s=self.pconfig.settings.heartbeat_s
             )
         status = self.runner.run_job(job_id)
-        if status == "done":  # a film with a Whistle teaches the next rating
+        if status == "done" and is_film:  # a film with a Whistle teaches the next rating
             from amm.services.watched_learning import learn_safely
 
             learn_safely(self.sf)

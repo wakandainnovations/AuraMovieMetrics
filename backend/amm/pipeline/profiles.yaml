@@ -69,6 +69,7 @@ pipeline:
     social_link: 2
     social_validation: 1
     predictor_export: 1
+    clip_review: 3
 
 stages:
   ingest:
@@ -824,6 +825,10 @@ stages:
   social_validation: {}
   # --- P19: AuraPredictor features (taxonomy/predictor.yaml: schema + request mapping) -------
   predictor_export: {}
+  # --- P27: Director Studio (taxonomy/studio.yaml: rubric additions, references, findings) ----
+  clip_review:
+    provider: auto            # words the findings: auto | claude | ollama | fixture | none (rule-based text)
+    max_lines: 60             # transcript lines shown to the LLM
 
 profiles:
   fast:
@@ -848,3 +853,13 @@ profiles:
     stages:
       proxy: {height: 1080, x264_crf: 20, x264_preset: medium, videotoolbox_quality: 68}
       faces: {fps: 8.0, max_height: 1080, det_size: 960}
+  # Director Studio clips (P27), not offered for films. Fast where speed does not change what is
+  # measured; everything a clip is compared on (stems, shots, camera, music) stays at the standard
+  # density, or a clip would differ from its reference scenes by how it was measured.
+  clip:
+    description: One take, song or cue, quickly
+    stages:
+      proxy: {x264_crf: 26, videotoolbox_quality: 55}
+      asr: {mlx_model: mlx-community/whisper-large-v3-turbo, lang_model: mlx-community/whisper-large-v3-mlx}
+      facial_emotion: {track_hz: 1.0}
+      speech_emotion: {model: emotion2vec/emotion2vec_plus_base}
