@@ -63,6 +63,8 @@ class SongsTaxonomy(_Strict):
     benchmark: dict[str, object]
     song_types: list[SongType] = Field(min_length=1)
     overall_weights: dict[Literal["audio", "lyrics", "video", "placement"], float]
+    background_skips: list[str] = []
+    lyrics_heard: tuple[float, float]
     subscores: dict[Literal["audio", "lyrics", "video", "placement"], SubScore]
     placement: Placement
     virality: Virality
@@ -97,6 +99,11 @@ class SongsTaxonomy(_Strict):
             bad = set(getattr(self.virality, ch)) - set(VIRALITY_FEATURES)
             if bad:
                 raise ValueError(f"virality.{ch}: unknown features {sorted(bad)}")
+        bad = set(self.background_skips) - crit_ids
+        if bad:
+            raise ValueError(f"background_skips: unknown criteria {sorted(bad)}")
+        if not 0 <= self.lyrics_heard[0] < self.lyrics_heard[1] <= 1:
+            raise ValueError("lyrics_heard must be [lo, hi] with 0 <= lo < hi <= 1")
         bad = set(self.explain.fix) - crit_ids
         if bad:
             raise ValueError(f"explain.fix: unknown criteria {sorted(bad)}")

@@ -420,3 +420,27 @@ def test_taxonomy_loads_and_validates() -> None:
         for c in sub.criteria:
             assert c.signal in ss.SIGNALS
     assert "duet" in tax.type_ids
+
+
+def test_a_background_song_is_not_judged_as_a_staged_number() -> None:
+    tax, f = load_songs(), _features(True)
+    f["video"] |= {"choreo_energy": 0.0, "dancer_sync": 0.0, "scale": 0.0}
+    f["audio"] |= {"danceability": 0.0, "energy": 0.0}
+    staged = ss.score_song(f, tax, "performance")
+    under = ss.score_song(f, tax, "background")
+    assert under["overall"]["value"] > staged["overall"]["value"]
+    assert under["video"]["coverage"] == 1  # what does not apply is not missing either
+    row = next(c for c in under["video"]["criteria"] if c["id"] == "choreo")
+    assert row["score"] is None and "Not counted" in row["why"]
+    said = {x["criterion"] for x in under["what_to_fix"] + under["why_it_works"]}
+    assert not said & set(tax.background_skips)
+    assert "choreo" in {x["criterion"] for x in staged["what_to_fix"]}
+
+
+def test_words_that_were_not_heard_do_not_count_as_bad_lyrics() -> None:
+    tax, f = load_songs(), _features(True)
+    f["lyrics"] = {**_features(False)["lyrics"], "coverage": 0.02}
+    unheard = ss.score_song(f, tax)
+    assert unheard["overall"]["weights"]["lyrics"] == 0
+    f["lyrics"]["coverage"] = 0.8
+    assert ss.score_song(f, tax)["overall"]["value"] < unheard["overall"]["value"] - 5
