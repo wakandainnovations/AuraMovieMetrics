@@ -17,6 +17,7 @@ from amm.api.app import app
 from amm.api.deps import get_sessionmaker
 from amm.core.config import Settings
 from amm.db.models import ModelVersion, Movie, Person, PersonaRating
+from amm.services import main_rating as mr
 from amm.services import persona_fit as fit
 from amm.services import persona_rating as pr
 from amm.services import personas as ps
@@ -322,3 +323,6 @@ def test_the_library_shows_the_main_language_rating(
         assert m is not None
         m.tmdb = (m.tmdb or {}) | {"original_language": "te"}
     assert card()["main_rating"]["persona_id"] == "telugu" and calls == ["telugu"]
+    # new rating rules count at once, without a restart
+    monkeypatch.setattr(mr, "persona_rating_hash", lambda: "edited")
+    assert card()["main_rating"]["persona_id"] == "telugu" and calls == ["telugu", "telugu"]
