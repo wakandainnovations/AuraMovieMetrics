@@ -19,6 +19,8 @@ export function useMovies(params: MovieListParams) {
     queryKey: movieKeys.list(params),
     queryFn: () => fetchMovies(params),
     placeholderData: keepPreviousData,
+    // ratings also change without a job in this tab: a new Whistle, a summary, another film
+    refetchOnWindowFocus: 'always',
   });
 }
 

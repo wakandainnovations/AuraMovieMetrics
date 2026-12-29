@@ -356,6 +356,11 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
+### Library ratings stay current (2026-12-29)
+
+- An open Library tab reads the ratings again when you return to it (`useMovies`). Before, it kept the old ones until a reload or a job finished in that tab.
+- The server's kept ratings (`services/main_rating.py`) also follow edits to `persona_rating.yaml` and `archetypes.yaml`; before, only after a restart.
+
 ### Direction: judged from the pictures, and the audience's praise predicted (2026-12-29)
 
 **Built** (user request: come close to what audiences say about the direction)

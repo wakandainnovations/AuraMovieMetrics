@@ -18,6 +18,8 @@ from amm.db.models import ModelVersion, Movie, MovieScorecard, PersonaRating, Wh
 from amm.services import persona_rating as pr
 from amm.services import personas as ps
 from amm.services.rating_outlook import language_name
+from amm.taxonomy.archetypes import archetypes_hash
+from amm.taxonomy.persona_rating import persona_rating_hash
 
 log = logging.getLogger(__name__)
 _cache: dict[tuple[str, int], tuple[Any, dict[str, Any] | None]] = {}
@@ -30,6 +32,8 @@ def _shared(s: Session) -> tuple[Any, ...]:
     )
     return (
         ps.today(),
+        persona_rating_hash(),  # the rules, which can change while the server runs
+        archetypes_hash(),
         tuple(s.scalars(active)),
         s.scalar(select(func.max(WhistleScore.fetched_at))),
         # every watched film moves what an average film scores (rating_outlook.va_center)

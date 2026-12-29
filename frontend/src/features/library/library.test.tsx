@@ -1,8 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
-import { mockDb } from '@/mocks/node';
+import type { MovieList } from '@/lib/api';
+import { mockDb, server } from '@/mocks/node';
 import { renderApp } from '@/test/render';
 
 import { validateAnalyzeForm } from './analyze-validation';
@@ -170,5 +172,32 @@ describe('validateLibrarySearch', () => {
         language: '<script>',
       }),
     ).toEqual({});
+  });
+});
+
+describe('Library ratings', () => {
+  it('are read again when you come back to the tab', async () => {
+    const list = (await (await fetch('/api/movies')).json()) as MovieList;
+    const movie = list.items.find((m) => m.status === 'analyzed')!;
+    let value = 6.5;
+    server.use(
+      http.get('/api/movies', () => {
+        const main_rating = {
+          value,
+          low: 5,
+          high: 8,
+          persona_id: 'tamil',
+          persona_label: 'Tamil',
+        };
+        return HttpResponse.json({ ...list, items: [{ ...movie, main_rating }], total: 1 });
+      }),
+    );
+    renderApp('/library');
+    await waitFor(() => expect(document.body).toHaveTextContent('Tamil persona rating 6.5'));
+    value = 7.1;
+    act(() => {
+      window.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => expect(document.body).toHaveTextContent('Tamil persona rating 7.1'));
   });
 });
