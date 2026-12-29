@@ -323,6 +323,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-25 | Lessons start at 2 films, may depend on the virtual audience's rating from 6 and on single scores from 15. This is not the user's own rating model (about 100 films, P26d) | With fewer films a detailed model learns noise |
 | 2026-12-25 | A film's own Whistle and summary never touch its own rating, strengths or fixes; `plain` (without learning) is what the lessons are made of, so learning never feeds on itself | Predict before showcase |
 | 2026-12-25 | Audience summaries move how a score is read by at most 10 points, scale a fix's gain, and turn a fix into a strength only when the score read that way reaches 70 | Summaries lean towards praise (both films about 9 to 1), so they must not wipe out the fixes |
+| 2026-12-29 | Pacing, first and second half are shown and compared with audiences but are not rating components | Engagement and the drag / sag penalties already count them; weights would have to be fitted to five films |
 | 2026-12-29 | Background songs are not scored on staged-number criteria; background score uses related moods | Nearly all songs in the five films play under a scene; an exact mood match marked normal scoring as a flaw |
 | 2026-12-29 | Story, direction, supporting cast and emotion are judged by an LLM on the whole film, against anchored criteria (5 = ordinary) | Measured scene emotion was 45-47 for all five films: it cannot tell them apart |
 | 2026-12-29 | The virtual audience's average comes from the other watched films, not a constant | It is a property of our scale, needs no real rating, and leaves the film itself out |
@@ -354,6 +355,34 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
+### Sung notes, visuals, halves, pacing, direction (2026-12-29)
+
+**Built** (user request, from the differences with audience summaries)
+- **Sung notes** (`song_audio` v2): faint separation residue and very unsure pitch readings are dropped, octave slips put right, the range counts singing time. Against notes a second tracker (Essentia Melodia) agrees on, 37 songs: range error 6.6 to 1.2 semitones, memorability error 0.133 to 0.074.
+- **Visuals**: the picture-quality scale ended at 6.0; 98% of scenes of the five films lie in 3.9-5.2. Now 4.0-5.2 (`aesthetic_ramp`, songs.yaml). Director Studio's clip criterion still uses 4-6.
+- **First and second half**: the audience's first half was compared with our first 20 minutes, and the second half with nothing. New scorecard metrics `first_half` / `second_half` (mean engagement either side of the interval). They count as working from 57, the "grip" level of scorecard.yaml.
+- **Pacing**: new scorecard metric `pacing` from scene fit, drag share and longest lull. `craft.pacing` only checks scene lengths and cutting speed, so a dragging film got 71-84. Not a rating component: the penalties already cover it.
+- **Direction**: film_judgement prompt v2. The judge blamed films for our record (machine-split scenes, label counts, garbled lines, talk-heavy text).
+- **Clear opinion** needs 5 posts, not 3 (`clear_posts`): 3 to 0 happens by chance 1 time in 8.
+- Scorecard version 4; three new tiles in the report.
+
+**Recorded** (before / after)
+
+| Film | Songs | Visuals | First half | Second half | Pacing | Direction | Rating | Whistle |
+|---|---|---|---|---|---|---|---|---|
+| Cosmic Samson | 64 / 69 | 55 / 63 | 55 | 69 | 82 / 57 | 42 / 45 | 5.3 / 5.3 | 3.1 |
+| O.M | 59 / 63 | 54 / 61 | 56 | 59 | 73 / 58 | 51 / 53 | 6.3 / 6.3 | 6.1 |
+| Appa Kutty | 74 / 78 | 60 / 73 | 55 | 48 | 71 / 65 | 45 / 47 | 6.5 / 6.5 | 6.5 |
+| Sathyavan Savithiri | 63 / 67 | 55 / 64 | 53 | 57 | 81 / 59 | 46 / 49 | 6.4 / 6.5 | 7.1 |
+| Aakasam Lo Oka Tara | 60 / 66 | 57 / 67 | 66 | 65 | 84 / 73 | 45 / 50 | 7.7 / 7.7 | 8.3 |
+
+- Average miss 0.74 / 0.73: no real change. Audience check: 32 of 54 / 36 of 53 aspects agree (the post threshold and two mappings changed too).
+
+**Known issues**
+- Direction is still harsher than audiences (agrees in 1 of 3 films): it is judged from text, without seeing the film.
+- The second-half score does not follow audiences (2 of 4): O.M's was disliked and gets 59, Appa Kutty's was liked and gets 48.
+- Audiences mention pacing almost only to complain and visuals almost only to praise, so agreement there says little about whether we rank films correctly.
+
 ### Music scores: songs and background score were too harsh (2026-12-29)
 
 **Built** (user request: every film was told to improve its music while audiences praised it)
@@ -376,7 +405,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 **Known issues**
 - The song score does not tell loved music from ordinary music: Aakasam (praised 103 to 0) gets 60, Sathyavan Savithiri (0 to 3) gets 63. Its targets are heuristic (`benchmark.n_songs: 0`).
-- Sung range reads 20-32 semitones for most Aakasam songs, more than a singer uses, which costs melodic memorability. Probably pitch-tracking errors; not looked into.
+- Sung range read 20-32 semitones for most Aakasam songs: tracking errors, fixed in the entry above.
 
 ### Rating corrections: three penalties, four new scores (2026-12-29)
 

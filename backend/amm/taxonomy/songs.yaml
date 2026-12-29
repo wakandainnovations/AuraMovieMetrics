@@ -9,7 +9,7 @@
 #
 # Targets are HEURISTIC (benchmark.source: heuristic): set from music-industry rules of thumb
 # and the two analysed films, to be learned from the benchmark song library later (P18/P27).
-version: "1.1.0"
+version: "1.1.1"
 benchmark: {source: heuristic, n_songs: 0}
 
 # Song types. `scene_types` map P13 scene types / key segments to a provisional type in
@@ -64,7 +64,7 @@ subscores:
   video:
     label: Video
     criteria:
-      - {id: aesthetic, label: Visual polish, signal: aesthetic, weight: 1.0, mode: up, target: [4.0, 6.0], why: "Songs are where the film spends on look."}
+      - {id: aesthetic, label: Visual polish, signal: aesthetic, weight: 1.0, mode: up, target: [4.0, 5.2], why: "Songs are where the film spends on look."}
       - {id: locations, label: Location diversity, signal: location_diversity, weight: 0.6, mode: up, target: [0.2, 0.7], why: "Several distinct places make a song feel big (unless it is a one-set performance)."}
       - {id: colour, label: Colourfulness, signal: colourfulness, weight: 0.5, mode: up, target: [0.3, 0.6], why: "Bright, saturated palettes read as celebration on screen and in thumbnails."}
       - {id: choreo, label: Choreography energy, signal: choreo_energy, weight: 0.9, mode: up, target: [0.15, 0.45], why: "Visible, energetic movement; also what reels copy."}

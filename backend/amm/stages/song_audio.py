@@ -53,13 +53,15 @@ class SongAudioConfig(StageConfig):
     hook_z: float
     vocal_db: float
     pitch: bool  # pYIN on the vocals stem (melodic memorability, range)
+    pitch_min_prob: float  # drop pitch readings the tracker is less sure of
+    pitch_floor_db: float  # drop sounds this far under the voice
     library_top_k: int
 
 
 @register
 class SongAudioStage(Stage):
     name = "song_audio"
-    version = "1"
+    version = "2"
     depends_on = ("songs_detect", "audio", "audio_separation")
     resource = "gpu-heavy"
     config_model = SongAudioConfig
@@ -242,20 +244,17 @@ class SongAudioStage(Stage):
         vocal: dict[str, Any] = {}
         if cfg.pitch and vocals is not None:
             v16 = clip(vocals, 16000)
-            t, f0 = sa.vocal_pitch(v16)
+            t, f0 = sa.vocal_pitch(v16, 16000, cfg.pitch_min_prob, cfg.pitch_floor_db)
             ns = sa.notes(t, f0)
             mel = sa.melodic_memorability(ns)
             ok = np.isfinite(f0)
             if ok.sum() >= 20:
                 import librosa
 
-                midi = librosa.hz_to_midi(f0[ok])
                 cent = librosa.feature.spectral_centroid(y=v16, sr=16000, hop_length=320)[0]
                 vocal = {
                     "pitch_median_hz": round(float(np.median(f0[ok])), 1),
-                    "range_semitones": round(
-                        float(np.percentile(midi, 95) - np.percentile(midi, 5)), 1
-                    ),
+                    "range_semitones": round(sa.sung_range(ns), 1) if ns else None,
                     "brightness_hz": round(float(np.median(cent[: f0.size][ok[: cent.size]])), 0)
                     if cent.size
                     else None,

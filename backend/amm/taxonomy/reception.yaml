@@ -4,13 +4,14 @@
 #
 # A film's own reception exists only after its release: it describes the audience and checks our
 # ratings, and is never an input to that film's rating.
-version: "1.1.0"
+version: "1.2.0"
 
 summaries:
   min_film_posts: 20            # liked + disliked posts behind a film's summary to use it
   min_films: 3                  # films behind an aspect of a persona
   clear_net: 0.2                # (liked - disliked) / both, at least this: clearly liked / disliked
-  clear_posts: 3                # with at least this many posts
+  # with at least this many posts: 5 to 0 is the least that is unlikely by chance (1 in 32)
+  clear_posts: 5
   examples: 2                   # summary lines kept per aspect and side
 
 # Was a film liked by everyone, or mostly by fans? A fan = an author with at least one fan post.
@@ -48,11 +49,11 @@ aspects:
   supporting_performance: {label: Supporting cast, scores: [supporting]}
   villain_performance: {label: Villain, scores: []}
   introduction_scene: {label: Introduction scene, scores: []}
-  first_half: {label: First half, scores: [first_act]}
+  first_half: {label: First half, scores: [first_half]}
   interval_scene: {label: Interval, scores: [interval]}
-  second_half: {label: Second half, scores: []}
+  second_half: {label: Second half, scores: [second_half]}
   climax: {label: Climax, scores: [climax]}
-  pacing: {label: Pacing, scores: [craft.pacing]}
+  pacing: {label: Pacing, scores: [pacing]}
   music: {label: Music, scores: [songs]}
   song: {label: Songs, scores: [songs]}
   background_score: {label: Background score, scores: [craft.bgm_fit]}

@@ -1,6 +1,6 @@
 ---
 name: film_judgement
-version: "1"
+version: "2"
 description: "Scores a whole film's story, direction, supporting cast and emotion, criterion by criterion, from the scene-by-scene evidence."
 ---
 === system ===
@@ -20,6 +20,13 @@ How to score:
   deserves. One or two plain sentences.
 - `scenes`: up to $max_scenes scene numbers that show it best.
 - A good subject is not a good film. Score what the film does with it.
+- The record was made by software, and its flaws are not the film's. Scenes are split by machine, so
+  many very short scenes, "transition / filler" labels and high counts of a scene type say nothing
+  about the film. Garbled, missing or odd lines are transcription and translation errors. Never
+  count any of these against a criterion, and never cite them in a reason.
+- The record is mostly words: images, music, silence and acting are hardly in it. That a scene reads
+  as talk here does not mean the film explains itself. For staging, judge the visual ideas that are
+  recorded; where the record says too little, score 5.
 - `craft` numbers in the record are automatic measurements (0-100) of single scenes. Treat them as
   hints, never as your verdict.
 

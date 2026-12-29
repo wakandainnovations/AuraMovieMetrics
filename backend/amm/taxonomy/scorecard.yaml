@@ -1,7 +1,7 @@
 # Movie scorecard (P17, PLAN.md §5.6): thresholds, weights and wording for the `movie_scorecard`
 # stage (services/movie_scorecard.py). Bump `version` when ids or the meaning of a value change.
 # Everything here is heuristic until P18 calibrates it against social reception.
-version: "2.0.0"
+version: "2.1.0"
 
 arc:
   points: 100              # the arc is resampled to this many points for shape fitting
@@ -44,6 +44,13 @@ sagging_middle:
 second_half:
   drop_at: 4.0             # mean engagement after the interval this many points lower = a drop
   min_half_s: 600.0        # each half needs this much story time
+
+# Pacing as viewers mean it: does the film drag? Scene lengths and cutting speed alone (`fit`, the
+# craft score) say little about that. Shown and compared with audiences; the rating already has
+# the drag and sagging-middle penalties, so it is not a rating component.
+pacing:
+  weights: {fit: 0.4, drag: 0.4, lull: 0.2}
+  lull_min: [5.0, 15.0]    # longest lull of the middle, minutes: full marks to none
 
 interval:
   window_s: 300.0          # the run-up: the last 5 minutes before the break

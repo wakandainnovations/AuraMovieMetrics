@@ -122,9 +122,9 @@ def test_the_fanbase_moves_a_rating_only_after_it_was_shown_to_help() -> None:
 def test_our_scores_are_checked_against_the_audience() -> None:
     rows = [fb(1, "liked", "climax", 18, "A satisfying peak"), fb(1, "disliked", "climax", 3),
             fb(1, "disliked", "first_half", 7), fb(1, "liked", "first_half", 3),
-            fb(1, "disliked", "pacing", 3), fb(1, "liked", "comedy", 9),
+            fb(1, "disliked", "pacing", 6), fb(1, "liked", "comedy", 9),
             fb(1, "liked", "background_score", 2)]  # fmt: skip
-    scores = {"climax": 72.0, "first_act": 48.6, "craft.pacing": 80.0, "craft.bgm_fit": 39.0}
+    scores = {"climax": 72.0, "first_half": 48.6, "pacing": 80.0, "craft.bgm_fit": 39.0}
     d = rec.check(rows, scores, 65.0)
     got = {a["aspect"]: (a["audience"], a["verdict"], a["agree"]) for a in d["aspects"]}
     assert got["climax"] == ("liked", "works", True)
@@ -209,3 +209,7 @@ def test_a_score_can_count_as_working_from_its_own_mark() -> None:
     rows = [fb(1, "liked", "story", 9)]
     assert rec.check(rows, {"story": 55.0}, 65.0)["aspects"][0]["agree"] is False
     assert rec.check(rows, {"story": 55.0}, 65.0, {"story": 50.0})["aspects"][0]["agree"] is True
+
+
+def test_a_few_posts_are_not_a_clear_opinion() -> None:
+    assert rec.side(0, 4, REC) == "few" and rec.side(0, 5, REC) == "disliked"

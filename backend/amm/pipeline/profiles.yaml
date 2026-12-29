@@ -811,6 +811,10 @@ stages:
     hook_z: 2.0               # …and this many SDs above the rest of its row
     vocal_db: -40.0           # vocals stem level counted as singing
     pitch: true               # pYIN vocal pitch (memorability, range)
+    # Checked against a second tracker (Melodia) on 37 songs: the sung range was 6.6 semitones off
+    # without these two and the octave repair, 1.2 with them
+    pitch_min_prob: 0.05      # drop readings pYIN is less sure of
+    pitch_floor_db: 25.0      # drop sounds this far under the voice (separation residue)
     library_top_k: 5
   song_lyrics:
     provider: auto            # auto (claude with ANTHROPIC_API_KEY, else ollama) | claude | ollama | fixture | none

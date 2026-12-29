@@ -422,6 +422,13 @@ function Structure({ id, sc }: { id: number; sc: Scorecard }) {
           value={m.second_half_drop.value == null ? '—' : signed(m.second_half_drop.value)}
           unit="pts"
         />
+        {m.first_half && (
+          <MetricTile movieId={id} title="First half" metric={m.first_half} unit="/ 100" />
+        )}
+        {m.second_half && (
+          <MetricTile movieId={id} title="Second half" metric={m.second_half} unit="/ 100" />
+        )}
+        {m.pacing && <MetricTile movieId={id} title="Pacing" metric={m.pacing} unit="/ 100" />}
         <MetricTile movieId={id} title="Interval hook" metric={m.interval_hook} unit="/ 100" />
         <MetricTile movieId={id} title="Climax payoff" metric={m.climax_payoff} unit="/ 100" />
         <MetricTile movieId={id} title="Emotional variety" metric={m.variety} unit="/ 100">

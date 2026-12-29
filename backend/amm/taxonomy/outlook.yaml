@@ -48,7 +48,8 @@ improvements:
   # From here on a score says "this works" when it is compared with what audiences said: the target,
   # except for the scores judged on the whole film, where 50 already means ordinary (judgement.yaml).
   # Those are listed as a fix only below it.
-  works_at: {story: 50.0, direction: 50.0, supporting: 50.0, emotion: 50.0}
+  # A half works from a mean engagement of 55, what scorecard.yaml calls a grip (57 on this scale).
+  works_at: {story: 50.0, direction: 50.0, supporting: 50.0, emotion: 50.0, first_half: 57.0, second_half: 57.0}
   max_items: 10
   min_impact: 0.05           # VA points; smaller fixes are not listed
   weakest_scenes: 3          # scenes cited for an engagement / first-act fix

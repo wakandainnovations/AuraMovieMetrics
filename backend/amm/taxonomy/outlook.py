@@ -115,7 +115,7 @@ class OutlookTaxonomy(_S):
 
         sc = load_scorecard().rating
         bad = set(self.improvements.components) | set(self.improvements.works_at)
-        bad -= set(sc.weights)
+        bad -= {*sc.weights, "first_half", "second_half", "pacing"}
         if bad:
             raise ValueError(f"improvements.components not in scorecard rating weights: {bad}")
         bad = set(self.improvements.penalties) - set(sc.penalties)

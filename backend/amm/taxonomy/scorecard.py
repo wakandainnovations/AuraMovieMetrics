@@ -72,6 +72,11 @@ class SecondHalf(_S):
     min_half_s: float = Field(gt=0)
 
 
+class Pacing(_S):
+    weights: dict[str, float]
+    lull_min: tuple[float, float]
+
+
 class Interval(_S):
     window_s: float = Field(gt=0)
     weights: dict[str, float]
@@ -196,6 +201,7 @@ class ScorecardTaxonomy(_S):
     peaks: Peaks
     variety: Variety
     first_act: FirstAct
+    pacing: Pacing
     sagging_middle: Sagging
     second_half: SecondHalf
     interval: Interval

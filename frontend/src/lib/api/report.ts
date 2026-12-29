@@ -163,6 +163,9 @@ export interface Scorecard {
     first_act_grip: Metric;
     sagging_middle: Metric;
     second_half_drop: Metric;
+    first_half?: Metric;
+    second_half?: Metric;
+    pacing?: Metric;
     interval_hook: Metric;
     climax_payoff: Metric;
     variety: Metric;
