@@ -1264,6 +1264,12 @@ and never an input: a film's own score is left out of its own prediction. Return
   from the audience summaries. `points` {films, compared, said, opposite, missed, often_missed[]} counts the
   audience's clear points we had already made. Rules: `taxonomy/learning.yaml`.
 
+### GET /api/movies/{id}/direction-appeal
+How much of the audience will praise the direction, predicted from other films' summaries and our own direction score;
+the film's own summary is never used. `{status: "not_judged", why}` or `{status: "ok", value (%), liked, liked_from,
+score (strict, 0-100), usual (%), usual_films, average_score, films, learned, errors {usual, set, learned?}, why,
+criteria[] {id, label, score, weight, why, scenes}}`. Rules: `taxonomy/direction_appeal.yaml`.
+
 ### GET /api/movies/{id}/audience-check
 Our scores against what the film's real audience said (AuraSocialMediaService's summary). It checks
 the rating and never feeds it. `{status: "not_released" | "no_summary", why}` or `{status: "ok", analysed_at, posts,

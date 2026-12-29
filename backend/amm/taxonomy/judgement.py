@@ -25,6 +25,7 @@ class Criterion(_S):
 
 class Aspect(_S):
     label: str
+    frames: bool = False  # judged in a call of its own that sees frames of the key scenes
     criteria: dict[str, Criterion] = Field(min_length=2)
 
 
@@ -33,6 +34,11 @@ class JudgementTaxonomy(_S):
     anchors: list[tuple[float, str]] = Field(min_length=3)
     max_scenes: int = Field(ge=1)
     aspects: dict[str, Aspect] = Field(min_length=1)
+
+    def part(self, frames: bool) -> JudgementTaxonomy:
+        """Only the aspects judged with (or without) frames."""
+        keep = {k: a for k, a in self.aspects.items() if a.frames == frames}
+        return self.model_copy(update={"aspects": keep})
 
 
 @lru_cache

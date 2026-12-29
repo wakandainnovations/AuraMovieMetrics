@@ -1,6 +1,7 @@
 """How well a film's story, direction, supporting cast and emotion work (0-100 each): what no
-single scene shows. One LLM call reads the scene-by-scene record and scores the criteria of
-taxonomy/judgement.yaml; the aspects feed the rating (movie_scorecard).
+single scene shows. An LLM reads the scene-by-scene record and scores the criteria of
+taxonomy/judgement.yaml, the direction in a call of its own that also sees contact sheets of the
+key scenes; the aspects feed the rating (movie_scorecard).
 
 The record leaves out the title, the actors and everything known after a release, so the score
 cannot lean on a film's reputation.
@@ -8,21 +9,35 @@ cannot lean on a film's reputation.
 
 from __future__ import annotations
 
+import hashlib
+import math
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
+import numpy as np
 from pydantic import BaseModel, field_validator, model_validator
 
 from amm.llm.prompts import Prompt
-from amm.llm.provider import LLMProvider, call_json, purpose_config
+from amm.llm.provider import (
+    ImagePart,
+    LLMProvider,
+    Part,
+    TextPart,
+    UserContent,
+    call_json,
+    purpose_config,
+)
 from amm.llm.schema import strict_schema
 from amm.services.movie_synthesis import film_stats, notable_lines
 from amm.services.story_evidence import FilmEvidence, tc
 from amm.services.story_roles import scene_digest
-from amm.taxonomy.judgement import JudgementTaxonomy, load_judgement
+from amm.taxonomy.judgement import JudgementTaxonomy
 
 PURPOSE = "film_judgement"
+DIRECTION = "direction_judgement"  # the aspects judged with frames
 JUDGEMENT_JSON = "story/judgement.json"
 
 
@@ -41,15 +56,21 @@ class CriterionScore(BaseModel):
 class Judgement(BaseModel):
     scores: list[CriterionScore]
 
-    @model_validator(mode="after")
-    def _complete(self) -> Judgement:
-        """A criterion left out would shift the score without a word. Checked here, so that such
-        an answer is asked again and never cached."""
-        got = {s.id for s in self.scores}
-        want = [f"{a}.{c}" for a, x in load_judgement().aspects.items() for c in x.criteria]
-        if missing := [k for k in want if k not in got]:
-            raise ValueError(f"the judgement left out {', '.join(missing)}")
-        return self
+
+def answer_model(tx: JudgementTaxonomy) -> type[Judgement]:
+    """The answer to the aspects of `tx`. A criterion left out would shift the score without a
+    word. Checked here, so that such an answer is asked again and never cached."""
+    want = [f"{a}.{c}" for a, x in tx.aspects.items() for c in x.criteria]
+
+    class Complete(Judgement):
+        @model_validator(mode="after")
+        def _complete(self) -> Complete:
+            got = {s.id for s in self.scores}
+            if missing := [k for k in want if k not in got]:
+                raise ValueError(f"the judgement left out {', '.join(missing)}")
+            return self
+
+    return Complete
 
 
 # --------------------------------------------------------------------------------------------
@@ -125,6 +146,149 @@ def evidence_text(
 
 
 # --------------------------------------------------------------------------------------------
+# The pictures
+# --------------------------------------------------------------------------------------------
+KEY_KINDS = ("hero_intro", "interval_block", "climax", "pre_climax", "heroine_intro",
+             "villain_intro", "twist_reveal")  # fmt: skip
+
+
+MIN_SHOTS = 3  # a scene of fewer shots shows little of how it was directed
+SIDE = 0.025  # cut from each side of a frame: recorders and channels put their marks there
+
+
+@dataclass(frozen=True)
+class Sheet:
+    label: str
+    scenes: tuple[int, int]  # first and last scene, 0-based
+    start_s: float
+    end_s: float
+
+
+def pick_sheets(ev: FilmEvidence, story: Mapping[str, Any], n: int, n_songs: int) -> list[Sheet]:
+    """The scenes shown: the opening, the key segments, the longest songs, then the scene in the
+    middle of the longest stretch not shown yet, until there are `n`. In story order. No scene is
+    chosen for how it looks."""
+    usable = [
+        i
+        for i, sc in enumerate(ev.scenes)
+        if not sc.region
+        and sum(bool(x["keyframes"]) for x in ev.shots_in(sc.start_s, sc.end_s)) >= MIN_SHOTS
+    ]
+    if not usable:
+        return []
+    out: list[Sheet] = []
+
+    def add(label: str, a: int, b: int) -> None:
+        a, b = max(a, usable[0]), min(b, usable[-1])
+        if len(out) < n and a <= b and not any(a <= s.scenes[1] and b >= s.scenes[0] for s in out):
+            out.append(Sheet(label, (a, b), ev.scenes[a].start_s, ev.scenes[b].end_s))
+
+    segs = list(story.get("key_segments") or [])
+    for kind in KEY_KINDS:
+        for k in segs:
+            if k["kind"] == kind:
+                add(kind.replace("_", " "), int(k["start_scene"]), int(k["end_scene"]))
+    songs = sorted((k for k in segs if k["kind"] == "song"),
+                   key=lambda k: float(k["start_s"]) - float(k["end_s"]))  # fmt: skip
+    for k in songs[:n_songs]:
+        add("song", int(k["start_scene"]), int(k["end_scene"]))
+    add("opening", usable[0], usable[0])
+    while len(out) < n:
+        shown = sorted((s.start_s, s.end_s) for s in out)
+        edges = [(0.0, 0.0), *shown, (ev.duration, ev.duration)]
+        free = [
+            i for i in usable if not any(s.scenes[0] <= i <= s.scenes[1] for s in out)
+        ]  # fmt: skip
+        if not free:
+            break
+        a, b = max(((x[1], y[0]) for x, y in pairwise(edges)), key=lambda g: g[1] - g[0])
+        mid = (a + b) / 2
+        i = min(free, key=lambda i: abs((ev.scenes[i].start_s + ev.scenes[i].end_s) / 2 - mid))
+        add("scene", i, i)
+    return sorted(out, key=lambda s: s.start_s)
+
+
+def _mid(shot: Mapping[str, Any]) -> dict[str, Any]:
+    kfs: list[dict[str, Any]] = shot["keyframes"]
+    return next((x for x in kfs if x.get("kind") == "mid"), kfs[0])
+
+
+def picture_area(ev: FilmEvidence, cell: int, n: int = 40) -> tuple[float, float]:
+    """Top and bottom of the picture as shares of the frame height. Black bars go, and with them
+    what players and subtitles write there: a player's bar shows the film's title. The median over
+    many shots, so that neither a dark shot nor a caption in the bar decides it."""
+    from PIL import Image
+
+    shots = [s for s in ev.shots if s["keyframes"]]
+    rows = []
+    for s in shots[:: max(1, len(shots) // n)]:
+        if (p := ev.frame(_mid(s), cell)) is not None:
+            with Image.open(p.path) as im:
+                rows.append(np.asarray(im.convert("L"), np.float32).mean(1))
+    rows = [r for r in rows if r.size == rows[0].size]
+    if len(rows) < 5:
+        return 0.0, 1.0
+    lit = np.flatnonzero(np.median(np.stack(rows), 0) > 6.0)
+    if lit.size < 0.4 * rows[0].size:
+        return 0.0, 1.0
+    return float(lit[0] / rows[0].size), float((lit[-1] + 1) / rows[0].size)
+
+
+def sheet_image(
+    ev: FilmEvidence, sheet: Sheet, frames: int, cell: int, area: tuple[float, float] = (0.0, 1.0)
+) -> ImagePart | None:
+    """Mid frames of shots spread evenly over the scene, three in a row (cached), cropped to the
+    picture (`area`)."""
+    shots = [s for s in ev.shots_in(sheet.start_s, sheet.end_s) if s["keyframes"]]
+    if not shots:
+        return None
+    k = min(frames, len(shots))
+    pick = [shots[round(j * (len(shots) - 1) / max(1, k - 1))] for j in range(k)]
+    imgs = []
+    for s in pick:
+        if (part := ev.frame(_mid(s), cell)) is not None:
+            imgs.append(part)
+    if not imgs:
+        return None
+    from PIL import Image
+
+    key = "|".join(p.digest() for p in imgs) + f"|{cell}|{area[0]:.3f}|{area[1]:.3f}|{SIDE}"
+    dst = ev.movie_dir / "llm" / "sheets" / f"{hashlib.sha256(key.encode()).hexdigest()[:24]}.jpg"
+    boxes = [
+        (round(SIDE * p.width), round(area[0] * p.height),
+         round((1 - SIDE) * p.width), round(area[1] * p.height))
+        for p in imgs
+    ]  # fmt: skip
+    w, h = max(b[2] - b[0] for b in boxes), max(b[3] - b[1] for b in boxes)
+    cols = min(3, len(imgs))
+    size = (cols * w, math.ceil(len(imgs) / cols) * h)
+    if not dst.is_file():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        page = Image.new("RGB", size)
+        for j, p in enumerate(imgs):
+            with Image.open(p.path) as im:
+                page.paste(im.crop(boxes[j]), ((j % cols) * w, (j // cols) * h))
+        tmp = dst.with_suffix(".tmp.jpg")
+        page.save(tmp, "JPEG", quality=85)
+        tmp.replace(dst)
+    return ImagePart(dst, "image/jpeg", *size)
+
+
+def with_sheets(
+    text: str, ev: FilmEvidence, sheets: Sequence[Sheet], frames: int, cell: int
+) -> list[Part]:
+    parts: list[Part] = [TextPart("CONTACT SHEETS, in story order:")]
+    area = picture_area(ev, cell) if sheets else (0.0, 1.0)
+    for s in sheets:
+        img = sheet_image(ev, s, frames, cell, area)
+        if img is not None:
+            a, b = s.scenes[0] + 1, s.scenes[1] + 1
+            where = f"S{a}" if a == b else f"S{a}-S{b}"
+            parts += [TextPart(f"{where} {tc(s.start_s)}-{tc(s.end_s)} ({s.label}):"), img]
+    return [*parts, TextPart(f"THE RECORD\n\n{text}")]
+
+
+# --------------------------------------------------------------------------------------------
 # The call and the scores
 # --------------------------------------------------------------------------------------------
 def system_prompt(prompt: Prompt, tx: JudgementTaxonomy) -> str:
@@ -164,7 +328,7 @@ def aspects(ans: Judgement, n_scenes: int, tx: JudgementTaxonomy) -> dict[str, d
 
 
 def judge(
-    evidence: str,
+    evidence: str | Sequence[Part],
     n_scenes: int,
     provider: LLMProvider,
     prompt: Prompt,
@@ -174,12 +338,18 @@ def judge(
     cache_dir: Any = None,
     budget: Any = None,
     sessions: Any = None,
+    purpose: str = PURPOSE,
 ) -> dict[str, Any]:
-    pc = purpose_config(PURPOSE)
+    """`tx`: the aspects this call is about. `evidence`: text, or text and pictures."""
+    pc = purpose_config(purpose)
+    model = answer_model(tx)
+    user: UserContent = (
+        prompt.render_user(evidence=evidence) if isinstance(evidence, str) else list(evidence)
+    )
     res = call_json(
         provider,
         system_prompt(prompt, tx),
-        prompt.render_user(evidence=evidence),
+        user,
         strict_schema(Judgement),
         max_tokens=int(pc.get("max_tokens", 32000)),
         effort=pc.get("effort"),
@@ -187,12 +357,12 @@ def judge(
         purpose=prompt.tag,
         movie_id=movie_id,
         sessions=sessions,
-        model_cls=Judgement,
+        model_cls=model,
         budget=budget,
         stage=PURPOSE,
     )
     return {
-        "aspects": aspects(Judgement.model_validate(res.data), n_scenes, tx),
+        "aspects": aspects(model.model_validate(res.data), n_scenes, tx),
         "meta": {
             "model": res.model,
             "prompt": prompt.tag,

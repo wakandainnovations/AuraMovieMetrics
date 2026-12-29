@@ -8,6 +8,7 @@ import type {
   PersonaRating,
   RatingTerm,
   AudienceCheck,
+  DirectionAppeal,
   WhistleStatus,
 } from '@/lib/api/persona-rating';
 
@@ -158,6 +159,16 @@ export const mockWhistle: WhistleStatus = {
 
 const line = (text: string, posts: number) => ({ film: null, subject: null, text, posts });
 
+export const mockDirectionAppeal: DirectionAppeal = {
+  status: 'ok', value: 84.2, liked: true, liked_from: 60, score: 54, usual: 81, usual_films: 14, average_score: 50.3,
+  films: 3, learned: false, errors: { usual: 9.1, set: 8.4 },
+  why: 'Viewers who mention the direction praise it 81% of the time over 14 other films. Our direction score of 54 is above the average of 50.',
+  criteria: [
+    { id: 'vision', label: 'Vision and style', score: 6.1, why: 'The harbour is shot in one cold palette throughout.', scenes: [2, 9] },
+    { id: 'execution', label: 'Execution of the big scenes', score: 4.7, why: 'The interval fight is cut too fast to follow.', scenes: [14] },
+  ],
+}; // prettier-ignore
+
 export const mockAudienceCheck: AudienceCheck = {
   status: 'ok', analysed_at: '2026-12-15T02:35:53', posts: 187, liked: 166, disliked: 21, net: 0.78,
   compared: 2, agreed: 1, good_at: 65,
@@ -192,6 +203,7 @@ export function personaRatingHandlers(movies: () => MovieSummary[]) {
         return HttpResponse.json({ detail: 'Too few rated Kannada films.' }, { status: 409 });
       return HttpResponse.json({ ...mockOutlook(m), persona_rating: mockPersonaRating(m, id) });
     }),
+    http.get('/api/movies/:id/direction-appeal', () => HttpResponse.json(mockDirectionAppeal)),
     http.get('/api/movies/:id/audience-check', () => HttpResponse.json(mockAudienceCheck)),
     http.get('/api/whistle', () => HttpResponse.json(mockWhistle)),
     http.get('/api/movies/:id/personas', ({ params }) => {

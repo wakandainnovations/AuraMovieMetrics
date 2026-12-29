@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from amm.db.models import ModelVersion, Movie, PersonaRating, PersonaVersion
 from amm.services import archetype_tags as at
+from amm.services import direction_appeal as da
 from amm.services import learned as ln
 from amm.services import persona_capture as cap
 from amm.services import persona_freshness as pf
@@ -81,6 +82,7 @@ from amm.services.persona_terms import (
 from amm.services.persona_traits import _r
 from amm.services.social_source import read_only
 from amm.taxonomy.archetypes import ArchetypeTaxonomy, archetypes_hash, load_archetypes
+from amm.taxonomy.direction_appeal import load_direction_appeal
 from amm.taxonomy.outlook import load_outlook
 from amm.taxonomy.persona_rating import (
     PersonaRatingTaxonomy,
@@ -929,6 +931,51 @@ def compute(
 # --------------------------------------------------------------------------------------------
 # One film against its real audience
 # --------------------------------------------------------------------------------------------
+def _direction_score(m: Movie) -> float | None:
+    a = (((m.story or {}).get("judgement") or {}).get("aspects") or {}).get("direction") or {}
+    return None if a.get("value") is None else float(a["value"])
+
+
+def _entity_id(s: Session, m: Movie) -> int | None:
+    """The film in AuraSocialMediaService."""
+    eid = ((m.social or {}).get("match") or {}).get("managed_entity_id")
+    if eid is None and (row := wh.find(s, m)) is not None:
+        eid = row.aura_id
+    return None if eid is None else int(eid)
+
+
+def direction_appeal(
+    lens: Lens, movie_id: int, feedback: Sequence[Feedback] | None = None
+) -> dict[str, Any] | None:
+    """How much of the audience will praise the direction, from other films only; None without a
+    direction score. `feedback`: every film's summary, when already loaded."""
+    cfg = load_direction_appeal()
+    with lens.sf() as s:
+        m = s.get(Movie, movie_id)
+        if m is None:
+            raise LookupError(movie_id)
+        score, own = _direction_score(m), _entity_id(s, m)
+        if score is None:
+            return None
+        rows = [
+            (x.id, _entity_id(s, x), x.title or f"Movie {x.id}", v)
+            for x in s.scalars(select(Movie).where(Movie.kind == "film").order_by(Movie.id))
+            if (v := _direction_score(x)) is not None
+        ]
+    if feedback is None:
+        with read_only(lens.engine) as conn:
+            feedback = load_feedback(conn, load_social(), lens.tax.source.schema_, {})
+    votes: dict[int, list[int]] = {}
+    for f in feedback:
+        if f.aspect == "direction" and f.polarity in ("liked", "disliked"):
+            votes.setdefault(f.entity_id, [0, 0])[f.polarity == "disliked"] += f.post_count
+    shares = {i: 100 * a / (a + b) for i, (a, b) in votes.items() if a + b >= cfg.min_posts}
+    films = [
+        da.Known(i, e, t, v, shares[e]) for i, e, t, v in rows if e is not None and e in shares
+    ]
+    return da.appeal(movie_id, own, score, films, {i: v for i, _, _, v in rows}, shares, cfg)
+
+
 def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
     """Our scores against the summary of what the film's audience said. Nothing here is an input
     to a rating."""
@@ -937,9 +984,7 @@ def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
         m = s.get(Movie, movie_id)
         if m is None:
             raise LookupError(movie_id)
-        eid = ((m.social or {}).get("match") or {}).get("managed_entity_id")
-        if eid is None and (row := wh.find(s, m)) is not None:
-            eid = row.aura_id
+        eid = _entity_id(s, m)
         subject = movie_facts(s, movie_id, lens)
         persona = default_persona(lens.tax, subject.facts.language)
         version = ps.latest(s, persona) if persona else None
@@ -948,10 +993,13 @@ def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
     if out is None or out > lens.today:  # posts about it now are buzz, not an audience
         return {"status": "not_released", "why": "Nobody has seen this film yet."}
     rows: list[Feedback] = []
+    scores = dict(subject.facts.scores)
     if eid is not None:
         with read_only(lens.engine) as conn:
-            rows = [f for f in load_feedback(conn, soc, lens.tax.source.schema_, {})
-                    if f.entity_id == int(eid)]  # fmt: skip
+            every = load_feedback(conn, soc, lens.tax.source.schema_, {})
+        rows = [f for f in every if f.entity_id == eid]
+        if rows and (praise := direction_appeal(lens, movie_id, every)) is not None:
+            scores["direction_praise"] = praise["value"]
     if not rows:
         return {"status": "no_summary", "why": "There is no summary of this film's audience yet."}
     trait = ((version.traits if version else None) or {}).get("reception") or {}
@@ -964,7 +1012,7 @@ def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
         "analysed_at": analysed.isoformat() if analysed else None,
         "fans": {k: fans[k] for k in keep} if fans else None,
         "points": lesson.points if lesson else None,  # what we had said, once compared
-        **check(rows, subject.facts.scores, marks.target, marks.works_at),
+        **check(rows, scores, marks.target, marks.works_at),
     }
 
 

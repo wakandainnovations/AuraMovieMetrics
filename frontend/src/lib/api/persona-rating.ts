@@ -318,6 +318,35 @@ export type AudienceCheck =
       }[];
     };
 
+/** GET /api/movies/{id}/direction-appeal: how much of the audience will praise the direction,
+ * predicted from other films, beside our strict score. */
+export type DirectionAppeal =
+  | { status: 'not_judged'; why: string }
+  | {
+      status: 'ok';
+      value: number;
+      liked: boolean;
+      liked_from: number;
+      score: number;
+      usual: number;
+      usual_films: number;
+      average_score: number;
+      films: number;
+      learned: boolean;
+      errors: Partial<Record<'usual' | 'set' | 'learned', number>>;
+      why: string;
+      criteria: { id: string; label: string; score: number; why: string; scenes: number[] }[];
+    };
+
+export function useDirectionAppeal(movieId: number) {
+  return useQuery({
+    queryKey: ['direction-appeal', movieId],
+    queryFn: () => getJson<DirectionAppeal>(`/api/movies/${movieId}/direction-appeal`),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
 export function useAudienceCheck(movieId: number) {
   return useQuery({
     queryKey: ['audience-check', movieId],
