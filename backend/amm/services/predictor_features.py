@@ -60,6 +60,10 @@ COMPONENTS = (
     "songs",
     "variety",
     "repeat",
+    "story",
+    "direction",
+    "supporting",
+    "emotion",
 )
 SEGMENT_KEYS = ("first_half", "second_half", "interval", "climax", "bgm")
 SKIP_REGIONS = ("opening_credits", "end_credits")

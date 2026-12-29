@@ -5,7 +5,7 @@
 # judgement); `amm whistle fit` (or, without Whistle scores, `amm persona fit`) replaces them only
 # when the fit beats the simpler guesses out of sample. Defaults, caps and acceptance rules were written before any
 # fit was run. Bump `version` when a rule changes meaning: it is part of every stored result.
-version: "2.1.0"
+version: "2.2.0"
 
 weights: {taste: 0.6, support: 0.6, image_break: 0.5, context: 0.4, freshness: 1.0, disappointment: 0.8, sleeper: 0.4}
 # The fit may move a weight within these bounds (never below 0: a term keeps its meaning).
@@ -28,10 +28,10 @@ taste:                          # block weights before the term weight; every ef
 
 # What posts talk about (topic_category) → our measured scores (0-100): `craft.<part>` or a rating component.
 aspects:
-  cast_performance: {label: performances, scores: [craft.performance]}
+  cast_performance: {label: performances, scores: [craft.performance, supporting]}
   music_songs: {label: music and songs, scores: [songs, craft.bgm_fit]}
-  story_screenplay: {label: story and screenplay, scores: [first_act, interval, climax, engagement]}
-  direction_technical_craft: {label: direction and craft, scores: [craft.cinematography, craft.pacing, craft.sound]}
+  story_screenplay: {label: story and screenplay, scores: [first_act, interval, climax, engagement, story, emotion]}
+  direction_technical_craft: {label: direction and craft, scores: [craft.cinematography, craft.pacing, craft.sound, direction]}
 # P22 fixes → the topic that says how much this audience cares; the factor on a fix's gain is
 # clipped to `rerank` (1 = as important as the average topic).
 improvement_topics:
@@ -46,6 +46,10 @@ improvement_topics:
   drag_share: story_screenplay
   sagging_middle: story_screenplay
   second_half_drop: story_screenplay
+  story: story_screenplay
+  emotion: story_screenplay
+  direction: direction_technical_craft
+  supporting: cast_performance
 rerank: [0.5, 2.0]
 
 support:
@@ -74,7 +78,7 @@ themes:
     family_entertainer: {family_friendly: 1.0}
     family_drama: {family_friendly: 0.5}
   # Scorecard certification dimensions (0-100) → theme; full strength at `full_at`
-  certification: {violence: violence, sensuality: vulgarity}
+  certification: {violence: violence, vulgarity: vulgarity}
   full_at: 60
   # synthesis keyword mentions (the persona taxonomy's keywords) for full strength
   mentions_full: 4

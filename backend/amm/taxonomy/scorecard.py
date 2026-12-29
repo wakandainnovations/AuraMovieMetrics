@@ -117,6 +117,11 @@ class Sensuality(_S):
     share_full: float = Field(gt=0)
 
 
+class Vulgarity(_S):
+    types: dict[str, float]
+    share_full: float = Field(gt=0)
+
+
 class Disturbing(_S):
     tonality: str
     fear_share_full: float = Field(gt=0)
@@ -126,6 +131,7 @@ class Certification(_S):
     violence: Violence
     language: Language
     sensuality: Sensuality
+    vulgarity: Vulgarity
     disturbing: Disturbing
     confidence_min: float = Field(ge=0, le=1)
     bands: list[tuple[float, str]] = Field(min_length=2)
@@ -210,6 +216,7 @@ def load_scorecard_from(path: Path) -> ScorecardTaxonomy:
     tx = ScorecardTaxonomy.model_validate(yaml.safe_load(path.read_text()))
     known = {t.id for t in load_scene_types().scene_types}
     used = set(tx.moments.elevation_types) | set(tx.certification.sensuality.types)
+    used |= set(tx.certification.vulgarity.types)
     unknown = sorted(used - known)
     if unknown:
         raise ValueError(f"scorecard.yaml: unknown scene types {unknown}")

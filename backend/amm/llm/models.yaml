@@ -27,6 +27,11 @@ purposes:
     effort: high
     max_tokens: 32000
     expected_output: 7000
+  film_judgement:             # story, direction, supporting cast, emotion (one call per film)
+    model: {claude: claude-opus-5-5, ollama: gemma4:e2b}
+    effort: high
+    max_tokens: 32000
+    expected_output: 4000
   song_lyrics:                # P15: one call per song (title match + lyric analysis)
     model: {claude: claude-sonnet-5-5, ollama: gemma4:e2b}
     effort: medium

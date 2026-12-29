@@ -1,7 +1,7 @@
 # Movie scorecard (P17, PLAN.md §5.6): thresholds, weights and wording for the `movie_scorecard`
 # stage (services/movie_scorecard.py). Bump `version` when ids or the meaning of a value change.
 # Everything here is heuristic until P18 calibrates it against social reception.
-version: "1.0.0"
+version: "2.0.0"
 
 arc:
   points: 100              # the arc is resampled to this many points for shape fitting
@@ -37,7 +37,8 @@ first_act:
 sagging_middle:
   span: [0.25, 0.75]       # the middle of the story runtime (used when there are no acts)
   below_median: 5.0        # smoothed engagement this far under the film median…
-  min_s: 300.0             # …for at least this long is a sag
+  # …for at least this long is a sag. Every film has a 5-minute lull; viewers complain about long ones
+  min_s: 600.0
   smooth_s: 60.0
 
 second_half:
@@ -80,6 +81,9 @@ certification:
   sensuality:
     types: {item_number: 1.0, romance: 0.4}
     share_full: 0.15
+  vulgarity:                      # not romance: that is `sensuality`, and no reason to complain
+    types: {item_number: 1.0}
+    share_full: 0.15
   disturbing:
     tonality: dark
     fear_share_full: 0.35         # induced fear + disgust share of story time that maxes out
@@ -98,15 +102,21 @@ repeat_value:
 rating:
   # The virtual-audience rating, 0-10: a weighted mean of 0-100 components (missing ones drop
   # out and their weight is shared), minus penalties.
+  # The last four are judged on the whole film (judgement.yaml). All weights are a judgement, set
+  # before any film was scored with them.
   weights:
-    engagement: 0.22       # film mean engagement vs `engagement_scale`
-    first_act: 0.1
-    interval: 0.1
-    climax: 0.16
-    craft: 0.14
-    songs: 0.08
-    variety: 0.06
-    repeat: 0.14
+    engagement: 0.13       # film mean engagement vs `engagement_scale`
+    first_act: 0.06
+    interval: 0.06
+    climax: 0.10
+    craft: 0.08
+    songs: 0.05
+    variety: 0.04
+    repeat: 0.08
+    story: 0.15
+    direction: 0.08
+    supporting: 0.06
+    emotion: 0.11
   engagement_scale: [35.0, 70.0]   # mean engagement mapped onto 0..100
   penalties: {sagging_middle: 0.4, second_half_drop: 0.4, drag_share: 0.6}   # rating points
   drag_share_full: 0.4     # drag scenes covering this share of runtime cost the full drag penalty

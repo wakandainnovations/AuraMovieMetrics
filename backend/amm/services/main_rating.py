@@ -32,6 +32,8 @@ def _shared(s: Session) -> tuple[Any, ...]:
         ps.today(),
         tuple(s.scalars(active)),
         s.scalar(select(func.max(WhistleScore.fetched_at))),
+        # every watched film moves what an average film scores (rating_outlook.va_center)
+        tuple(s.execute(select(func.max(MovieScorecard.id), func.count(MovieScorecard.id))).one()),
     )
 
 

@@ -259,7 +259,7 @@ def for_film(
 # --------------------------------------------------------------------------------------------
 def check(
     rows: Sequence[Feedback], scores: Mapping[str, float], good_at: float,
-    cfg: ReceptionTaxonomy | None = None,
+    works_at: Mapping[str, float] | None = None, cfg: ReceptionTaxonomy | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """Per aspect: what the audience said, what we measured, and whether the two agree."""
     cfg = cfg or load_reception()
@@ -270,12 +270,12 @@ def check(
     items: list[dict[str, Any]] = []
     for a, rs in by.items():
         liked, disliked = _count(rs, "liked"), _count(rs, "disliked")
-        got = [
-            scores[s] for s in (cfg.aspects[a].scores if a in cfg.aspects else []) if s in scores
-        ]
-        ours = sum(got) / len(got) if got else None
+        keys = [s for s in (cfg.aspects[a].scores if a in cfg.aspects else []) if s in scores]
+        ours = sum(scores[s] for s in keys) / len(keys) if keys else None
+        marks = [(works_at or {}).get(s, good_at) for s in keys]
+        mark = sum(marks) / len(marks) if marks else good_at
         audience = side(liked, disliked, cfg)
-        verdict = None if ours is None else "works" if ours >= good_at else "needs_work"
+        verdict = None if ours is None else "works" if ours >= mark else "needs_work"
         agree = (
             None
             if verdict is None or audience in ("few", "mixed")

@@ -929,7 +929,7 @@ def compute(
 def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
     """Our scores against the summary of what the film's audience said. Nothing here is an input
     to a rating."""
-    soc = load_social()
+    soc, marks = load_social(), load_outlook().improvements
     with lens.sf() as s:
         m = s.get(Movie, movie_id)
         if m is None:
@@ -961,7 +961,7 @@ def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
         "analysed_at": analysed.isoformat() if analysed else None,
         "fans": {k: fans[k] for k in keep} if fans else None,
         "points": lesson.points if lesson else None,  # what we had said, once compared
-        **check(rows, subject.facts.scores, load_outlook().improvements.target),
+        **check(rows, subject.facts.scores, marks.target, marks.works_at),
     }
 
 

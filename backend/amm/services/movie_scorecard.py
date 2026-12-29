@@ -30,7 +30,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "1"
+SCORECARD_VERSION = "2"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -1058,16 +1058,25 @@ def certification(fm: Film) -> Metric:
         "English translation)",
         "moments": [_moment(ln.t, "strong language", fm.scene_at(ln.t)) for ln in hits[:4]],
     }
-    sen = sum(
-        max((w for k, w in cfg.sensuality.types.items() if s.types.get(k, 0) >= conf), default=0)
-        * s.dur
-        for s in fm.story_scenes
-    )
-    sen_sc = [s for s in fm.story_scenes if s.has(cfg.sensuality.types, conf)]
+
+    def typed(types: dict[str, float]) -> tuple[float, list[SceneIn]]:
+        sec = sum(
+            max((w for k, w in types.items() if s.types.get(k, 0) >= conf), default=0) * s.dur
+            for s in fm.story_scenes
+        )
+        return sec, [s for s in fm.story_scenes if s.has(types, conf)]
+
+    sen, sen_sc = typed(cfg.sensuality.types)
     dims["sensuality"] = {
         "value": round(100 * min(1, sen / fm.span / cfg.sensuality.share_full), 1),
         "rationale": f"{len(sen_sc)} romance / item-number scenes",
         "moments": [_moment(s.start, fm.type_label(s), s.idx) for s in sen_sc[:4]],
+    }
+    vul, vul_sc = typed(cfg.vulgarity.types)
+    dims["vulgarity"] = {
+        "value": round(100 * min(1, vul / fm.span / cfg.vulgarity.share_full), 1),
+        "rationale": f"{len(vul_sc)} item-number scenes",
+        "moments": [_moment(s.start, fm.type_label(s), s.idx) for s in vul_sc[:4]],
     }
     fear = sum(float(np.nansum(fm.steps.get(f"i_{k}", np.zeros(1)))) for k in ("fear", "disgust"))
     alls = sum(float(np.nansum(fm.steps.get(f"i_{k}", np.zeros(1)))) for k in fm.f.valence) or 1.0
@@ -1238,7 +1247,33 @@ COMPONENT_LABELS = {  # (phrase, verb)
     "songs": ("the songs", "are"),
     "variety": ("emotional variety", "is"),
     "repeat": ("repeat value", "is"),
+    "story": ("the story", "is"),
+    "direction": ("the direction", "is"),
+    "supporting": ("the supporting cast", "is"),
+    "emotion": ("the emotion", "is"),
 }
+JUDGED = ("story", "direction", "supporting", "emotion")
+
+
+def judged_block(fm: Film) -> dict[str, Metric]:
+    """The film judgement (services/film_judgement.py) as metrics; empty when it has not run."""
+    by_idx = {s.idx: s for s in fm.f.scenes}
+    out: dict[str, Metric] = {}
+    for key, a in ((fm.f.story.get("judgement") or {}).get("aspects") or {}).items():
+        rows = sorted(a["criteria"], key=lambda c: c["score"])
+        moments: list[dict[str, Any]] = []
+        for c in rows:
+            hit = next((n - 1 for n in c["scenes"] if n - 1 in by_idx), None)
+            if hit is not None:
+                moments.append(_moment(by_idx[hit].start, f"{c['label']} ({c['score']:g})", hit))
+        out[f"judged_{key}"] = _metric(
+            a["value"],
+            " ".join(f"{c['label']} {c['score']:g}/10: {c['why']}" for c in rows),
+            {"criteria": a["criteria"]},
+            moments,
+            unit="score",
+        )
+    return out
 
 
 def rating_block(fm: Film, m: dict[str, Any]) -> dict[str, Any]:
@@ -1257,6 +1292,7 @@ def rating_block(fm: Film, m: dict[str, Any]) -> dict[str, Any]:
         "songs": m["songs"]["mean_overall"],
         "variety": m["variety"]["value"],
         "repeat": m["repeat_value"]["value"],
+        **{k: (m.get(f"judged_{k}") or {}).get("value") for k in JUDGED},
     }
     base = _weighted(comps, cfg.weights)
     drag = [s for s in fm.story_scenes if (s.scores.get("drag") or {}).get("flag")]
@@ -1326,6 +1362,10 @@ def findings(fm: Film, m: dict[str, Any], rating: dict[str, Any]) -> tuple[list[
         "climax_payoff": ("Climax payoff", "climax"),
         "variety": ("Emotional variety", "variety"),
         "repeat_value": ("Repeat value", "repeat"),
+        "judged_story": ("Story", "story"),
+        "judged_direction": ("Direction", "direction"),
+        "judged_supporting": ("Supporting cast", "supporting"),
+        "judged_emotion": ("Emotion", "emotion"),
     }
     comps = rating.get("components") or {}
     for key, (title, comp) in named.items():
@@ -1464,6 +1504,7 @@ def build_scorecard(f: FilmIn, tx: ScorecardTaxonomy) -> dict[str, Any]:
         "craft": craft_block(fm),
         "certification": certification(fm),
         "stats": stats,
+        **judged_block(fm),
         **people_block(fm),
         **mom,
     }

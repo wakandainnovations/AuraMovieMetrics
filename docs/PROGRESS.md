@@ -323,6 +323,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-25 | Lessons start at 2 films, may depend on the virtual audience's rating from 6 and on single scores from 15. This is not the user's own rating model (about 100 films, P26d) | With fewer films a detailed model learns noise |
 | 2026-12-25 | A film's own Whistle and summary never touch its own rating, strengths or fixes; `plain` (without learning) is what the lessons are made of, so learning never feeds on itself | Predict before showcase |
 | 2026-12-25 | Audience summaries move how a score is read by at most 10 points, scale a fix's gain, and turn a fix into a strength only when the score read that way reaches 70 | Summaries lean towards praise (both films about 9 to 1), so they must not wipe out the fixes |
+| 2026-12-29 | Story, direction, supporting cast and emotion are judged by an LLM on the whole film, against anchored criteria (5 = ordinary) | Measured scene emotion was 45-47 for all five films: it cannot tell them apart |
+| 2026-12-29 | The virtual audience's average comes from the other watched films, not a constant | It is a property of our scale, needs no real rating, and leaves the film itself out |
 | 2026-12-25 | Points of ours that a summary does not mention are not counted as wrong | The user: a summary covers only a few aspects |
 | 2026-12-28 | **A clip is a `movies` row (`kind = 'clip'`) plus a `studio_clips` row**; every film list, persona, training and tuning query leaves clips out | Stages, jobs, media, faces and series work unchanged with a movie id |
 | 2026-12-28 | **Deviation: clips use their own stage graph and a `clip` profile, not `fast`.** Film-wide stages are left out; separation, shots, camera and music stay at the standard density | At `fast` density a clip would differ from its references by how it was measured, not by what is in it |
@@ -350,6 +352,35 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-29 | Tests hide the keys of `.env` and use no local model (`tests/conftest.py`); `AMM_LLM_RECORD=1` is the exception | `test_cli` ran a real analysis with the real Claude key, on every run |
 
 ## Hand-off notes (latest first)
+
+### Rating corrections: three penalties, four new scores (2026-12-29)
+
+**Built** (user request, after looking at what drives the misses)
+- **Craft deduction**: the virtual audience's rating is compared with the mean of the *other* watched films (`rating_outlook.va_center`; 2 films' worth of the old 6.0 while there are few), not with a fixed 6.0 that no film reached. It uses no audience score, so it works for unreleased films. One more analysed film moves every rating a little.
+- **Vulgarity**: read from item numbers only (new certification dimension `vulgarity`). It used to count every romance scene.
+- **Sagging middle**: a lull must last 10 minutes, not 5. Before, all five films had the penalty; now Cosmic Samson (16 min) and O.M (11.5 min).
+- **Story, direction, supporting cast, emotion** (0-100): new stage `film_judgement` (one Claude call per film, about $0.15; `taxonomy/judgement.yaml`, `services/film_judgement.py`). The title and the actors' names are masked. Rating components with 40% of the weight; without a language model they are left out and the rest share it. Also in the report, fixes, strengths, audience check, lessons and the predictor features (predictor.yaml 1.2.0).
+- Scorecard version 2; the version 1 rows are kept.
+
+**Recorded** (each film without its own Whistle; Cosmic Samson's Whistle fell from 3.7 to 3.1)
+
+| Film | Whistle | Before | Now |
+|---|---|---|---|
+| Cosmic Samson | 3.1 | 5.4 (+2.3) | 5.2 (+2.1) |
+| O.M | 6.1 | 6.1 (0.0) | 6.3 (+0.2) |
+| Appa Kutty | 6.5 | 5.9 (-0.6) | 6.4 (-0.1) |
+| Sathyavan Savithiri | 7.1 | 6.1 (-1.0) | 6.4 (-0.7) |
+| Aakasam Lo Oka Tara | 8.3 | 7.1 (-1.2) | 7.7 (-0.6) |
+| **Average miss** | | **1.01** | **0.74** |
+
+- The three penalties do nearly all of it (0.76 without the new scores). The new scores rate Cosmic Samson lowest on all four.
+- The penalties were found on these same five films, so the gain is not proven until new films are rated. The weights of the new scores were fixed before any film was judged.
+
+**Known issues**
+- A second judgement of the same film differs by up to about 4 points per score (0.1 or less in the rating).
+- A model may still recognise a film from its plot.
+- **Restart `make dev`**: a worker started before this change does not know the new stage.
+- **Verify**: `tests/test_film_judgement.py`; `uv run amm whistle status`; `/movies/4/report`.
 
 ### Library shows the main-language rating (2026-12-29)
 

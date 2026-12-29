@@ -229,7 +229,12 @@ def collect(lens: pr.Lens, provider: LLMProvider | None, cfg: LearningTaxonomy) 
     return list(out.values())
 
 
-def summary(lessons: Sequence[ln.Lesson], cfg: LearningTaxonomy, good_at: float) -> dict[str, Any]:
+def summary(
+    lessons: Sequence[ln.Lesson],
+    cfg: LearningTaxonomy,
+    good_at: float,
+    works_at: dict[str, float] | None = None,
+) -> dict[str, Any]:
     """What is used and what it is worth, for the UI, the CLI and the log."""
     kind, mae = ln.choose(lessons, cfg.rating)
     steps = ln.replay(lessons, cfg.rating)
@@ -259,7 +264,7 @@ def summary(lessons: Sequence[ln.Lesson], cfg: LearningTaxonomy, good_at: float)
         "replayed": None
         if before is None or after is None
         else {"films": len(later), "without": round(before, 2), "with": round(after, 2)},
-        "scores": ln.shifts(lessons, good_at, cfg),
+        "scores": ln.shifts(lessons, good_at, cfg, works_at),
         "points": {
             "films": len(points),
             **{k: sum(p[k] for p in points) for k in ("compared", "said", "opposite", "missed")},
@@ -295,14 +300,14 @@ def _learn(lens: pr.Lens, provider: LLMProvider | None, force: bool) -> dict[str
         any_score = s.scalar(select(WhistleScore.slug).limit(1)) is not None
     if act is None and not (any_film and any_score):
         return {"status": "waiting", "why": "No watched film has a Whistle yet."}
-    cfg, good_at = load_learning(), load_outlook().improvements.target
+    cfg, marks = load_learning(), load_outlook().improvements
     lessons = collect(lens, provider or resolve_provider(lens.tax, PURPOSE), cfg)
     if not lessons and act is None:
         return {"status": "waiting", "why": "No watched film has a Whistle yet."}
     digest = _digest(lessons)
     if act is not None and act.weights["digest"] == digest and not force:
         return {"status": "unchanged", "version": act.version, "why": act.report["why"]}
-    rep = summary(lessons, cfg, good_at)
+    rep = summary(lessons, cfg, marks.target, marks.works_at)
     with lens.sf.begin() as s:
         for v in s.scalars(
             select(ModelVersion).where(

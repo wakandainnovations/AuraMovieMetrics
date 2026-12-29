@@ -41,6 +41,7 @@ from amm.db.models import ModelVersion, Movie, MovieScorecard, RatingTruth, Scen
 from amm.services import whistle as wh
 from amm.services.benchmarks import title_key
 from amm.services.learned import fix_factor, shifts_for
+from amm.services.movie_scorecard import SCORECARD_VERSION
 from amm.taxonomy.learning import load_learning
 from amm.taxonomy.outlook import OutlookTaxonomy, load_outlook
 from amm.taxonomy.scorecard import load_scorecard
@@ -55,6 +56,10 @@ COMPONENTS = (
     "songs",
     "variety",
     "repeat",
+    "story",
+    "direction",
+    "supporting",
+    "emotion",
 )
 PENALTIES = ("sagging_middle", "second_half_drop", "drag_share")
 LABELS = {
@@ -66,6 +71,10 @@ LABELS = {
     "songs": "Songs",
     "variety": "Emotional variety",
     "repeat": "Repeat value",
+    "story": "Story",
+    "direction": "Direction",
+    "supporting": "Supporting cast",
+    "emotion": "Emotion",
 }
 METRIC_OF = {
     "first_act": "first_act_grip",
@@ -73,6 +82,10 @@ METRIC_OF = {
     "climax": "climax_payoff",
     "variety": "variety",
     "repeat": "repeat_value",
+    "story": "judged_story",
+    "direction": "judged_direction",
+    "supporting": "judged_supporting",
+    "emotion": "judged_emotion",
 }
 
 _KEY = "regexp_replace(lower(coalesce(movie_name, '')), '[^a-z0-9]', '', 'g')"
@@ -347,15 +360,48 @@ def feature_vector(comps: Mapping[str, float | None], pens: Mapping[str, float])
 # --------------------------------------------------------------------------------------------
 # Models: all predict the residual r = rating - base rate
 # --------------------------------------------------------------------------------------------
-def provisional_residual(va: float, cfg: OutlookTaxonomy) -> float:
+def center_of(values: Sequence[float], cfg: OutlookTaxonomy) -> float:
+    """What an average film scores with our virtual audience: the mean of the films watched, held
+    back by `center_films` films at `va_center` while there are few."""
     pv = cfg.provisional
-    return pv.slope * (va - pv.va_center)
+    return (pv.center_films * pv.va_center + sum(values)) / (pv.center_films + len(values))
 
 
-def fit_affine(x: np.ndarray, r: np.ndarray, cfg: OutlookTaxonomy) -> tuple[float, float]:
+def va_center(s: Session, movie_id: int, cfg: OutlookTaxonomy) -> tuple[float, int]:
+    """`center_of` the other watched films scored like this one, and how many. A film is never
+    compared with itself (nor with another analysis of it). No audience score is involved."""
+    own = s.get(Movie, movie_id)
+    rows = s.execute(
+        select(Movie.id, Movie.tmdb_id, MovieScorecard.overall_rating)
+        .join(MovieScorecard, MovieScorecard.movie_id == Movie.id)
+        .where(
+            Movie.kind == "film",
+            MovieScorecard.version == SCORECARD_VERSION,
+            MovieScorecard.overall_rating.is_not(None),
+        )
+        .order_by(Movie.id)
+    )
+    same = own.tmdb_id if own else None
+    values = [
+        float(r.overall_rating)
+        for r in rows
+        if r.id != movie_id and (same is None or r.tmdb_id != same)
+    ]
+    return center_of(values, cfg), len(values)
+
+
+def provisional_residual(va: float, cfg: OutlookTaxonomy, center: float | None = None) -> float:
+    pv = cfg.provisional
+    return pv.slope * (va - (pv.va_center if center is None else center))
+
+
+def fit_affine(
+    x: np.ndarray, r: np.ndarray, cfg: OutlookTaxonomy, center: float | None = None
+) -> tuple[float, float]:
     """r ≈ a + b · (x - center), penalised towards (a = 0, b = slope) with the weight of
     `ridge_films` films spread like the sample."""
-    c, s0 = cfg.provisional.va_center, cfg.provisional.slope
+    c = cfg.provisional.va_center if center is None else center
+    s0 = cfg.provisional.slope
     d = x - c
     lam = cfg.calibration.ridge_films
     var = float(np.var(d)) if len(d) > 1 else 1.0
@@ -383,10 +429,14 @@ def predict_components(model: dict[str, Any], X: np.ndarray) -> np.ndarray:
 
 
 def residual(
-    model: dict[str, Any] | None, va: float, feats: list[float], cfg: OutlookTaxonomy
+    model: dict[str, Any] | None,
+    va: float,
+    feats: list[float],
+    cfg: OutlookTaxonomy,
+    center: float | None = None,
 ) -> float:
     if model is None or model.get("model") == "provisional":
-        return provisional_residual(va, cfg)
+        return provisional_residual(va, cfg, center)
     if model["model"] == "affine":
         return float(model["a"] + model["b"] * (va - model["center"]))
     if model["model"] == "components":
@@ -452,10 +502,11 @@ def _loo(samples: Sequence[Sample], cfg: OutlookTaxonomy, kind: str) -> list[flo
         if kind == "base_rate":
             pred = 0.0
         elif kind == "provisional":
-            pred = provisional_residual(x[i], cfg)
+            pred = provisional_residual(x[i], cfg, center_of(x[keep].tolist(), cfg))
         elif kind == "affine":
-            a, b = fit_affine(x[keep], r[keep], cfg)
-            pred = a + b * (x[i] - cfg.provisional.va_center)
+            c = center_of(x[keep].tolist(), cfg)
+            a, b = fit_affine(x[keep], r[keep], cfg, c)
+            pred = a + b * (x[i] - c)
         else:
             mdl = fit_components(X[keep], r[keep], cfg)
             pred = float(predict_components(mdl, X[i : i + 1])[0])
@@ -517,12 +568,13 @@ def calibrate(s: Session, note: str | None = None) -> ModelVersion:
     x = np.array([p.va for p in samples])
     r = np.array([p.rating - p.prior for p in samples])
     if best == "affine":
-        a, b = fit_affine(x, r, cfg)
+        center = center_of(x.tolist(), cfg)
+        a, b = fit_affine(x, r, cfg, center)
         weights: dict[str, Any] = {
             "model": "affine",
             "a": a,
             "b": b,
-            "center": cfg.provisional.va_center,
+            "center": center,
         }
     elif best == "components":
         weights = {
@@ -629,9 +681,11 @@ def estimate(
     prior: Prior,
     model: ModelVersion | None,
     cfg: OutlookTaxonomy,
+    center: tuple[float, int] | None = None,
 ) -> dict[str, Any]:
+    mid, others = center or (cfg.provisional.va_center, 0)
     w = None if model is None else dict(model.weights or {})
-    res = residual(w, va, feats, cfg)
+    res = residual(w, va, feats, cfg, mid)
     value = float(min(10.0, max(1.0, prior.mean + res)))
     k = cfg.calibration.interval_k
     if w is None or w.get("model") == "provisional":
@@ -640,10 +694,15 @@ def estimate(
         why = (
             f"base rate {prior.mean:.1f} ({prior.basis}) "
             f"{'+' if res >= 0 else '-'} {abs(res):.2f} for a virtual-audience rating of {va:.1f} "
-            f"(outlook.yaml: {cfg.provisional.slope:g} per point around "
-            f"{cfg.provisional.va_center:g}). "
-            "Not calibrated yet: no film with a real rating has tested this mapping, so the range "
-            "is as wide as the base rate's own spread."
+            f"({cfg.provisional.slope:g} per point around {mid:.1f}, what an average film scores "
+            + (
+                f"with our virtual audience going by {others} other watched "
+                f"film{'' if others == 1 else 's'}). "
+                if others
+                else "by our assumption). "
+            )
+            + "Not calibrated yet: no film with a real rating has tested this mapping, so the "
+            "range is as wide as the base rate's own spread."
         )
     else:
         status = "calibrated"
@@ -791,7 +850,7 @@ def improvements(
     for cid in COMPONENTS:
         v = comps.get(cid)
         rule = ic.components.get(cid)
-        if v is None or rule is None or v >= ic.target:
+        if v is None or rule is None or v >= ic.works_at.get(cid, ic.target):
             continue
         refs: list[SceneRef] = []
         detail = ""
@@ -840,6 +899,12 @@ def improvements(
             if parts:
                 k0 = min(parts, key=lambda k: parts[k])
                 detail = f"{k0.replace('_', ' ')} ({parts[k0]:.0f}/100)"
+        elif mname and mname.startswith("judged_"):
+            crit = (mblock.get("inputs") or {}).get("criteria") or []
+            if crit:
+                c0 = min(crit, key=lambda c: c["score"])
+                detail = f"{c0['label'].lower()} ({c0['score']:g}/10). {c0['why']}"
+                moments = [by_idx[n - 1].moment() for n in c0["scenes"] if n - 1 in by_idx]
         moments = moments or [sc.moment() for sc in refs]
         item = {
             "id": cid,
@@ -1156,18 +1221,20 @@ def outlook(s: Session, movie_id: int) -> dict[str, Any]:
         }
     comps, pens = rating_inputs(rating)
     w = None if model is None else dict(model.weights or {})
+    center = va_center(s, movie_id, cfg)
 
     def to_rating(c2: dict[str, float | None], p2: dict[str, float]) -> float:
         va2 = va_value(c2, p2) or 0.0
-        r = residual(w, va2, feature_vector(c2, p2), cfg)
+        r = residual(w, va2, feature_vector(c2, p2), cfg, center[0])
         return float(min(10.0, max(1.0, prior.mean + r)))
 
-    est = estimate(float(va), feature_vector(comps, pens), prior, model, cfg)
+    est = estimate(float(va), feature_vector(comps, pens), prior, model, cfg, center)
     if truth is not None:
         est["vs_truth"] = round(est["value"] - float(truth["value"]), 2)
     scenes = load_scenes(s, movie_id)
     own = wh.find(s, m)
-    lessons = shifts_for(s, movie_id, own.slug if own else None, cfg.improvements.target)
+    ic = cfg.improvements
+    lessons = shifts_for(s, movie_id, own.slug if own else None, ic.target, ic.works_at)
     imps = apply_lessons(improvements(card, scenes, to_rating, cfg), lessons, cfg.strengths.good_at)
     total = sum(x["impact_rating"] for x in imps)
     ceiling = to_rating(

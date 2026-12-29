@@ -230,16 +230,21 @@ def shift_of(rows: Sequence[Mapping[str, Any]], good_at: float, cfg: LearningTax
 
 
 def shifts(
-    lessons: Sequence[Lesson], good_at: float, cfg: LearningTaxonomy
+    lessons: Sequence[Lesson],
+    good_at: float,
+    cfg: LearningTaxonomy,
+    works_at: Mapping[str, float] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Score → {shift, films, agreed, why}, for the scores enough audiences were clear about."""
+    """Score → {shift, films, agreed, why}, for the scores enough audiences were clear about.
+    `works_at`: scores that count as working from another value than `good_at`."""
     out: dict[str, dict[str, Any]] = {}
     for key in sorted({k for g in lessons for k in g.scores}):
         rows = [g.scores[key] for g in lessons if key in g.scores]
         if len(rows) < cfg.scores.min_films:
             continue
-        shift = shift_of(rows, good_at, cfg)
-        agreed = sum((float(r["value"]) >= good_at) == bool(r["liked"]) for r in rows)
+        mark = (works_at or {}).get(key, good_at)
+        shift = shift_of(rows, mark, cfg)
+        agreed = sum((float(r["value"]) >= mark) == bool(r["liked"]) for r in rows)
         n = len(rows)
         why = f"Audiences agreed with this score in {agreed} of {n} films."
         if shift:
@@ -249,9 +254,15 @@ def shifts(
     return out
 
 
-def shifts_for(s: Session, movie_id: int, slug: str | None, good_at: float) -> dict[str, Any]:
+def shifts_for(
+    s: Session,
+    movie_id: int,
+    slug: str | None,
+    good_at: float,
+    works_at: Mapping[str, float] | None = None,
+) -> dict[str, Any]:
     v = newest(s)
-    return shifts(without(lessons_of(v), movie_id, slug), good_at, load_learning())
+    return shifts(without(lessons_of(v), movie_id, slug), good_at, load_learning(), works_at)
 
 
 def fix_factor(value: float, target: float, shift: float, cfg: LearningTaxonomy) -> float:

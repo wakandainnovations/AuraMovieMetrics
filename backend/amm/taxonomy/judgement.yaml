@@ -1,0 +1,45 @@
+# What only a viewer of the whole film can judge (services/film_judgement.py): story, direction,
+# supporting cast and emotion. One LLM call per film scores every criterion 0-10 from the
+# scene-by-scene evidence; an aspect is the weighted mean of its criteria x 10.
+#
+# Weights were set by judgement before any film was scored, not fitted to a Whistle. Bump `version`
+# when a criterion or an anchor changes meaning. Read by amm/taxonomy/judgement.py.
+version: "1.0.0"
+
+# What a score means. Without anchors a model gives almost every film 7.
+anchors:
+  - [0, "broken: it works against the film"]
+  - [3, "weak: viewers would complain about it"]
+  - [5, "ordinary: the usual commercial release, neither praised nor criticised"]
+  - [7, "good: viewers would mention it as a reason to watch"]
+  - [9, "outstanding: among the best few films of a year"]
+
+max_scenes: 5                   # scenes cited per criterion
+
+aspects:
+  story:
+    label: Story
+    criteria:
+      premise: {weight: 1.0, label: Premise, ask: "Is the central idea clear, fresh and worth two hours?"}
+      logic: {weight: 1.0, label: Logic and clarity, ask: "Do events follow from each other and from who the characters are? Holes, conveniences, dropped threads and confusing jumps count against it."}
+      stakes: {weight: 1.0, label: Rising stakes, ask: "Does what can be lost grow, with turns that change the situation rather than repeat it?"}
+      payoff: {weight: 1.0, label: Payoff, ask: "Does the ending resolve what the film set up, by the characters' own choices?"}
+  direction:
+    label: Direction
+    criteria:
+      focus: {weight: 1.0, label: Focus, ask: "Does every scene have a purpose, or are there detours and repeated beats?"}
+      tone: {weight: 1.0, label: Control of tone, ask: "Do the shifts between comedy, drama, action and songs feel intended, or do they undercut each other?"}
+      rhythm: {weight: 1.0, label: Rhythm, ask: "Do scene order, lengths and the placing of peaks, songs and the interval keep the film moving?"}
+      staging: {weight: 1.0, label: Staging, ask: "Are the key moments told through image, action, silence and music, or explained in dialogue?"}
+  supporting:
+    label: Supporting cast
+    criteria:
+      distinct: {weight: 1.0, label: Distinct characters, ask: "Are the characters around the leads people with their own wants and voice, or types? Include the villain."}
+      purpose: {weight: 1.0, label: Purpose, ask: "Do they change what happens, or could they be removed?"}
+      moments: {weight: 1.0, label: Memorable moments, ask: "Do they get scenes or lines viewers would remember?"}
+  emotion:
+    label: Emotion
+    criteria:
+      care: {weight: 1.0, label: Care for the characters, ask: "Is the audience given reasons to care about the leads and their bonds early enough?"}
+      earned: {weight: 1.0, label: Earned peaks, ask: "Are the big emotional scenes prepared by what came before, or do they rely on music and tears?"}
+      aftertaste: {weight: 1.0, label: What stays, ask: "Does the film leave the audience moved, thrilled or uplifted at the end?"}

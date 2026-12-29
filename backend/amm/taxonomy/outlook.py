@@ -42,6 +42,7 @@ class Prior(_S):
 
 class Provisional(_S):
     va_center: float = 6.0
+    center_films: float = Field(2.0, gt=0)
     slope: float = Field(0.5, ge=0)
 
 
@@ -61,6 +62,7 @@ class Rule(_S):
 
 class Improvements(_S):
     target: float = 65.0
+    works_at: dict[str, float] = {}
     max_items: int = 10
     min_impact: float = 0.05
     weakest_scenes: int = 3
@@ -112,7 +114,8 @@ class OutlookTaxonomy(_S):
         from amm.taxonomy.scorecard import load_scorecard
 
         sc = load_scorecard().rating
-        bad = set(self.improvements.components) - set(sc.weights)
+        bad = set(self.improvements.components) | set(self.improvements.works_at)
+        bad -= set(sc.weights)
         if bad:
             raise ValueError(f"improvements.components not in scorecard rating weights: {bad}")
         bad = set(self.improvements.penalties) - set(sc.penalties)
