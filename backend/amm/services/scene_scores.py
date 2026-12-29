@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from amm.services.scene_signals import SceneCtx, evaluate
+from amm.taxonomy.music_moods import load_music_moods
 
 # scene types that make a scene structurally important (hard to skip)
 KEY_TYPES = (
@@ -208,6 +209,9 @@ def cinematography(ctx: SceneCtx, tax: Any) -> dict[str, Any]:
 
 
 def bgm_fit(ctx: SceneCtx) -> dict[str, Any]:
+    """How well the music's moods go with what the audience feels: a cosine in which related moods
+    count in part (taxonomy/music_moods.yaml)."""
+    tax = load_music_moods()
     music = ((ctx.expressed or {}).get("sources") or {}).get("music") or {}
     mfam = music.get("families") or {}
     afam = (ctx.audience or {}).get("families") or {}
@@ -215,13 +219,13 @@ def bgm_fit(ctx: SceneCtx) -> dict[str, Any]:
     cover = float((music.get("detail") or {}).get("coverage") or 0.0)
     if not mfam or not afam or (share < 0.02 and cover < 0.15):
         return _score(None, {"music_share": _r(share, 3)}, "no score under this scene")
-    keys = sorted(set(mfam) | set(afam))
-    a = np.asarray([float(mfam.get(k, 0.0)) for k in keys if k != "neutral"])
-    b = np.asarray([float(afam.get(k, 0.0)) for k in keys if k != "neutral"])
+    ks = sorted((set(mfam) | set(afam)) - set(tax.not_in_music))
+    a = np.asarray([float(mfam.get(k, 0.0)) for k in ks])
+    b = np.asarray([float(afam.get(k, 0.0)) for k in ks])
     if a.sum() <= 0 or b.sum() <= 0:
         return _score(None, {}, "no music mood")
-    cos = float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
-    ks = [k for k in keys if k != "neutral"]
+    rel = tax.matrix(ks)
+    cos = float(np.clip(a @ rel @ b / np.sqrt((a @ rel @ a) * (b @ rel @ b)), 0.0, 1.0))
     mtop = ks[int(np.argmax(a))]
     atop = ks[int(np.argmax(b))]
     return _score(

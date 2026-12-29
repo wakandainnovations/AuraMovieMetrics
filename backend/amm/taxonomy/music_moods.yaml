@@ -1,0 +1,25 @@
+# Background score vs what the audience feels (scene_scores `bgm_fit`): which moods go together.
+# A film score rarely names the exact feeling: heroic music under a tense scene, or tender music
+# under a happy one, is good scoring. Each pair says how much of a full match it counts for (0-1);
+# pairs not listed count as unrelated. HEURISTIC: set from what the moods mean, not from ratings.
+# The pairs are targets: if tension goes with both fear and heroism, those two cannot be strangers,
+# so music_moods.py uses the nearest table without such contradictions.
+# Its own file, so that a change here does not make the audience model run again.
+version: "1.0.0"
+# Feelings no music mood stands for: they say nothing about the score, so they are left out.
+not_in_music: [neutral, boredom, surprise, disgust]
+related:
+  - [tension, fear, 0.8]
+  - [tension, heroism, 0.6]
+  - [tension, anger, 0.6]
+  - [heroism, anger, 0.6]
+  - [heroism, joy, 0.5]
+  - [heroism, devotion, 0.4]
+  - [fear, anger, 0.4]
+  - [joy, love, 0.6]
+  - [joy, calm, 0.5]
+  - [love, calm, 0.6]
+  - [love, sadness, 0.4]
+  - [sadness, calm, 0.4]
+  - [devotion, calm, 0.6]
+  - [tension, sadness, 0.3]

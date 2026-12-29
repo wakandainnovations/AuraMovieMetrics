@@ -22,7 +22,7 @@ Feature shapes (written by the earlier stages):
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -229,13 +229,22 @@ def _r(x: float | None, nd: int = 1) -> float | None:
 # --------------------------------------------------------------------------------------------
 # scoring
 # --------------------------------------------------------------------------------------------
-def subscore(name: str, sub: Any, feats: Features) -> dict[str, Any]:
+def subscore(name: str, sub: Any, feats: Features, skip: Collection[str] = ()) -> dict[str, Any]:
+    """`skip`: criteria that do not apply to this song; they lower neither value nor coverage."""
     rows = []
     num = den = total = 0.0
     for c in sub.criteria:
-        total += c.weight
         _fam, getter, label = SIGNALS[c.signal]
         v = getter(feats)
+        if c.id in skip:
+            rows.append(
+                {"id": c.id, "label": c.label, "value": _r(v, 3), "score": None,
+                 "weight": c.weight, "target": list(c.target), "mode": c.mode,
+                 "why": "Not counted: the song plays in the background of a scene.",
+                 "signal": label}
+            )  # fmt: skip
+            continue
+        total += c.weight
         if v is None:
             rows.append(
                 {"id": c.id, "label": c.label, "value": None, "score": None, "weight": c.weight,
@@ -253,10 +262,11 @@ def subscore(name: str, sub: Any, feats: Features) -> dict[str, Any]:
     value = 100.0 * num / den if den else None
     coverage = den / total if total else 0.0
     scored = [r for r in rows if r["score"] is not None]
+    n_skip = sum(r["id"] in skip for r in rows)
     best = sorted(scored, key=lambda r: -r["score"] * r["weight"])[:2]
     worst = sorted(scored, key=lambda r: r["score"] - 10 * r["weight"])[:1]
     rat = (
-        f"{sub.label} {value:.0f} from {len(scored)}/{len(rows)} criteria"
+        f"{sub.label} {value:.0f} from {len(scored)}/{len(rows) - n_skip} criteria"
         + (": best " + ", ".join(f"{r['label'].lower()} {r['score']:.0f}" for r in best))
         + (f"; weakest {worst[0]['label'].lower()} {worst[0]['score']:.0f}" if worst else "")
         if value is not None
@@ -337,9 +347,15 @@ def virality(feats: Features, tax: Any) -> dict[str, Any]:
     return out
 
 
-def score_song(feats: Features, tax: Any) -> dict[str, Any]:
-    subs = {name: subscore(name, sub, feats) for name, sub in tax.subscores.items()}
-    w = tax.overall_weights
+def score_song(feats: Features, tax: Any, presentation: str | None = None) -> dict[str, Any]:
+    """`presentation`: performance | mixed | background (a song under a scene, which is not judged
+    as a staged number)."""
+    skip = tax.background_skips if presentation == "background" else ()
+    subs = {name: subscore(name, sub, feats, skip) for name, sub in tax.subscores.items()}
+    w = dict(tax.overall_weights)
+    heard = _ramp(_num(_get(feats, "lyrics", "coverage")), *tax.lyrics_heard)
+    if heard is not None:
+        w["lyrics"] = round(w["lyrics"] * heard, 3)
     avail = [(w[k], v["value"], v["coverage"]) for k, v in subs.items() if v["value"] is not None]
     num = sum(wk * cov * val for wk, val, cov in avail)
     den = sum(wk * cov for wk, _val, cov in avail)
@@ -361,7 +377,7 @@ def score_song(feats: Features, tax: Any) -> dict[str, Any]:
         **subs,
         "overall": {
             "value": _r(overall),
-            "weights": dict(w),
+            "weights": w,
             "coverage": round(den / sum(w.values()), 2) if den else 0.0,
             "rationale": rat,
         },

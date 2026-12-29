@@ -9,7 +9,7 @@
 #
 # Targets are HEURISTIC (benchmark.source: heuristic): set from music-industry rules of thumb
 # and the two analysed films, to be learned from the benchmark song library later (P18/P27).
-version: "1.0.0"
+version: "1.1.0"
 benchmark: {source: heuristic, n_songs: 0}
 
 # Song types. `scene_types` map P13 scene types / key segments to a provisional type in
@@ -29,6 +29,13 @@ song_types:
 
 # Weights of the four sub-scores in the overall song score (renormalised over the available ones).
 overall_weights: {audio: 0.35, lyrics: 0.2, video: 0.25, placement: 0.2}
+
+# A song that plays under a scene is judged as that: these criteria describe a staged number (or a
+# dance track) and are left out for it, neither a strength nor a weakness.
+background_skips: [energy, danceability, chantability, quotable, locations, colour, choreo, sync, beat_cut, scale]
+# Words we could not hear say little about the lyrics: their weight ramps from 0 to full over this
+# share of the song with lyrics.
+lyrics_heard: [0.05, 0.4]
 
 subscores:
   audio:

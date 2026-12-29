@@ -323,6 +323,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-25 | Lessons start at 2 films, may depend on the virtual audience's rating from 6 and on single scores from 15. This is not the user's own rating model (about 100 films, P26d) | With fewer films a detailed model learns noise |
 | 2026-12-25 | A film's own Whistle and summary never touch its own rating, strengths or fixes; `plain` (without learning) is what the lessons are made of, so learning never feeds on itself | Predict before showcase |
 | 2026-12-25 | Audience summaries move how a score is read by at most 10 points, scale a fix's gain, and turn a fix into a strength only when the score read that way reaches 70 | Summaries lean towards praise (both films about 9 to 1), so they must not wipe out the fixes |
+| 2026-12-29 | Background songs are not scored on staged-number criteria; background score uses related moods | Nearly all songs in the five films play under a scene; an exact mood match marked normal scoring as a flaw |
 | 2026-12-29 | Story, direction, supporting cast and emotion are judged by an LLM on the whole film, against anchored criteria (5 = ordinary) | Measured scene emotion was 45-47 for all five films: it cannot tell them apart |
 | 2026-12-29 | The virtual audience's average comes from the other watched films, not a constant | It is a property of our scale, needs no real rating, and leaves the film itself out |
 | 2026-12-25 | Points of ours that a summary does not mention are not counted as wrong | The user: a summary covers only a few aspects |
@@ -352,6 +353,30 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-29 | Tests hide the keys of `.env` and use no local model (`tests/conftest.py`); `AMM_LLM_RECORD=1` is the exception | `test_cli` ran a real analysis with the real Claude key, on every run |
 
 ## Hand-off notes (latest first)
+
+### Music scores: songs and background score were too harsh (2026-12-29)
+
+**Built** (user request: every film was told to improve its music while audiences praised it)
+- **Songs**: a song that plays under a scene (`presentation: background`) is no longer judged as a staged number: choreography, dancer sync, danceability, chant-ability and the like show "not counted" (`background_skips` in songs.yaml 1.1.0). Lyrics we could not hear weigh less (`lyrics_heard`). The film's song score is a mean by length, so a 25 s snippet is not a full song.
+- **Background score** (`craft.bgm_fit`): related moods count in part (heroic music in a tense scene), and feelings no music mood stands for (boredom, surprise, disgust) are left out. `taxonomy/music_moods.yaml`, its own file so that a change does not make the audience model stale.
+- The repeat-value advice no longer asks every film for a catchier song. Scorecard version 3, `scene_scores` and `song_scores` version 2.
+
+**Recorded** (before / after)
+
+| Film | Songs | Background score | Rating | Whistle |
+|---|---|---|---|---|
+| Cosmic Samson | 49 / 64 | 60 / 84 | 5.3 / 5.3 | 3.1 |
+| O.M | 50 / 59 | 48 / 71 | 6.3 / 6.3 | 6.1 |
+| Appa Kutty | 60 / 74 | 39 / 68 | 6.4 / 6.5 | 6.5 |
+| Sathyavan Savithiri | 58 / 63 | 40 / 69 | 6.4 / 6.4 | 7.1 |
+| Aakasam Lo Oka Tara | 46 / 60 | 53 / 76 | 7.7 / 7.7 | 8.3 |
+
+- Agreement with audience summaries: 39 to 46 of 70 points; background score 0 to 3 of 3 films, songs 1 to 2 of 5. Outlook lists the songs as a fix for none of the five.
+- **The average miss did not move** (0.75 with the old music scores, 0.74 now). All five films gained, the rating compares films with each other, and songs weigh 5%.
+
+**Known issues**
+- The song score does not tell loved music from ordinary music: Aakasam (praised 103 to 0) gets 60, Sathyavan Savithiri (0 to 3) gets 63. Its targets are heuristic (`benchmark.n_songs: 0`).
+- Sung range reads 20-32 semitones for most Aakasam songs, more than a singer uses, which costs melodic memorability. Probably pitch-tracking errors; not looked into.
 
 ### Rating corrections: three penalties, four new scores (2026-12-29)
 

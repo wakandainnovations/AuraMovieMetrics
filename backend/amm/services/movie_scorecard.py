@@ -30,7 +30,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "2"
+SCORECARD_VERSION = "3"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -879,8 +879,10 @@ def songs_block(fm: Film) -> dict[str, Any]:
                 "scene": fm.scene_at(s.start),
             }
         )
-    sc = [r["overall"] for r in rows if r["overall"] is not None]
-    mean = float(np.mean(sc)) if sc else None
+    # by length: a half-minute snippet counts for less than a full song
+    sc = [(r["overall"], r["end_s"] - r["start_s"]) for r in rows if r["overall"] is not None]
+    long = sum(d for _, d in sc)
+    mean = sum(v * d for v, d in sc) / long if long > 0 else None
     sb = [r for r in rows if r["is_speed_breaker"]]
     return {
         "count": len(rows),

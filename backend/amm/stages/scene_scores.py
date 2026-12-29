@@ -27,7 +27,7 @@ from amm.services.scene_signals import SceneCtx
 from amm.stages.audience_model import STEPS_PARQUET, load_roles_on
 
 SUMMARY_JSON = "scores/summary.json"
-SCORES_VERSION = "1"
+SCORES_VERSION = "2"
 SERIES = (
     "emotion.affect",
     "audio.loudness",
@@ -62,8 +62,13 @@ class SceneScoresStage(Stage):
     def fingerprint_inputs(cls) -> dict[str, str]:
         from amm.services.tuning import active_hash
         from amm.taxonomy.audience import audience_hash, rubrics_hash
+        from amm.taxonomy.music_moods import music_moods_hash
 
-        out = {"audience": audience_hash(), "rubrics": rubrics_hash()}
+        out = {
+            "audience": audience_hash(),
+            "rubrics": rubrics_hash(),
+            "music_moods": music_moods_hash(),
+        }
         tuned = active_hash("scene_emotion")
         if tuned != "baseline":  # only when a tuned version is active (keeps old fingerprints)
             out["tuning"] = tuned

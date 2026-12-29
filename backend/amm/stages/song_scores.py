@@ -74,7 +74,7 @@ def combined_hook(
 @register
 class SongScoresStage(Stage):
     name = "song_scores"
-    version = "1"
+    version = "2"
     depends_on = ("song_audio", "song_lyrics", "song_video", "audience_model")
     resource = "cpu"
     config_model = SongScoresConfig
@@ -106,6 +106,7 @@ class SongScoresStage(Stage):
                     "end_s": float(r.end_s),
                     "title": r.title,
                     "song_type": r.song_type,
+                    "presentation": r.presentation,
                     "audio": dict(r.audio_features or {}),
                     "lyrics": dict(r.lyrics or {}),
                     "video": dict(r.video_features or {}),
@@ -134,7 +135,7 @@ class SongScoresStage(Stage):
                 "video": x["video"],
                 "placement": pl,
             }
-            sc = ss.score_song(feats, tax)
+            sc = ss.score_song(feats, tax, x["presentation"])
             sc["hook"] = hook
             out[x["id"]], places[x["id"]] = sc, pl
         with ctx.db() as s:
