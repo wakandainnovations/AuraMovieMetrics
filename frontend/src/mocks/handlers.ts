@@ -316,7 +316,7 @@ function filterSort(movies: MovieSummary[], p: MovieListParams): MovieSummary[] 
     recent: (m) => m.created_at,
     title: (m) => m.title.toLowerCase(),
     year: (m) => m.year ?? 0,
-    rating: (m) => m.overall_rating ?? -1,
+    rating: (m) => m.main_rating?.value ?? m.overall_rating ?? -1,
     runtime: (m) => m.duration_s ?? 0,
   };
   const k = key[sort] ?? ((m: MovieSummary) => m.created_at);
@@ -998,6 +998,7 @@ export function createHandlers(db: MockDb) {
         tmdb_id: body.tmdb_id ?? null,
         poster_url: null,
         overall_rating: null,
+        main_rating: null,
         verdict: null,
         progress: 0,
         top_emotions: [],

@@ -37,6 +37,7 @@ import { EmotionMix } from './emotion-mix';
 import { movieHref } from './links';
 import { MovieCard, MovieCardSkeleton } from './movie-card';
 import { MoviePoster } from './movie-poster';
+import { libraryRating } from './rating';
 import { SORT_LABELS, toListParams, type LibrarySearch, type LibrarySearchPatch } from './search';
 import { StatusBadge } from './status';
 import { STATUS_META } from './status-meta';
@@ -424,17 +425,18 @@ function MovieTable({
     {
       id: 'rating',
       header: 'Rating',
-      width: '64px',
+      width: '132px',
       align: 'center',
-      sortValue: (m) => m.overall_rating,
-      cell: (m) => (
-        <ScoreRing
-          value={m.overall_rating}
-          max={10}
-          size={36}
-          label={`${m.title} overall rating`}
-        />
-      ),
+      sortValue: (m) => libraryRating(m).value,
+      cell: (m) => {
+        const { value, by } = libraryRating(m);
+        return (
+          <div className="flex items-center gap-2">
+            <ScoreRing value={value} max={10} size={36} label={`${m.title} rating, ${by}`} />
+            {value != null && <span className="text-xs text-ink-subtle">{by}</span>}
+          </div>
+        );
+      },
     },
     {
       id: 'added',

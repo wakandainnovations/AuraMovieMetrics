@@ -75,7 +75,8 @@ languages), `year`, `sort` (`recent` (default) | `title` | `year` | `rating` | `
 | `analysis_profile` | `fast\|standard\|deep` | `movies.analysis_profile` |
 | `tmdb_id` | int \| null | `movies.tmdb_id` |
 | `poster_url` | str \| null | TMDB poster, `/api/images/tmdb/w342/<file>` once `tmdb_enrich` has run (null → the UI generates key art) |
-| `overall_rating` | 0–100 \| null | latest `movie_scorecards` |
+| `overall_rating` | 0–10 \| null | the virtual audience's rating, latest `movie_scorecards` |
+| `main_rating` | `{ value, low, high, persona_id, persona_label }` \| null | the rating (0–10) by the persona of the film's main language, as on its Outlook page; null when not analyzed, the language is unknown or the persona is not built. `sort=rating` uses it, else `overall_rating` |
 | `verdict` | str \| null | one-line verdict from the scorecard |
 | `progress` | 0–1 \| null | active job progress while queued/analyzing |
 | `top_emotions` | `[{family, share}]` | dominant audience emotion shares over runtime (top 3) |

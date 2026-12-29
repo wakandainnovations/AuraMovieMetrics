@@ -16,6 +16,14 @@ export interface EmotionShare {
   share: number;
 }
 
+export interface MainRating {
+  value: number;
+  low: number;
+  high: number;
+  persona_id: string;
+  persona_label: string;
+}
+
 export interface MovieSummary {
   id: number;
   title: string;
@@ -27,8 +35,10 @@ export interface MovieSummary {
   analysis_profile: AnalysisProfile;
   tmdb_id: number | null;
   poster_url: string | null;
-  /** Overall rating 0–100 from `movie_scorecards`; null until analyzed. */
+  /** The virtual audience's rating (0–10) from `movie_scorecards`; null until analyzed. */
   overall_rating: number | null;
+  /** The rating (0–10) by the persona of the film's main language; null when it has none. */
+  main_rating: MainRating | null;
   /** One-line verdict that goes with the rating. */
   verdict: string | null;
   /** Analysis progress 0–1 while queued/analyzing. */

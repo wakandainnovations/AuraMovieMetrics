@@ -285,3 +285,40 @@ def test_an_unreleased_film_is_rated_with_fixes_and_no_real_score(
     assert client.get(f"/api/movies/{film}/audience-check").json()["status"] == "not_released"
     films = client.get("/api/whistle").json()["watched"]["films"]
     assert film not in [f["movie_id"] for f in films]
+
+
+def test_the_library_shows_the_main_language_rating(
+    client: TestClient,
+    film: int,
+    psf: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def card() -> dict[str, Any]:
+        items = client.get("/api/movies", params={"sort": "rating"}).json()["items"]
+        return next(m for m in items if m["id"] == film)
+
+    with psf.begin() as s:
+        m = s.get(Movie, film)
+        assert m is not None
+        m.status = "analyzed"
+    o = client.get(f"/api/movies/{film}/outlook", params={"persona": "tamil"}).json()
+    main = card()["main_rating"]
+    assert main["value"] == o["persona_rating"]["rating"]["value"]
+    assert main["persona_id"] == "tamil" and main["persona_label"] == "Tamil"
+    assert client.get(f"/api/movies/{film}").json()["main_rating"] == main
+
+    # kept until an input changes
+    calls: list[str] = []
+    rate = pr.rate
+
+    def counted(lens: pr.Lens, movie_id: int, persona: str) -> dict[str, Any]:
+        calls.append(persona)
+        return rate(lens, movie_id, persona)
+
+    monkeypatch.setattr(pr, "rate", counted)
+    assert card()["main_rating"] == main and calls == []
+    with psf.begin() as s:
+        m = s.get(Movie, film)
+        assert m is not None
+        m.tmdb = (m.tmdb or {}) | {"original_language": "te"}
+    assert card()["main_rating"]["persona_id"] == "telugu" and calls == ["telugu"]
