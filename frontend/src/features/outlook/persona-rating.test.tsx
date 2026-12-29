@@ -263,6 +263,13 @@ describe('P25 persona rating on the Outlook tab', () => {
     expect(screen.getByText(/On the same 31 films it misses by 1.06/)).toBeInTheDocument();
   });
 
+  it('shows how viewers will take the direction beside our score', async () => {
+    renderApp('/movies/1/outlook');
+    const box = await screen.findByRole('region', { name: 'How will viewers take the direction?' });
+    await waitFor(() => expect(box).toHaveTextContent('84% Likely liked'));
+    expect(box).toHaveTextContent('Execution of the big scenes 4.7/10');
+  });
+
   it('says so when the audience has not been summarised', async () => {
     server.use(
       http.get('/api/movies/:id/audience-check', () =>

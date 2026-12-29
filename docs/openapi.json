@@ -3735,6 +3735,51 @@
     ]
    }
   },
+  "/api/movies/{movie_id}/direction-appeal": {
+   "get": {
+    "description": "How much of the audience will praise the direction, and what the strict score rests on.",
+    "operationId": "get_direction_appeal_api_movies__movie_id__direction_appeal_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "movie_id",
+      "required": true,
+      "schema": {
+       "title": "Movie Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Direction Appeal Api Movies  Movie Id  Direction Appeal Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Direction Appeal",
+    "tags": [
+     "outlook"
+    ]
+   }
+  },
   "/api/movies/{movie_id}/emotion": {
    "get": {
     "description": "The fused expressed emotion per step in [from, to): family probabilities, top family and\nnuance, the nuance shares, intensity, valence, arousal and each source's share / top family /\nintensity. Columnar: `t[i]` with `probs[i][k]` in `families` order. Steps without evidence\nhave `family = null`.",

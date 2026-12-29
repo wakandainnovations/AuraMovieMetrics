@@ -77,6 +77,21 @@ def get_outlook(
     return subject.outlook | {"persona_rating": r}
 
 
+@router.get("/movies/{movie_id}/direction-appeal")
+def get_direction_appeal(
+    movie_id: int,
+    session: Session = Depends(get_session),
+    sf: sessionmaker[Session] = Depends(get_sessionmaker),
+) -> dict[str, Any]:
+    """How much of the audience will praise the direction, and what the strict score rests on."""
+    m = _get_movie(session, movie_id)
+    got = pr.direction_appeal(pr.Lens(sf), movie_id)
+    if got is None:
+        return {"status": "not_judged", "why": "The direction of this film was not judged yet."}
+    a = m.story["judgement"]["aspects"]["direction"]
+    return {"status": "ok", **got, "criteria": a["criteria"]}
+
+
 @router.get("/movies/{movie_id}/audience-check")
 def get_audience_check(
     movie_id: int,

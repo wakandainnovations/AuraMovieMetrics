@@ -1,7 +1,7 @@
 ---
 name: film_judgement
-version: "2"
-description: "Scores a whole film's story, direction, supporting cast and emotion, criterion by criterion, from the scene-by-scene evidence."
+version: "3"
+description: "Scores a whole film's story, supporting cast and emotion, criterion by criterion, from the scene-by-scene evidence."
 ---
 === system ===
 You are a demanding viewer of Indian commercial cinema who has just watched one film. From a
@@ -25,8 +25,7 @@ How to score:
   about the film. Garbled, missing or odd lines are transcription and translation errors. Never
   count any of these against a criterion, and never cite them in a reason.
 - The record is mostly words: images, music, silence and acting are hardly in it. That a scene reads
-  as talk here does not mean the film explains itself. For staging, judge the visual ideas that are
-  recorded; where the record says too little, score 5.
+  as talk here does not mean the film explains itself.
 - `craft` numbers in the record are automatic measurements (0-100) of single scenes. Treat them as
   hints, never as your verdict.
 

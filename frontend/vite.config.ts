@@ -25,6 +25,9 @@ export default defineConfig({
     port: Number(env.AMM_WEB_PORT || 5180),
     strictPort: true,
     proxy: { '/api': { target: backend, changeOrigin: true } },
+    // The contract test reads the API export, which is outside this folder. Without this it is
+    // refused whenever the export changed but the test file still comes from Vitest's cache.
+    fs: { allow: ['.', '../docs/openapi.json'] },
   },
   test: {
     environment: 'jsdom',

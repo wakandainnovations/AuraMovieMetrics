@@ -1,5 +1,5 @@
-"""film_judgement (LLM, one call): how well the story, the direction, the supporting cast and the
-emotion work, criterion by criterion (services/film_judgement.py). Written to
+"""film_judgement (LLM, two calls): how well the story, the supporting cast and the emotion work,
+and, seen with contact sheets of the key scenes, the direction (services/film_judgement.py). To
 `movies.story.judgement`; `movie_scorecard` turns it into rating components.
 
 Without a language model the stage is skipped and the rating goes without these four.
@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 
 from amm.db.models import Movie, Scene
-from amm.llm.provider import LLMError
+from amm.llm.provider import ImagePart, LLMError, Part
 from amm.pipeline.registry import register
 from amm.pipeline.stage import Stage, StageContext
 from amm.services import film_judgement as fj
@@ -24,6 +24,10 @@ from amm.taxonomy.judgement import judgement_hash, load_judgement
 
 class FilmJudgementConfig(_llm.LLMStageConfig):
     lines_per_scene: int
+    sheets: int
+    sheet_songs: int
+    sheet_frames: int
+    sheet_cell: int
 
 
 def _store(ctx: StageContext, data: dict[str, Any] | None) -> None:
@@ -37,7 +41,7 @@ def _store(ctx: StageContext, data: dict[str, Any] | None) -> None:
 @register
 class FilmJudgementStage(Stage):
     name = "film_judgement"
-    version = "1"
+    version = "2"
     depends_on = ("movie_synthesis", "scene_scores")
     resource = "io"
     config_model = FilmJudgementConfig
@@ -46,15 +50,15 @@ class FilmJudgementStage(Stage):
 
     @classmethod
     def fingerprint_inputs(cls) -> dict[str, str]:
-        return _llm.fingerprint(fj.PURPOSE, taxonomies=False) | {"judgement": judgement_hash()}
+        prompts = _llm.fingerprint(fj.PURPOSE, fj.DIRECTION, taxonomies=False)
+        return prompts | {"judgement": judgement_hash()}
 
     def run(self, ctx: StageContext) -> dict[str, Any]:
         cfg: FilmJudgementConfig = ctx.config
         if _llm.resolve(cfg.provider) == "none":
             _store(ctx, None)  # an older judgement may be of an older cut
             return _disabled(ctx, "LLM provider is 'none'")
-        prompt, tx = _llm.prompt(fj.PURPOSE), load_judgement()
-        provider = _llm.make_provider(cfg, fj.PURPOSE)
+        tx = load_judgement()
         ev = _evidence(ctx)
         with ctx.db() as s:
             m = s.get(Movie, ctx.movie.id)
@@ -69,21 +73,45 @@ class FilmJudgementStage(Stage):
                     select(Scene.scores).where(Scene.movie_id == ctx.movie.id).order_by(Scene.idx)
                 )
             ]
-        ctx.progress(0.1, f"judging the film via {provider.model}")
-        try:
-            data = fj.judge(
-                fj.evidence_text(ev, story, scores, cfg.lines_per_scene, titles),
+        text = fj.evidence_text(ev, story, scores, cfg.lines_per_scene, titles)
+        sheets = fj.pick_sheets(ev, story, cfg.sheets, cfg.sheet_songs)
+        seen = fj.with_sheets(text, ev, sheets, cfg.sheet_frames, cfg.sheet_cell)
+        budget = _llm.budget(ctx)
+
+        def ask(purpose: str, evidence: str | list[Part], frames: bool) -> dict[str, Any]:
+            provider = _llm.make_provider(cfg, purpose)
+            ctx.progress(0.5 if frames else 0.1, f"{purpose} via {provider.model}")
+            return fj.judge(
+                evidence,
                 len(ev.scenes),
                 provider,
-                prompt,
-                tx,
+                _llm.prompt(purpose),
+                tx.part(frames),
                 movie_id=ctx.movie.id,
-                cache_dir=_llm.cache_dir(ctx, fj.PURPOSE),
-                budget=_llm.budget(ctx),
+                cache_dir=_llm.cache_dir(ctx, purpose),
+                budget=budget,
                 sessions=ctx._sessions,
+                purpose=purpose,
             )
+
+        try:
+            film = ask(fj.PURPOSE, text, False)
+            ctx.check_cancelled()
+            direction = ask(fj.DIRECTION, seen, True)
         except LLMError as exc:
             raise _llm_failure(exc) from exc
+        both = film["aspects"] | direction["aspects"]
+        n_sheets = sum(isinstance(p, ImagePart) for p in seen)
+        if not n_sheets:
+            ctx.log("no frames: the direction is judged from the record alone", "warning")
+        data = {
+            "aspects": {k: both[k] for k in tx.aspects},
+            "meta": {
+                **film["meta"],
+                "cost_usd": round(film["meta"]["cost_usd"] + direction["meta"]["cost_usd"], 5),
+                "direction": {**direction["meta"], "sheets": n_sheets},
+            },
+        }
         _store(ctx, data)
         ctx.path("story").mkdir(parents=True, exist_ok=True)
         with ctx.atomic(fj.JUDGEMENT_JSON) as tmp:

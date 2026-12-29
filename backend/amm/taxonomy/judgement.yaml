@@ -1,10 +1,10 @@
 # What only a viewer of the whole film can judge (services/film_judgement.py): story, direction,
-# supporting cast and emotion. One LLM call per film scores every criterion 0-10 from the
+# supporting cast and emotion. An LLM scores every criterion 0-10 from the
 # scene-by-scene evidence; an aspect is the weighted mean of its criteria x 10.
 #
 # Weights were set by judgement before any film was scored, not fitted to a Whistle. Bump `version`
 # when a criterion or an anchor changes meaning. Read by amm/taxonomy/judgement.py.
-version: "1.0.0"
+version: "2.0.0"
 
 # What a score means. Without anchors a model gives almost every film 7.
 anchors:
@@ -24,13 +24,18 @@ aspects:
       logic: {weight: 1.0, label: Logic and clarity, ask: "Do events follow from each other and from who the characters are? Holes, conveniences, dropped threads and confusing jumps count against it."}
       stakes: {weight: 1.0, label: Rising stakes, ask: "Does what can be lost grow, with turns that change the situation rather than repeat it?"}
       payoff: {weight: 1.0, label: Payoff, ask: "Does the ending resolve what the film set up, by the characters' own choices?"}
+  # What viewers mean by "direction" in the audience summaries of 53 films: vision, style, polish,
+  # sincerity, how the idea is carried out. Judged with frames of the key scenes (`frames`), in a
+  # call of its own.
   direction:
     label: Direction
+    frames: true
     criteria:
-      focus: {weight: 1.0, label: Focus, ask: "Does every scene have a purpose, or are there detours and repeated beats?"}
-      tone: {weight: 1.0, label: Control of tone, ask: "Do the shifts between comedy, drama, action and songs feel intended, or do they undercut each other?"}
-      rhythm: {weight: 1.0, label: Rhythm, ask: "Do scene order, lengths and the placing of peaks, songs and the interval keep the film moving?"}
-      staging: {weight: 1.0, label: Staging, ask: "Are the key moments told through image, action, silence and music, or explained in dialogue?"}
+      vision: {weight: 1.0, label: Vision and style, ask: "Does the film have a look, a world and a point of view of its own, held from start to end, or could anyone have shot it?"}
+      execution: {weight: 1.0, label: Execution of the big scenes, ask: "Are the key moments (introductions, interval, songs, action, climax) staged, shot and built up so that they land?"}
+      genre: {weight: 1.0, label: Command of the genre, ask: "Does it deliver what its kind of film promises, and balance emotion, comedy, action and songs with a sure hand?"}
+      sincerity: {weight: 1.0, label: Sincerity and detail, ask: "Do places, people and feelings seem true and cared for, or fake, dated or careless?"}
+      performances: {weight: 1.0, label: Performances drawn, ask: "Do the actors seem well guided: right in tone, alive in the frame, playing with each other?"}
   supporting:
     label: Supporting cast
     criteria:

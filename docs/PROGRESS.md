@@ -323,6 +323,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-25 | Lessons start at 2 films, may depend on the virtual audience's rating from 6 and on single scores from 15. This is not the user's own rating model (about 100 films, P26d) | With fewer films a detailed model learns noise |
 | 2026-12-25 | A film's own Whistle and summary never touch its own rating, strengths or fixes; `plain` (without learning) is what the lessons are made of, so learning never feeds on itself | Predict before showcase |
 | 2026-12-25 | Audience summaries move how a score is read by at most 10 points, scale a fix's gain, and turn a fix into a strength only when the score read that way reaches 70 | Summaries lean towards praise (both films about 9 to 1), so they must not wipe out the fixes |
+| 2026-12-29 | The strict direction score and the predicted praise are two numbers | Audiences praise the direction of almost every film; one number cannot both advise a filmmaker and match that |
 | 2026-12-29 | Pacing, first and second half are shown and compared with audiences but are not rating components | Engagement and the drag / sag penalties already count them; weights would have to be fitted to five films |
 | 2026-12-29 | Background songs are not scored on staged-number criteria; background score uses related moods | Nearly all songs in the five films play under a scene; an exact mood match marked normal scoring as a flaw |
 | 2026-12-29 | Story, direction, supporting cast and emotion are judged by an LLM on the whole film, against anchored criteria (5 = ordinary) | Measured scene emotion was 45-47 for all five films: it cannot tell them apart |
@@ -354,6 +355,35 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-29 | Tests hide the keys of `.env` and use no local model (`tests/conftest.py`); `AMM_LLM_RECORD=1` is the exception | `test_cli` ran a real analysis with the real Claude key, on every run |
 
 ## Hand-off notes (latest first)
+
+### Direction: judged from the pictures, and the audience's praise predicted (2026-12-29)
+
+**Built** (user request: come close to what audiences say about the direction)
+- **The judge sees the film.** The direction has its own LLM call (`direction_judgement`): up to 16 contact sheets (opening, key segments, three longest songs, then the widest gaps; nine shots each) plus the record. Frames are cropped to the picture: black bars go, and with them the player bar that showed a title (`services/film_judgement.py`: `pick_sheets`, `picture_area`, `with_sheets`). Actors' faces can still be recognised; the prompt forbids using that.
+- **The audience's criteria** (judgement.yaml 2.0.0), from the summaries of 53 films: vision and style, execution of the big scenes, command of the genre, sincerity and detail, performances drawn.
+- **Predicted praise** (`services/direction_appeal.py`, `direction_appeal.yaml`): the usual share of praise in other films' summaries, moved by our strict score against the other judged films. The film's own summary is never used. The audience check compares this; the rating keeps the strict score.
+- **Learns by itself**: the usual share follows every new audience summary. From 15 judged films with 5+ posts on the direction, level and slope are fitted, and used only when they predict left-out films better by 0.5 points.
+- `GET /api/movies/{id}/direction-appeal` and a panel on the Outlook tab.
+
+**Recorded**
+
+| Film | Strict score before / now | Predicted praise | Audience (praise / criticism) |
+|---|---|---|---|
+| Cosmic Samson | 45 / 58 | 82% | 6 / 0 |
+| O.M | 53 / 65 | 90% | 15 / 4 |
+| Appa Kutty | 47 / 50 | 74% | none |
+| Sathyavan Savithiri | 49 / 52 | 77% | 3 / 0 (too few) |
+| Aakasam Lo Oka Tara | 50 / 58 | 83% | 35 / 0 |
+
+- Agrees with the audience in 3 of 3 films (before 1 of 3). Saying "liked" for every film would too: in 14 of 15 films with enough posts the direction is liked.
+- The predicted share misses by 16 points on the three films, the same share for every film by 14.5: too few films to say that the strict score helps.
+- A second judgement of three films moved 0.6 to 2.2 points. Average rating miss 0.73 / 0.74: no change.
+
+**Also fixed**: the frontend contract test could not load `docs/openapi.json` after each change of it (Vitest's module cache); `vite.config.ts` now allows that one file.
+
+**Known issues**
+- $0.29 to $0.50 a film for both calls (before about $0.17).
+- Not tested on a film whose direction was disliked: none of the five is one.
 
 ### Sung notes, visuals, halves, pacing, direction (2026-12-29)
 

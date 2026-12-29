@@ -1,0 +1,18 @@
+# How much of the audience will praise the direction (services/direction_appeal.py): a prediction,
+# kept apart from the strict direction score. Viewers praise direction far more than they fault it,
+# so it starts from the share of praise in OTHER films' audience summaries and moves with how the
+# film's direction score compares with the other films we judged. A film's own summary is never used.
+#
+# Set by judgement, not fitted. `fit` replaces slope and level by learned ones once enough films
+# are in, and only when they predict films left out better.
+version: "1.0.0"
+
+min_posts: 5                 # posts about the direction for a film to count (reception.yaml clear_posts)
+base_films: 1.0              # doubt about the usual share, in films' worth of an even split
+center: {score: 50.0, films: 2.0}   # the average direction score, held back while few films are judged
+slope: 0.6                   # log-odds of praise per 10 points of the direction score
+liked_from: 60.0             # % praise from which we say "liked": reception.yaml clear_net 0.2
+fit:
+  min_films: 15              # judged films with a clear audience opinion of the direction
+  accept: 0.5                # learned values must lower the leave-one-out error by this many % points
+  ridge: 0.02                # pull towards the values above

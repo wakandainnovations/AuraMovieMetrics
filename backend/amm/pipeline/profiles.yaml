@@ -761,6 +761,10 @@ stages:
   film_judgement:
     provider: auto
     lines_per_scene: 2
+    sheets: 16                # contact sheets the direction is judged from: key scenes, then the gaps
+    sheet_songs: 3            # songs among them at most
+    sheet_frames: 9           # frames per sheet, three in a row
+    sheet_cell: 400           # width of one frame, px
   # --- P15: songs (taxonomy/songs.yaml: song types, sub-score criteria, virality) -----------
   songs_detect:
     smooth_s: 5.0             # song-likeness is smoothed over this window…
