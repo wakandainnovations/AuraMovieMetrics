@@ -249,7 +249,7 @@ def shifts(
         why = f"Audiences agreed with this score in {agreed} of {n} films."
         if shift:
             why += f" We are too {'harsh' if shift > 0 else 'kind'} here, so it is read as "
-            why += f"{abs(shift):.0f} points {'higher' if shift > 0 else 'lower'}."
+            why += f"{abs(shift):g} points {'higher' if shift > 0 else 'lower'}."
         out[key] = {"shift": shift, "films": n, "agreed": agreed, "why": why}
     return out
 
