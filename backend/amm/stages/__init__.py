@@ -44,7 +44,8 @@ must be registered before it, so keep this order):
         song_video (+ song_audio's beats, cinematography, visual_tags, characters) ─────┤
         audience_model ─────────────────────────────────────────────────── song_scores ┘
 
-    scene_scores + song_scores ─ movie_scorecard                                   (P17)
+    movie_synthesis + scene_scores ─ film_judgement (the LLM)
+    scene_scores + song_scores + film_judgement ─ movie_scorecard                  (P17)
     movie_scorecard ─ social_link ─ social_validation                              (P18)
     movie_scorecard + social_validation ─ predictor_export                         (P19)
 """
@@ -90,6 +91,7 @@ from amm.stages import story  # noqa: F401
 from amm.stages import film_archetypes  # noqa: F401
 from amm.stages import audience_model  # noqa: F401
 from amm.stages import scene_scores  # noqa: F401
+from amm.stages import film_judgement  # noqa: F401
 from amm.stages import songs_detect  # noqa: F401
 from amm.stages import song_audio  # noqa: F401
 from amm.stages import song_lyrics  # noqa: F401

@@ -2,8 +2,9 @@
 
 Reads the audience steps (P14), scenes with their scores, reaction markers, songs (P15),
 characters with their face tracks and face emotions, dialogue lines, audio events and the LLM
-story calls (P13, when present). Writes one `movie_scorecards` row per scorecard version and
-`scorecard/scorecard.json`. No models and no LLM calls: it takes about a second.
+story calls (P13, when present) and the film judgement. Writes one `movie_scorecards` row per
+scorecard version and `scorecard/scorecard.json`. No models and no LLM
+calls: it takes about a second.
 """
 
 from __future__ import annotations
@@ -68,7 +69,7 @@ def _val(d: Any) -> float | None:
 class MovieScorecardStage(Stage):
     name = "movie_scorecard"
     version = ms.SCORECARD_VERSION
-    depends_on = ("scene_scores", "song_scores")
+    depends_on = ("scene_scores", "song_scores", "film_judgement")
     resource = "cpu"
     config_model = MovieScorecardConfig
     label = "Movie scorecard"

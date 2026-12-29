@@ -56,7 +56,7 @@ def scene(
 
 
 def test_va_value_reproduces_the_scorecard() -> None:
-    assert ro.va_value(COMPS, PENS) == pytest.approx(5.17, abs=0.01)
+    assert ro.va_value(COMPS, PENS) == pytest.approx(5.19, abs=0.01)
     assert ro.va_value({k: None for k in COMPS}, PENS) is None
 
 
@@ -134,7 +134,7 @@ def test_improvements_are_counterfactuals_ranked_by_impact() -> None:
         assert x["impact_rating"] == pytest.approx(slope * x["impact_va"], abs=0.02)
     w = load_outlook_weights()
     fa = next(x for x in imps if x["id"] == "first_act")
-    expect = w["first_act"] / sum(w.values()) * (cfg.improvements.target - 48.6) / 10
+    expect = w["first_act"] / sum(w[k] for k in COMPS) * (cfg.improvements.target - 48.6) / 10
     assert fa["impact_va"] == pytest.approx(expect, abs=0.01)
     assert fa["moments"] and all(m["t"] < 1200 for m in fa["moments"])
     sag = next(x for x in imps if x["id"] == "sagging_middle")
@@ -205,3 +205,30 @@ def test_best_truth_prefers_usable_sources() -> None:
     ]
     assert ro.best_truth(c) == c[1]
     assert ro.best_truth([c[0]]) is None
+
+
+def test_the_centre_moves_from_the_assumption_to_the_films_watched() -> None:
+    cfg = load_outlook()
+    assumed = cfg.provisional.va_center
+    assert ro.center_of([], cfg) == assumed
+    few, many = ro.center_of([5.0], cfg), ro.center_of([5.0] * 50, cfg)
+    assert 5.0 < many < few < assumed
+    assert ro.provisional_residual(5.0, cfg, 5.0) == 0.0
+    est = ro.estimate(5.2, [], prior(), None, cfg, (5.2, 4))
+    assert est["residual"] == 0.0 and "4 other watched films" in est["why"]
+
+
+def test_a_judged_score_is_a_fix_only_when_it_is_worse_than_ordinary() -> None:
+    crit = [{"label": "Payoff", "score": 4.0, "why": "The end is rushed.", "scenes": [2]}]
+    block = rating_block()
+    block["components"] |= {
+        "story": {"value": 40.0, "weight": 0.15},
+        "emotion": {"value": 55.0, "weight": 0.11},
+    }
+    card = {"rating": block, "metrics": {"judged_story": {"inputs": {"criteria": crit}}}}
+    scenes = [scene(i, i * 100.0, i * 100.0 + 90, 40) for i in range(4)]
+    imps = ro.improvements(card, scenes, lambda c, p: ro.va_value(c, p) or 0, load_outlook())
+    story = next(x for x in imps if x["id"] == "story")
+    assert "payoff (4/10). The end is rushed." in story["suggestion"]
+    assert story["moments"][0]["scene"] == 1
+    assert "emotion" not in [x["id"] for x in imps]

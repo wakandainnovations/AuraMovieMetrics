@@ -203,3 +203,9 @@ def test_learning_never_replaces_a_version_that_does_better(
     with psf.begin() as s:
         wf.rollback(s)
     assert wf.learn(lens, force=True)["status"] == "off" and active() is None
+
+
+def test_a_score_can_count_as_working_from_its_own_mark() -> None:
+    rows = [fb(1, "liked", "story", 9)]
+    assert rec.check(rows, {"story": 55.0}, 65.0)["aspects"][0]["agree"] is False
+    assert rec.check(rows, {"story": 55.0}, 65.0, {"story": 50.0})["aspects"][0]["agree"] is True

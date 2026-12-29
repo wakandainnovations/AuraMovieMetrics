@@ -68,6 +68,7 @@ pipeline:
     film_archetypes: 1
     audience_model: 1
     scene_scores: 1
+    film_judgement: 2
     songs_detect: 1
     song_audio: 4
     song_lyrics: 3
@@ -756,6 +757,10 @@ stages:
   scene_scores:
     min_type_confidence: 0.3
     skip_regions: [end_credits]
+  # --- story, direction, supporting cast, emotion (taxonomy/judgement.yaml) ------------------
+  film_judgement:
+    provider: auto
+    lines_per_scene: 2
   # --- P15: songs (taxonomy/songs.yaml: song types, sub-score criteria, virality) -----------
   songs_detect:
     smooth_s: 5.0             # song-likeness is smoothed over this window…

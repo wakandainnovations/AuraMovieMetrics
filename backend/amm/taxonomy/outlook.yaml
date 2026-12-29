@@ -7,7 +7,7 @@
 # 5. `strengths`, `expectations`: what worked very well; what a film of its genre usually has.
 #
 # Bump `version` when a rule changes meaning: it is part of every stored outlook.
-version: "1.1.0"
+version: "1.2.0"
 
 truth:
   # Whistle (whistle-site, percent / 10) is the target: a good rating is one close to it.
@@ -28,8 +28,11 @@ prior:
 
 provisional:
   # Used until a calibration is active. A judgement, not a fit: half a point of IMDb-style
-  # rating per VA point around the middle of our scale, anchored on the base rate.
+  # rating per VA point around what an average film scores, anchored on the base rate. That average
+  # is the mean of the other films we watched; `center_films` films at `va_center` stand in for
+  # the ones we have not watched yet.
   va_center: 6.0
+  center_films: 2.0
   slope: 0.5
 
 calibration:
@@ -42,6 +45,10 @@ calibration:
 
 improvements:
   target: 65.0               # a 0-100 component below this is a fix with an impact
+  # From here on a score says "this works" when it is compared with what audiences said: the target,
+  # except for the scores judged on the whole film, where 50 already means ordinary (judgement.yaml).
+  # Those are listed as a fix only below it.
+  works_at: {story: 50.0, direction: 50.0, supporting: 50.0, emotion: 50.0}
   max_items: 10
   min_impact: 0.05           # VA points; smaller fixes are not listed
   weakest_scenes: 3          # scenes cited for an engagement / first-act fix
@@ -71,6 +78,18 @@ improvements:
     repeat:
       title: Give the audience more to come back for
       suggestion: "Repeat value is {value}/100; the weakest part is {detail}. Quotable lines, a memorable set piece or a catchier song lift it."
+    story:
+      title: Fix the weakest part of the story
+      suggestion: "The story scores {value}/100. Its weakest part is {detail}"
+    direction:
+      title: Tighten the direction
+      suggestion: "The direction scores {value}/100. Its weakest part is {detail}"
+    supporting:
+      title: Give the supporting cast more to do
+      suggestion: "The supporting cast scores {value}/100. Its weakest part is {detail}"
+    emotion:
+      title: Make the audience feel more
+      suggestion: "The emotion scores {value}/100. Its weakest part is {detail}"
   penalties:
     drag_share:
       title: Trim the drag scenes

@@ -851,7 +851,8 @@ Response: `{movie, ready, computed_at, scorecard, synthesis, cast, crew, compara
   - `stats`, `arc` (`t`, `engagement` and its smoothed curve, `fortune` with z-scores, `shape` with
     fits and template, `peaks`, `median`, `mean`, `p90`, `story_span`)
   - `acts` (LLM acts, else quarters)
-  - `metrics`: first_act_grip, sagging_middle, second_half_drop, interval_hook, climax_payoff,
+  - `metrics`: judged_story, judged_direction, judged_supporting, judged_emotion (absent without a
+    film judgement), first_act_grip, sagging_middle, second_half_drop, interval_hook, climax_payoff,
     variety, repeat_value, whistle_moments, elevation_moments, lead_screen_share,
     hero_villain_balance, heroine_screen_share, certification (+ `dimensions`), songs (+ placement
     `map`), craft (+ `parts`), stats

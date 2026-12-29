@@ -53,6 +53,10 @@ const COMPONENT_LABEL: Record<string, string> = {
   songs: 'Songs',
   variety: 'Emotional variety',
   repeat: 'Repeat value',
+  story: 'Story',
+  direction: 'Direction',
+  supporting: 'Supporting cast',
+  emotion: 'Emotion',
 };
 const CRAFT_LABEL: Record<string, string> = {
   pacing: 'Pacing',

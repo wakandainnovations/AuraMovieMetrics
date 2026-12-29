@@ -317,3 +317,52 @@ def test_very_short_film_does_not_break() -> None:
     )
     assert len(ms.smooth(eng, 30)) == 6
     assert sc["rating"]["value"] is not None and sc["metrics"]["second_half_drop"]["value"] is None
+
+
+def test_a_short_lull_is_not_a_sagging_middle() -> None:
+    e = _engagement()
+    e[1700:2000] = 60.0  # what is left of the sag lasts under 7 minutes
+    sc = ms.build_scorecard(film(steps=_steps(e)), load_scorecard())
+    assert not sc["metrics"]["sagging_middle"]["flag"]
+    assert sc["rating"]["penalties"]["sagging_middle"] == 0
+
+
+def test_romance_is_not_vulgarity() -> None:
+    def dims(kind: str) -> dict[str, Any]:
+        scenes = _scenes()
+        for s in scenes[:8]:
+            s.types = {kind: 0.9}
+        sc = ms.build_scorecard(film(scenes=scenes), load_scorecard())
+        return dict(sc["metrics"]["certification"]["dimensions"])
+
+    romance, item = dims("romance"), dims("item_number")
+    assert romance["sensuality"]["value"] > 0 and romance["vulgarity"]["value"] == 0
+    assert item["vulgarity"]["value"] > 0
+
+
+def test_judged_aspects_become_components_and_are_left_out_without_a_judgement() -> None:
+    tx = load_scorecard()
+    plain = ms.build_scorecard(film(), tx)["rating"]
+    assert plain["components"]["story"]["value"] is None and "story" not in plain["rationale"]
+
+    def crit(score: float) -> dict[str, Any]:
+        return {
+            "id": "c", "label": "Payoff", "score": score, "weight": 1.0, "why": "It lands.",
+            "scenes": [3],
+        }  # fmt: skip
+
+    def judged(v: float) -> dict[str, Any]:
+        story = {
+            "judgement": {
+                "aspects": {
+                    k: {"value": v, "label": k, "criteria": [crit(v / 10)]} for k in ms.JUDGED
+                }
+            }
+        }
+        return ms.build_scorecard(film(story=story), tx)
+
+    good, bad = judged(90.0), judged(20.0)
+    assert good["rating"]["value"] > plain["value"] > bad["rating"]["value"]
+    m = bad["metrics"]["judged_story"]
+    assert "It lands." in m["rationale"] and m["moments"][0]["scene"] == 2
+    assert any(w.get("metric") == "judged_story" for w in bad["what_didnt"])

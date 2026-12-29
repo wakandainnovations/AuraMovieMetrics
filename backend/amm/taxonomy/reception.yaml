@@ -4,7 +4,7 @@
 #
 # A film's own reception exists only after its release: it describes the audience and checks our
 # ratings, and is never an input to that film's rating.
-version: "1.0.0"
+version: "1.1.0"
 
 summaries:
   min_film_posts: 20            # liked + disliked posts behind a film's summary to use it
@@ -41,11 +41,11 @@ learning:
 # At or above outlook.yaml `improvements` target we say it works, below it that it needs work.
 aspects:
   overall: {label: Overall, scores: []}
-  story: {label: Story, scores: []}
+  story: {label: Story, scores: [story]}
   screenplay: {label: Screenplay, scores: [engagement]}
-  direction: {label: Direction, scores: []}
+  direction: {label: Direction, scores: [direction]}
   lead_performance: {label: Lead performance, scores: [craft.performance]}
-  supporting_performance: {label: Supporting cast, scores: []}
+  supporting_performance: {label: Supporting cast, scores: [supporting]}
   villain_performance: {label: Villain, scores: []}
   introduction_scene: {label: Introduction scene, scores: []}
   first_half: {label: First half, scores: [first_act]}
@@ -58,7 +58,7 @@ aspects:
   background_score: {label: Background score, scores: [craft.bgm_fit]}
   visuals: {label: Visuals, scores: [craft.cinematography]}
   dialogues: {label: Dialogues, scores: [craft.dialogue]}
-  emotion: {label: Emotion, scores: []}
+  emotion: {label: Emotion, scores: [emotion]}
   comedy: {label: Comedy, scores: []}
   action: {label: Action, scores: []}
   message: {label: Message, scores: []}

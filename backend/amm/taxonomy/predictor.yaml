@@ -18,7 +18,7 @@
 #   source   the stage that produces the inputs
 #   def      definition (one sentence)
 # Every feature may be null (not measured on this film). Null is never an error.
-version: "1.1.0"
+version: "1.2.0"
 
 groups:
   content: {label: Content, description: "Story shape, structure, scene mix and the audience emotions the film induces."}
@@ -156,6 +156,10 @@ movie:
     - {key: va_component_songs, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: songs."}
     - {key: va_component_variety, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: emotional variety."}
     - {key: va_component_repeat, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: repeat value."}
+    - {key: va_component_story, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: story, judged on the whole film."}
+    - {key: va_component_direction, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: direction, judged on the whole film."}
+    - {key: va_component_supporting, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: supporting cast, judged on the whole film."}
+    - {key: va_component_emotion, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: emotion, judged on the whole film."}
     - {key: va_penalty_total, type: number, unit: "rating points", range: [0, 10], avail: pre, source: movie_scorecard, def: "Sum of the penalties (sagging middle, second-half drop, drag)."}
     - {key: drag_scene_count, type: integer, unit: scenes, range: [0, 2000], avail: pre, source: scene_scores, def: "Scenes flagged as dragging."}
     - {key: repeat_value, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Memorable scenes, quotable lines, songs, peaks and whistles combined."}
