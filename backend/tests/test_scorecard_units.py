@@ -218,6 +218,10 @@ def test_structure_metrics(card: dict[str, Any]) -> None:
     assert m["first_act_grip"]["band"] == "grip" and m["first_act_grip"]["value"] > 60
     sag = m["sagging_middle"]
     assert sag["flag"] and sag["value"] >= 5
+    assert m["first_half"]["value"] < m["second_half"]["value"]  # the film builds up
+    pace = m["pacing"]
+    assert pace["inputs"]["parts"]["lull"] < 60 and "longest lull" in pace["rationale"]
+    assert pace["value"] < pace["inputs"]["parts"]["fit"]
     a, b = sag["inputs"]["sags"][0]
     assert 1250 <= a <= 1400 and 1900 <= b <= 2050
     assert m["interval_hook"]["value"] is not None

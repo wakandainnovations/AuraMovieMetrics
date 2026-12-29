@@ -31,7 +31,7 @@ aspects:
   cast_performance: {label: performances, scores: [craft.performance, supporting]}
   music_songs: {label: music and songs, scores: [songs, craft.bgm_fit]}
   story_screenplay: {label: story and screenplay, scores: [first_act, interval, climax, engagement, story, emotion]}
-  direction_technical_craft: {label: direction and craft, scores: [craft.cinematography, craft.pacing, craft.sound, direction]}
+  direction_technical_craft: {label: direction and craft, scores: [craft.cinematography, pacing, craft.sound, direction]}
 # P22 fixes → the topic that says how much this audience cares; the factor on a fix's gain is
 # clipped to `rerank` (1 = as important as the average topic).
 improvement_topics:

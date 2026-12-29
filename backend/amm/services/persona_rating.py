@@ -279,6 +279,9 @@ def movie_facts(s: Session, movie_id: int, lens: Lens) -> Subject:
     parts = ((card.get("metrics") or {}).get("craft") or {}).get("parts") or {}
     scores |= {f"craft.{k}": float(v["value"]) for k, v in parts.items()
                if v and v.get("value") is not None}  # fmt: skip
+    whole = card.get("metrics") or {}
+    scores |= {k: float(whole[k]["value"]) for k in ("first_half", "second_half", "pacing")
+               if (whole.get(k) or {}).get("value") is not None}  # fmt: skip
     families = ((card.get("metrics") or {}).get("variety") or {}).get("inputs", {}).get(
         "families"
     ) or {}

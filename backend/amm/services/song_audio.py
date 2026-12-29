@@ -333,23 +333,34 @@ def hook(
 # --------------------------------------------------------------------------------------------
 # melody
 # --------------------------------------------------------------------------------------------
-def vocal_pitch(vocals: np.ndarray, sr: int = 16000) -> tuple[np.ndarray, np.ndarray]:
-    """(times, f0 Hz with NaN when unvoiced) from pYIN on the vocals stem."""
+def vocal_pitch(
+    vocals: np.ndarray, sr: int = 16000, min_prob: float = 0.0, floor_db: float = 0.0
+) -> tuple[np.ndarray, np.ndarray]:
+    """(times, f0 Hz with NaN when unvoiced) from pYIN on the vocals stem.
+
+    `min_prob`: readings the tracker is less sure of are dropped. `floor_db`: so are sounds this
+    far under the voice (what separation leaves of the instruments); 0 = keep all."""
     import librosa
 
     y = np.asarray(vocals, np.float32)
     if y.size < sr:
         return np.zeros(0), np.zeros(0)
-    f0, voiced, _ = librosa.pyin(
+    f0, voiced, prob = librosa.pyin(
         y, fmin=80, fmax=1000, sr=sr, frame_length=1024, hop_length=320, fill_na=np.nan
     )
     t = librosa.frames_to_time(np.arange(f0.size), sr=sr, hop_length=320)
-    f0 = np.where(voiced, f0, np.nan)
-    return t, f0
+    ok = voiced & np.isfinite(f0)
+    if floor_db > 0 and ok.any():
+        rms = librosa.feature.rms(y=y, frame_length=1024, hop_length=320)[0][: f0.size]
+        db = 20 * np.log10(rms + 1e-6)
+        ok = ok & (db > np.percentile(db[ok], 90) - floor_db)
+    if min_prob > 0:
+        ok = ok & (prob > min_prob)
+    return t, np.where(ok, f0, np.nan)
 
 
-def notes(t: np.ndarray, f0: np.ndarray, min_note_s: float = 0.1) -> list[float]:
-    """Stable pitches (semitones, MIDI) of note-like runs."""
+def notes(t: np.ndarray, f0: np.ndarray, min_note_s: float = 0.1) -> list[tuple[float, float]]:
+    """(pitch in MIDI semitones, seconds held) of note-like runs, octave slips put right."""
     import librosa
 
     ok = np.isfinite(f0)
@@ -357,33 +368,53 @@ def notes(t: np.ndarray, f0: np.ndarray, min_note_s: float = 0.1) -> list[float]
         return []
     m = np.full(f0.shape, np.nan)
     m[ok] = librosa.hz_to_midi(f0[ok])
-    out: list[float] = []
+    out: list[tuple[float, float]] = []
     step = float(np.median(np.diff(t))) if t.size > 1 else 0.02
     run: list[float] = []
-    for v in m:
+    for v in [*m, np.nan]:
         if np.isfinite(v) and (not run or abs(v - np.median(run)) < 0.7):
             run.append(float(v))
             continue
         if len(run) * step >= min_note_s:
-            out.append(round(float(np.median(run))))
+            out.append((round(float(np.median(run))), len(run) * step))
         run = [float(v)] if np.isfinite(v) else []
-    if len(run) * step >= min_note_s:
-        out.append(round(float(np.median(run))))
     # merge repeated identical consecutive notes (held across a vibrato break)
-    dedup: list[float] = []
-    for x in out:
-        if not dedup or x != dedup[-1]:
-            dedup.append(x)
-    return dedup
+    merged: list[tuple[float, float]] = []
+    for x, d in fix_octaves(out):
+        if merged and merged[-1][0] == x:
+            merged[-1] = (x, merged[-1][1] + d)
+        else:
+            merged.append((x, d))
+    return merged
 
 
-def melodic_memorability(note_seq: Sequence[float]) -> dict[str, Any]:
+def fix_octaves(seq: Sequence[tuple[float, float]], around: int = 8) -> list[tuple[float, float]]:
+    """Trackers slip by exactly one or two octaves. A note more than 9 semitones from the median of
+    its neighbours moves by octaves when that brings it clearly closer."""
+    p = [x for x, _ in seq]
+    out = []
+    for i, (x, d) in enumerate(seq):
+        mid = float(np.median(p[max(0, i - around) : i + around + 1]))
+        best = min((x + s for s in (-24, -12, 0, 12, 24)), key=lambda y: abs(y - mid))
+        far = abs(x - mid)
+        out.append((best if far > 9 and abs(best - mid) < far - 6 else x, d))
+    return out
+
+
+def sung_range(seq: Sequence[tuple[float, float]]) -> float:
+    """Semitones between the 5th and 95th percentile of singing time: a blip is no high note."""
+    a = np.asarray(sorted(seq), np.float64)
+    c = np.cumsum(a[:, 1]) / a[:, 1].sum()
+    return float(a[np.searchsorted(c, 0.95), 0] - a[np.searchsorted(c, 0.05), 0])
+
+
+def melodic_memorability(note_seq: Sequence[tuple[float, float]]) -> dict[str, Any]:
     if len(note_seq) < 8:
         return {"value": None, "rationale": f"only {len(note_seq)} sung notes found"}
-    nt = np.asarray(note_seq, np.float64)
+    nt = np.asarray([x for x, _ in note_seq], np.float64)
     iv = np.diff(nt)
     stepwise = float(np.mean(np.abs(iv) <= 2))
-    rng = float(np.percentile(nt, 95) - np.percentile(nt, 5))
+    rng = sung_range(note_seq)
     range_fit = 1.0 if 7 <= rng <= 14 else max(0.0, 1 - min(abs(rng - 7), abs(rng - 14)) / 7)
     grams = [tuple(iv[i : i + 3]) for i in range(len(iv) - 2)]
     rep = 1 - len(set(grams)) / max(1, len(grams))

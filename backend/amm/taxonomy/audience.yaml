@@ -132,7 +132,8 @@ scores:
   craft:
     pacing: {duration: 0.6, cut_rate: 0.4}
     cinematography: {aesthetic: 0.5, grading: 0.2, variety: 0.15, hero_framing: 0.15}
-    aesthetic_ramp: [3.5, 6.0]
+    # LAION scores of film frames: 98% of the scenes of five films lie in 3.9-5.2, so 6 is out of reach
+    aesthetic_ramp: [4.0, 5.2]
     sound: {intelligibility: 0.45, dynamics: 0.3, impact: 0.25}
     snr_ramp_db: [3, 15]
     dynamics_ramp_db: [6, 18]

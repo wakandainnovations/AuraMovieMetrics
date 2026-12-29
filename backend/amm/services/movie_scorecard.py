@@ -30,7 +30,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "3"
+SCORECARD_VERSION = "4"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -513,6 +513,7 @@ def sagging_middle(fm: Film, acts: list[dict[str, Any]]) -> Metric:
             "window_s": [round(lo, 1), round(hi, 1)],
             "threshold": round(thr, 1),
             "min_s": cfg.min_s,
+            "longest_lull_min": round(max((y - x for x, y in runs), default=0.0) / 60, 1),
             "sags": [[round(x, 1), round(y, 1)] for x, y in sags],
         },
         moments,
@@ -564,6 +565,53 @@ def second_half_drop(fm: Film) -> Metric:
         unit="points",
         band="drops" if flag else "holds",
         flag=flag,
+    )
+
+
+def halves(fm: Film, drop: Metric) -> dict[str, Metric]:
+    """How well each half holds the audience, on the scale of the engagement component."""
+    lo, hi = fm.tx.rating.engagement_scale
+    out: dict[str, Metric] = {}
+    for key, side, name in (("first_half", "before", "before"), ("second_half", "after", "after")):
+        v = (drop.get("inputs") or {}).get(side)
+        if v is None:
+            out[key] = _metric(None, drop["rationale"], unit="score")
+            continue
+        basis = drop["inputs"]["basis"]
+        out[key] = _metric(
+            round(_clip(100 * (v - lo) / (hi - lo)), 1),
+            f"mean engagement {v:.0f} {name} the {basis} (film median {fm.median:.0f})",
+            {"engagement": v, "scale": [lo, hi]},
+            unit="score",
+        )
+    return out
+
+
+def drag_share_of(fm: Film) -> float:
+    drag = (s.dur for s in fm.story_scenes if (s.scores.get("drag") or {}).get("flag"))
+    return sum(drag) / fm.span
+
+
+def pacing_metric(fm: Film, craft: dict[str, Any], sag: Metric) -> Metric:
+    cfg, full = fm.tx.pacing, fm.tx.rating.drag_share_full
+    fit = (craft["parts"].get("pacing") or {}).get("value")
+    if fit is None:
+        return _metric(None, "no scene scores", unit="score")
+    share = drag_share_of(fm)
+    lull = float(sag["inputs"]["longest_lull_min"])
+    lo, hi = cfg.lull_min
+    parts = {
+        "fit": float(fit),
+        "drag": 100 * (1 - min(1.0, share / full)),
+        "lull": 100 * (1 - _clip((lull - lo) / (hi - lo), 0, 1)),
+    }
+    return _metric(
+        round(sum(cfg.weights[k] * v for k, v in parts.items()) / sum(cfg.weights.values()), 1),
+        f"scene lengths and cutting fit their type {fit:.0f}/100; {share:.0%} of the film drags; "
+        f"longest lull in the middle {lull:.1f} min",
+        {"parts": {k: _r(v) for k, v in parts.items()}, "weights": dict(cfg.weights)},
+        sag["moments"],
+        unit="score",
     )
 
 
@@ -1298,7 +1346,7 @@ def rating_block(fm: Film, m: dict[str, Any]) -> dict[str, Any]:
     }
     base = _weighted(comps, cfg.weights)
     drag = [s for s in fm.story_scenes if (s.scores.get("drag") or {}).get("flag")]
-    drag_share = sum(s.dur for s in drag) / fm.span
+    drag_share = drag_share_of(fm)
     pen = {
         "sagging_middle": cfg.penalties["sagging_middle"]
         if m["sagging_middle"].get("flag")
@@ -1510,6 +1558,8 @@ def build_scorecard(f: FilmIn, tx: ScorecardTaxonomy) -> dict[str, Any]:
         **people_block(fm),
         **mom,
     }
+    metrics |= halves(fm, metrics["second_half_drop"])
+    metrics["pacing"] = pacing_metric(fm, metrics["craft"], metrics["sagging_middle"])
     metrics["repeat_value"] = repeat_value(fm, arc["peaks"], mom["whistle_moments"]["value"])
     rating = rating_block(fm, metrics)
     good, bad = findings(fm, metrics, rating)

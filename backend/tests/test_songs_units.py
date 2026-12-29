@@ -198,8 +198,8 @@ def test_structure_and_hook_on_a_synthetic_song() -> None:
 def test_melodic_memorability_prefers_repeated_stepwise_tunes() -> None:
     catchy = [60, 62, 64, 62, 60, 62, 64, 62, 60, 62, 64, 62, 60, 62, 64, 65, 67] * 2
     random = list(np.random.default_rng(1).integers(40, 90, 34))
-    a = sa.melodic_memorability(catchy)
-    b = sa.melodic_memorability(random)
+    a = sa.melodic_memorability([(float(x), 0.3) for x in catchy])
+    b = sa.melodic_memorability([(float(x), 0.3) for x in random])
     assert a["value"] > b["value"] + 0.2
 
 
@@ -444,3 +444,27 @@ def test_words_that_were_not_heard_do_not_count_as_bad_lyrics() -> None:
     assert unheard["overall"]["weights"]["lyrics"] == 0
     f["lyrics"]["coverage"] = 0.8
     assert ss.score_song(f, tax)["overall"]["value"] < unheard["overall"]["value"] - 5
+
+
+def test_octave_slips_are_put_right_and_real_leaps_stay() -> None:
+    tune = [(60.0, 0.3), (62.0, 0.3), (64.0, 0.3), (62.0, 0.3)] * 4
+    slipped = [*tune[:6], (76.0, 0.3), *tune[7:]]
+    assert sa.fix_octaves(slipped)[6][0] == 64
+    leap = [*tune[:6], (69.0, 0.3), *tune[7:]]
+    assert sa.fix_octaves(leap) == leap
+
+
+def test_a_blip_does_not_widen_the_sung_range() -> None:
+    held = [(60.0, 1.0), (64.0, 1.0), (67.0, 1.0)] * 4
+    assert sa.sung_range([*held, (90.0, 0.1)]) == sa.sung_range(held) == 7
+
+
+def test_faint_residue_is_not_read_as_singing() -> None:
+    sr = 16000
+    t = np.arange(2 * sr) / sr
+    voice = 0.3 * np.sin(2 * np.pi * 220 * t)
+    faint = 0.003 * np.sin(2 * np.pi * 800 * t)  # 40 dB under the voice
+    y = np.concatenate([voice, faint]).astype(np.float32)
+    _, raw = sa.vocal_pitch(y, sr)
+    _, f0 = sa.vocal_pitch(y, sr, 0.05, 25.0)
+    assert np.nanmax(raw) > 700 and np.nanmax(f0) < 240
