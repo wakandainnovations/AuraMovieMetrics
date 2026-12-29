@@ -42,7 +42,7 @@ export const SORT_LABELS: Record<MovieSort, string> = {
   recent: 'Recently added',
   title: 'Title',
   year: 'Release year',
-  rating: 'Overall rating',
+  rating: 'Rating',
   runtime: 'Runtime',
 };
 

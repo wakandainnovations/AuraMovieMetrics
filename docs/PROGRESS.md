@@ -351,6 +351,15 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
+### Library shows the main-language rating (2026-12-29)
+
+- User request: the Library shows the rating by the persona of the film's main language (Telugu for Aakasam Lo Oka Tara, Malayalam for Cosmic Samson, Tamil for the others), with whose rating it is, on the cards, in the list and when sorting. Before, it was the virtual audience's own (`overall_rating`, still in the API).
+- `services/main_rating.py`, `main_rating` on `MovieSummary`, `features/library/rating.ts`. A film with no such rating shows the virtual audience's, labelled as such.
+- Kept in the backend's memory until the scorecard, the film, the persona version, the active models, the Whistle sync, the day or the film's newest stored rating changes: rating a film takes about 0.3 s, so the first load after a change is slower.
+- **Verify**: `/library` in both views; `test_the_library_shows_the_main_language_rating`.
+- **Recorded**: 7.1, 6.1, 6.1, 5.9, 5.4 (Aakasam Lo Oka Tara, Sathyavan Savithiri, O.M, Appa Kutty, Cosmic Samson).
+- **Learning at 5 watched films: off.** Average miss 0.89 without it, 0.99 with it. From announced facts alone the miss is 0.79, so what we measure in the film does not help yet.
+
 ### P28 — Hardening, v1.0 (2026-12-29)
 
 **Built**: odd formats, failure handling, overlapping stages, set-up checklist and Settings, phone

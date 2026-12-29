@@ -7,9 +7,11 @@ import { formatRuntime, languageName } from '@/lib/format';
 import { EmotionMix } from './emotion-mix';
 import { movieHref } from './links';
 import { MoviePoster } from './movie-poster';
+import { libraryRating } from './rating';
 import { StatusBadge } from './status';
 
 export function MovieCard({ movie }: { movie: MovieSummary }) {
+  const rating = libraryRating(movie);
   const meta = [
     movie.year,
     formatRuntime(movie.duration_s),
@@ -34,10 +36,10 @@ export function MovieCard({ movie }: { movie: MovieSummary }) {
           {movie.status === 'analyzed' && (
             <div className="glass absolute right-3 top-3 rounded-full p-1 shadow-2">
               <ScoreRing
-                value={movie.overall_rating}
+                value={rating.value}
                 max={10}
                 size={44}
-                label={`${movie.title} overall rating`}
+                label={`${movie.title} rating, ${rating.by}`}
               />
             </div>
           )}
@@ -60,6 +62,12 @@ export function MovieCard({ movie }: { movie: MovieSummary }) {
           </div>
           {movie.status === 'analyzed' ? (
             <>
+              {rating.value != null && (
+                <p className="text-xs text-ink-subtle">
+                  {rating.by} rating{' '}
+                  <span className="tabular font-mono text-ink">{rating.value.toFixed(1)}</span>
+                </p>
+              )}
               {movie.verdict && (
                 <p className="line-clamp-2 min-h-[2.5rem] text-sm text-ink-muted">
                   {movie.verdict}

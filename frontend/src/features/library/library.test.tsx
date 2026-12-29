@@ -18,8 +18,12 @@ describe('Library page', () => {
     const region = moviesRegion();
     expect(within(region).getAllByRole('link')).toHaveLength(14);
     expect(
-      within(region).getByRole('meter', { name: 'Neelakasham overall rating' }),
-    ).toHaveAttribute('aria-valuenow', '9.1');
+      within(region).getByRole('meter', { name: 'Neelakasham rating, Malayalam persona' }),
+    ).toHaveAttribute('aria-valuenow', '8.4');
+    // no persona rating: the virtual audience's own, and it says so
+    expect(
+      within(region).getByRole('meter', { name: 'Vettai Raja rating, Virtual audience' }),
+    ).toHaveAttribute('aria-valuenow', '7.2');
     expect(within(region).getByText('Failed')).toBeInTheDocument();
     expect(within(region).getByText('Queued')).toBeInTheDocument();
   });

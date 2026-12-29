@@ -12,11 +12,11 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, PositiveInt
-from sqlalchemy import Float, func, literal, nulls_last, or_, select
+from sqlalchemy import func, literal, nulls_last, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from amm.api.deps import get_pipeline, get_registry, get_session
+from amm.api.deps import get_pipeline, get_registry, get_session, get_sessionmaker
 from amm.core.config import Settings, get_settings
 from amm.core.storage import UnsafePathError, movie_dir, safe_child
 from amm.db.models import Job, Movie, MovieScorecard, StageRun
@@ -24,6 +24,7 @@ from amm.pipeline import Registry
 from amm.pipeline.profiles import PipelineConfig
 from amm.services import movies as svc
 from amm.services.jobs import active_summaries, job_summary, realtime_history
+from amm.services.main_rating import main_ratings
 
 router = APIRouter(tags=["movies"])
 
@@ -98,6 +99,7 @@ def summary(
     verdict: str | None = None,
     top_emotions: Any = None,
     progress: float | None = None,
+    main_rating: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": m.id,
@@ -115,6 +117,7 @@ def summary(
             else None
         ),
         "overall_rating": rating,
+        "main_rating": main_rating,
         "verdict": verdict,
         "progress": progress if m.status in ("queued", "analyzing") else None,
         "top_emotions": top_emotions if isinstance(top_emotions, list) else [],
@@ -134,6 +137,7 @@ def list_movies(
     sort: Literal["recent", "title", "year", "rating", "runtime"] = "recent",
     order: Literal["asc", "desc"] | None = None,
     session: Session = Depends(get_session),
+    sf: sessionmaker[Session] = Depends(get_sessionmaker),
 ) -> dict[str, Any]:
     card, active = _scorecards(), _active_progress()
     stmt = (
@@ -155,14 +159,23 @@ def list_movies(
         "recent": Movie.created_at,
         "title": func.lower(Movie.title),
         "year": Movie.year,
-        "rating": card.c.rating.cast(Float),
+        "rating": Movie.id,  # sorted below: the main-language rating is not a column
         "runtime": Movie.duration_s,
     }
     direction = order or ("asc" if sort == "title" else "desc")
     key = keys[sort]
     stmt = stmt.order_by(nulls_last(key.asc() if direction == "asc" else key.desc()), Movie.id)
     rows = session.execute(stmt).all()
-    items = [summary(m, r, v, e, p) for m, r, v, e, p in rows]
+    main = main_ratings(session, sf, [row[0] for row in rows])
+    items = [summary(m, r, v, e, p, main.get(m.id)) for m, r, v, e, p in rows]
+    if sort == "rating":  # what the Library shows; films without a rating come last
+        sign = 1 if direction == "asc" else -1
+
+        def by_rating(x: dict[str, Any]) -> tuple[bool, float, int]:
+            v = x["main_rating"]["value"] if x["main_rating"] else x["overall_rating"]
+            return (v is None, sign * (v or 0.0), x["id"])
+
+        items.sort(key=by_rating)
     langs = session.scalars(
         select(func.unnest(Movie.languages)).where(Movie.kind == "film").distinct()
     ).all()
@@ -310,22 +323,24 @@ def stems_view(outs: dict[str, dict[str, Any]], url: Any) -> dict[str, Any] | No
 def get_movie(
     movie_id: int,
     session: Session = Depends(get_session),
+    sf: sessionmaker[Session] = Depends(get_sessionmaker),
     settings: Settings = Depends(get_settings),
     pconfig: PipelineConfig = Depends(get_pipeline),
 ) -> dict[str, Any]:
     m = _get_movie(session, movie_id)
     card, active = _scorecards(), _active_progress()
-    extra = session.execute(
+    rating, verdict, emotions, progress = session.execute(
         select(card.c.rating, card.c.verdict, card.c.top_emotions, active.c.progress)
         .select_from(Movie)
         .outerjoin(card, card.c.movie_id == Movie.id)
         .outerjoin(active, active.c.movie_id == Movie.id)
         .where(Movie.id == movie_id)
     ).one()
+    main = main_ratings(session, sf, [m]).get(m.id)
     jobs = active_summaries(session, pconfig, status="all", movie_id=movie_id, limit=10)
     outs = latest_outputs(session, movie_id)
     return {
-        **summary(m, *extra),
+        **summary(m, rating, verdict, emotions, progress, main),
         "source_path": m.source_path,
         "source_available": svc.source_exists(m),
         "file_size_bytes": m.file_size_bytes,
