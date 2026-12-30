@@ -1010,12 +1010,14 @@ def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
     fans = next((f for f in trait.get("films", []) if f["key"] == key), None)
     keep = ("fan_posts", "other_posts", "fan_net", "other_net", "gap", "driver")
     analysed = max((f.analysed_at for f in rows if f.analysed_at), default=None)
+    checked = check(rows, scores, marks.target, marks.works_at)
+    said = lesson.points if lesson else None  # what we had said, once compared
     return {
         "status": "ok",
         "analysed_at": analysed.isoformat() if analysed else None,
         "fans": {k: fans[k] for k in keep} if fans else None,
-        "points": lesson.points if lesson else None,  # what we had said, once compared
-        **check(rows, scores, marks.target, marks.works_at),
+        "points": ln.settle_points(said, checked["aspects"]) if said else None,
+        **checked,
     }
 
 

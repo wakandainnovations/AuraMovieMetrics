@@ -190,6 +190,26 @@ def test_without_an_llm_only_the_scores_are_compared(tmp_path: Path) -> None:
     }
 
 
+def test_points_follow_a_score_given_after_they_were_compared(tmp_path: Path) -> None:
+    def none(i: int, reason: str) -> dict[str, Any]:
+        return {"audience": i, "match": "none", "ours": None, "reason": reason}
+
+    _, d = compare(Fake([none(3, "We do not mention the story."),
+                         none(4, "OURS has no point about comedy.")]), tmp_path)  # fmt: skip
+    why = {x["aspect"]: x["why"] for x in d["items"]}
+    assert why["story"] == "We do not mention the story."
+    assert why["comedy"] == ln.NOT_MENTIONED  # the prompt's own words are not for users
+    assert (d["said"], d["opposite"], d["missed"]) == (1, 1, 2)
+
+    scored = [aspect("comedy", "disliked", 44.0, True), aspect("climax", "liked", None, None)]
+    now = ln.settle_points(d, scored)
+    got = {x["aspect"]: (x["status"], x["why"]) for x in now["items"]}
+    assert got["comedy"] == ("said", "Our score is 44.")
+    assert got["climax"] == ("missed", ln.NOT_MENTIONED)
+    assert got["story"][0] == "missed" and got["interval_scene"][0] == "opposite"
+    assert (now["said"], now["opposite"], now["missed"]) == (1, 1, 2)
+
+
 # -- the loop ----
 @pytest.fixture
 def fresh(psf: sessionmaker[Session], clean: None) -> Iterator[None]:  # noqa: F811

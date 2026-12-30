@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import zlib
 from collections import Counter
 from collections.abc import Sequence
@@ -98,6 +99,11 @@ def score_lessons(check: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
+def _plain(reason: str, instead: str) -> str:
+    """The model's reason, unless it names our prompt's lists: users read it."""
+    return instead if re.search(r"\b(OURS|AUDIENCE)\b", reason) else reason
+
+
 def compare_points(
     title: str,
     check: dict[str, Any],
@@ -158,12 +164,11 @@ def compare_points(
         if m is not None and p is not None and m.match != "none":
             # the direction is a fact, not the model's opinion
             same = (p["side"] == "works") == (a["audience"] == "liked")
-            status, text, why = ("said" if same else "opposite"), p["text"], m.reason
-        elif a["agree"] is not None:
-            status, text = ("said" if a["agree"] else "opposite"), None
-            why = f"Our score is {a['score']:.0f}."
-        else:
-            status, text, why = ("missed" if m else "unknown"), None, m.reason if m else ""
+            status, text = ("said" if same else "opposite"), p["text"]
+            why = _plain(m.reason, "")
+        else:  # `settle_points` lets a score speak
+            status, text = ("missed" if m else "unknown"), None
+            why = _plain(m.reason, ln.NOT_MENTIONED) if m else ""
         items.append(
             {
                 "aspect": a["aspect"],
@@ -175,17 +180,8 @@ def compare_points(
                 "why": why,
             }
         )
-    n = Counter(x["status"] for x in items)
-    return {
-        "method": method,
-        "error": error,
-        "items": items,
-        "compared": len(items) - n["unknown"],
-        "said": n["said"],
-        "opposite": n["opposite"],
-        "missed": n["missed"],
-        "ours": len(ours),
-    }
+    points = {"method": method, "error": error, "items": items, "ours": len(ours)}
+    return ln.settle_points(points, check["aspects"])
 
 
 # --------------------------------------------------------------------------------------------
