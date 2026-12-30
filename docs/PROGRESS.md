@@ -373,18 +373,18 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | Film | Interval | Story | Visuals | Action | Comedy | Villain | Rating | Whistle |
 |---|---|---|---|---|---|---|---|---|
 | Cosmic Samson | 45 / 78 | 42 / 45 | 58 | 52 | 49 | 43 | 5.4 / 5.4 | 3.1 |
-| O.M | 49 / 69 | 53 / not judged again | - | - | - | - | 6.3 / 6.3 | 6.1 |
-| Appa Kutty | 55 / 69 | 48 / 57 | 53 | 34 | 43 | 51 | 6.4 / 6.6 | 6.5 |
+| O.M | 49 / 69 | 53 / 60 | 65 | 55 | 58 | 56 | 6.3 / 6.4 | 6.1 |
+| Appa Kutty | 55 / 69 | 48 / 57 | 53 | 34 | 43 | 51 | 6.4 / 6.5 | 6.5 |
 | Sathyavan Savithiri | 62 / 73 | 57 / 63 | 54 | none | 45 | 61 | 6.5 / 6.5 | 7.1 |
 | Aakasam Lo Oka Tara | 60 / 73 | 54 / 59 | 59 | none | 48 | 30 | 7.8 / 7.8 | 8.3 |
 
-- Average miss 0.74 / 0.74: no change. Audience check: 37 of 53 / 44 of 55 aspects agree.
+- Average miss 0.74 / 0.74: no change. Audience check: 37 of 53 / 47 of 58 aspects agree.
 
 **Known issues**
-- **O.M has no action, comedy, villain or visuals score yet**: its $10 LLM budget is used up ($10.01). Raise it, then `amm rerun --movie 3 --stage film_judgement --downstream` (about $0.23; the first call is cached).
+- O.M's LLM budget was raised to $11 (user, 2026-12-30); $10.31 is spent, enough for about one more judgement.
 - The interval now "works" in all five films, and all five audiences liked it: not tested on a weak one.
 - Cosmic Samson's comedy (49, liked 12 to 0) is just under the mark of 50. Not adjusted.
-- Comedy is judged from translated text: wordplay is lost. All four films get 43-49.
+- Comedy is judged from translated text: wordplay is lost. The five films get 43-58.
 - About $0.39 to $0.48 a film for both calls.
 - Appa Kutty's file has ten advertisements (about 2.5 min) that are still measured as scenes.
 - `make ci`'s browser step cannot start while `make dev` runs (Vite's lock); it was run from a copy.
