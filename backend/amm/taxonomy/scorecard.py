@@ -79,6 +79,7 @@ class Pacing(_S):
 
 class Interval(_S):
     window_s: float = Field(gt=0)
+    max_window_s: float = Field(gt=0)
     weights: dict[str, float]
     lift_full: float = Field(gt=0)
 

@@ -1,7 +1,8 @@
-"""How well a film's story, direction, supporting cast and emotion work (0-100 each): what no
-single scene shows. An LLM reads the scene-by-scene record and scores the criteria of
-taxonomy/judgement.yaml, the direction in a call of its own that also sees contact sheets of the
-key scenes; the aspects feed the rating (movie_scorecard).
+"""How well a film's story, direction, supporting cast, emotion, visuals, action, comedy and
+villain work (0-100 each): what no single scene shows. An LLM reads the scene-by-scene record with
+the whole dialogue and scores the criteria of taxonomy/judgement.yaml. What has to be seen
+(direction, visuals, action) is judged in a call of its own from contact sheets of the key scenes.
+The first four feed the rating (movie_scorecard).
 
 The record leaves out the title, the actors and everything known after a release, so the score
 cannot lean on a film's reputation.
@@ -110,6 +111,54 @@ def _measured(scores: Sequence[Mapping[str, Any]]) -> str:
     return "\n".join(out) or "(not measured)"
 
 
+def dialogue(ev: FilmEvidence) -> str:
+    """Everything that is said, scene by scene. Summaries leave out the line that explains a turn,
+    and a judge who reads only them finds plot holes the film does not have."""
+    out = []
+    for i, sc in enumerate(ev.scenes):
+        said, last = [], None
+        for u in ev.lines_in(sc.start_s, sc.end_s):
+            words = str(u["en"] or u["text"] or "").strip()
+            if u["kind"] == "lyrics" or not words:
+                continue
+            who = ev.speaker(u)
+            said.append(words if who == last else f"{who}: {words}")
+            last = who
+        if said:
+            out.append(f"S{i + 1}\n" + " / ".join(said))
+    return "\n".join(out) or "(no dialogue)"
+
+
+def not_judged(ev: FilmEvidence, story: Mapping[str, Any], tx: JudgementTaxonomy) -> dict[str, str]:
+    """Aspect -> why this film is not scored on it (`needs` in judgement.yaml)."""
+    out = {}
+    have = {r["role"] for r in story.get("roles") or []}
+    for name, a in tx.aspects.items():
+        if a.needs is None:
+            continue
+        if a.needs.roles:
+            if not have & {*a.needs.roles}:
+                out[name] = "Nobody in this film was recognised as an antagonist."
+            continue
+        sec = sum(
+            sc.end_s - sc.start_s
+            for sc in ev.scenes
+            if any(
+                t.get("type") in a.needs.types
+                and float(t.get("confidence") or 0) >= tx.min_confidence
+                for t in sc.scene_types
+                if isinstance(t, dict)
+            )
+        )
+        if sec < 60 * a.needs.min_minutes:
+            kinds = " / ".join(t.replace("_", " ") for t in a.needs.types)
+            out[name] = (
+                f"Only {sec / 60:.1f} min of {kinds} scenes; "
+                f"scored from {a.needs.min_minutes:g} min."
+            )
+    return out
+
+
 def _mask(text: str, titles: Sequence[str]) -> str:
     """The text without the film's title, however it is spaced or punctuated. Titles under six
     letters stay: they are everyday words too ("Om")."""
@@ -126,7 +175,14 @@ def evidence_text(
     scene_scores: Sequence[Mapping[str, Any]],
     lines_per_scene: int,
     titles: Sequence[str] = (),
+    whole_dialogue: bool = False,
 ) -> str:
+    """`whole_dialogue`: every line instead of the notable ones."""
+    said = (
+        f"DIALOGUE (translated by machine; lines of one speaker are joined by /):\n{dialogue(ev)}"
+        if whole_dialogue
+        else f"NOTABLE LINES:\n{notable_lines(ev, lines_per_scene)}"
+    )
     syn = story.get("synthesis") or {}
     genre = syn.get("genre") or {}
     genres = ", ".join([str(genre.get("primary") or "unknown"), *(genre.get("secondary") or [])])
@@ -135,7 +191,7 @@ def evidence_text(
         f"PLOT:\n{syn.get('plot_summary') or '(no summary)'}\n\n"
         f"CHARACTERS:\n{_characters(ev, story)}\n\nKEY SEGMENTS:\n{_segments(story)}\n\n"
         f"STATISTICS:\n{film_stats(ev)}\n\nSCENES:\n{scene_digest(ev)}\n\n"
-        f"NOTABLE LINES:\n{notable_lines(ev, lines_per_scene)}\n\n"
+        f"{said}\n\n"
         f"CRAFT PER SCENE:\n{_measured(scene_scores)}"
     )
     # summaries may name an actor; a one-word name can be a character's too, so it stays

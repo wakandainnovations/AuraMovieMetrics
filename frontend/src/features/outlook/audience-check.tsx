@@ -157,8 +157,9 @@ export function AudienceCheckSection({ movieId }: { movieId: number }) {
           </div>
           <p className="text-xs text-ink-subtle">
             “Works” means our score is at least {d.good_at}, the target the fixes above aim for, or
-            50 (better than ordinary) for story, supporting cast and emotion. For the direction the
-            score is the share of viewers we expect to praise it, and 60 counts as liked.
+            50 (better than ordinary) for story, supporting cast, emotion, visuals, action, comedy
+            and villain. For the direction the score is the share of viewers we expect to praise it,
+            and 60 counts as liked.
           </p>
         </div>
       )}

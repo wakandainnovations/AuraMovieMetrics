@@ -4,7 +4,7 @@
 #
 # A film's own reception exists only after its release: it describes the audience and checks our
 # ratings, and is never an input to that film's rating.
-version: "1.3.0"
+version: "1.4.0"
 
 summaries:
   min_film_posts: 20            # liked + disliked posts behind a film's summary to use it
@@ -48,7 +48,7 @@ aspects:
   direction: {label: Direction, scores: [direction_praise]}
   lead_performance: {label: Lead performance, scores: [craft.performance]}
   supporting_performance: {label: Supporting cast, scores: [supporting]}
-  villain_performance: {label: Villain, scores: []}
+  villain_performance: {label: Villain, scores: [villain]}
   introduction_scene: {label: Introduction scene, scores: []}
   first_half: {label: First half, scores: [first_half]}
   interval_scene: {label: Interval, scores: [interval]}
@@ -58,11 +58,11 @@ aspects:
   music: {label: Music, scores: [songs]}
   song: {label: Songs, scores: [songs]}
   background_score: {label: Background score, scores: [craft.bgm_fit]}
-  visuals: {label: Visuals, scores: [craft.cinematography]}
+  visuals: {label: Visuals, scores: [visuals]}
   dialogues: {label: Dialogues, scores: [craft.dialogue]}
   emotion: {label: Emotion, scores: [emotion]}
-  comedy: {label: Comedy, scores: []}
-  action: {label: Action, scores: []}
+  comedy: {label: Comedy, scores: [comedy]}
+  action: {label: Action, scores: [action]}
   message: {label: Message, scores: []}
   scene: {label: Single scenes, scores: []}
   other: {label: Other, scores: []}

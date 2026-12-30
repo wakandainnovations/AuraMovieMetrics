@@ -20,6 +20,7 @@ from amm.db.models import Movie
 from amm.llm.provider import ImagePart, LLMResult, TextPart
 from amm.pipeline.stage import StageError
 from amm.services import film_judgement as fj
+from amm.services.movie_scorecard import ELEMENTS, JUDGED
 from amm.services.story_evidence import FilmEvidence
 from amm.stages import _llm
 from amm.taxonomy.judgement import load_judgement
@@ -56,8 +57,49 @@ class FakeProvider:
         )  # fmt: skip
 
 
-def test_every_judged_aspect_is_in_the_rating() -> None:
-    assert set(load_judgement().aspects) <= set(load_scorecard().rating.weights)
+def test_every_judged_aspect_is_in_the_rating_or_shown_beside_it() -> None:
+    judged = set(load_judgement().aspects)
+    assert judged == {*JUDGED, *ELEMENTS}
+    assert set(JUDGED) <= set(load_scorecard().rating.weights)
+    assert not set(ELEMENTS) & set(load_scorecard().rating.weights)
+
+
+def test_a_film_is_scored_only_on_what_it_has() -> None:
+    tx = load_judgement()
+
+    def scene(kind: str, conf: float, sec: float) -> SimpleNamespace:
+        return SimpleNamespace(
+            start_s=0.0, end_s=sec, scene_types=[{"type": kind, "confidence": conf}]
+        )
+
+    def missing(scenes: list[Any], roles: list[str]) -> set[str]:
+        ev = SimpleNamespace(scenes=scenes)
+        story = {"roles": [{"role": r} for r in roles]}
+        return set(fj.not_judged(ev, story, tx))  # type: ignore[arg-type]
+
+    assert missing([], ["hero"]) == {"action", "comedy", "villain"}
+    # an unsure label and a short scuffle are no action film
+    assert "action" in missing([scene("fight", 0.3, 900)], [])
+    assert "action" in missing([scene("fight", 0.9, 60)], [])
+    full = [scene("chase", 0.5, 100), scene("fight", 0.9, 100), scene("comedy_track", 0.9, 200)]
+    assert missing(full, ["hero", "secondary_villain"]) == set()
+    assert "action" not in tx.without(["action"]).aspects
+
+
+def test_the_judge_reads_the_whole_dialogue_without_the_songs() -> None:
+    said = [
+        {"kind": "dialogue", "en": "I know the house.", "text": "", "who": "Mani"},
+        {"kind": "dialogue", "en": "I'll show you.", "text": "", "who": "Mani"},
+        {"kind": "lyrics", "en": "la la", "text": "", "who": "song"},
+        {"kind": "dialogue", "en": None, "text": "Vaa.", "who": "Surya"},
+    ]
+    ev = SimpleNamespace(
+        scenes=[SimpleNamespace(start_s=0.0, end_s=10.0), SimpleNamespace(start_s=10, end_s=20)],
+        lines_in=lambda a, b: said if a == 0 else [],
+        speaker=lambda u: u["who"],
+    )
+    got = fj.dialogue(ev)  # type: ignore[arg-type]
+    assert got == "S1\nMani: I know the house. / I'll show you. / Surya: Vaa."
 
 
 def test_an_aspect_is_the_mean_of_its_criteria_and_every_criterion_is_needed() -> None:
@@ -71,7 +113,7 @@ def test_an_aspect_is_the_mean_of_its_criteria_and_every_criterion_is_needed() -
     with pytest.raises(ValidationError, match=r"story\.payoff"):
         model.model_validate(answer(drop="story.payoff"))
     # each call answers for its own aspects only
-    assert set(tx.part(True).aspects) == {"direction"}
+    assert set(tx.part(True).aspects) == {"direction", "visuals", "action"}
     fj.answer_model(tx.part(True)).model_validate(answer(frames=True))
     wild = fj.CriterionScore(id="x", reason="", scenes=[], score=14)
     assert wild.score == 10.0

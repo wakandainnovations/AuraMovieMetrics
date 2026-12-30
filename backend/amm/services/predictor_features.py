@@ -32,7 +32,7 @@ from amm.db.models import (
     ValidationResult,
 )
 from amm.services import aura_history
-from amm.services.movie_scorecard import SCORECARD_VERSION
+from amm.services.movie_scorecard import ELEMENTS, SCORECARD_VERSION
 from amm.taxonomy.predictor import PredictorSchema, load_predictor
 
 ARC_SHAPES = ("rags_to_riches", "tragedy", "man_in_a_hole", "icarus", "cinderella", "oedipus")
@@ -362,6 +362,8 @@ def movie_features(
     comps = rating.get("components") or {}
     for c in COMPONENTS:
         v[f"va_component_{c}"] = val(comps.get(c))
+    for c in ELEMENTS:
+        metric(f"{c}_score", f"judged_{c}")
     pens = rating.get("penalties") or {}
     v["va_penalty_total"] = (
         num(sum(x for x in pens.values() if isinstance(x, (int, float))), 3) if pens else None

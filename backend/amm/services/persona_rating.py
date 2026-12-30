@@ -45,6 +45,7 @@ from amm.services import rating_outlook as ro
 from amm.services import whistle as wh
 from amm.services.aura_history import norm_name, parse_date
 from amm.services.freshness import History, build_history
+from amm.services.movie_scorecard import ELEMENTS
 from amm.services.persona_market import (
     Surroundings,
     log_similarity,
@@ -284,6 +285,8 @@ def movie_facts(s: Session, movie_id: int, lens: Lens) -> Subject:
     whole = card.get("metrics") or {}
     scores |= {k: float(whole[k]["value"]) for k in ("first_half", "second_half", "pacing")
                if (whole.get(k) or {}).get("value") is not None}  # fmt: skip
+    scores |= {k: float(whole[f"judged_{k}"]["value"]) for k in ELEMENTS
+               if (whole.get(f"judged_{k}") or {}).get("value") is not None}  # fmt: skip
     families = ((card.get("metrics") or {}).get("variety") or {}).get("inputs", {}).get(
         "families"
     ) or {}

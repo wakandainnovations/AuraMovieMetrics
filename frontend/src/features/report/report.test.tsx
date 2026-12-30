@@ -111,6 +111,18 @@ describe('P17 movie report page', () => {
   });
 });
 
+describe('the elements', () => {
+  it('shows points for action, villain and visuals, and why comedy has none', async () => {
+    renderApp(`/movies/${DEMO_MOVIE_ID}/report`);
+    const box = await screen.findByRole('region', { name: /The elements/ });
+    expect(within(box).getByRole('region', { name: 'Action' })).toHaveTextContent('61');
+    expect(within(box).getByRole('region', { name: 'Villain' })).toHaveTextContent('54.3');
+    const comedy = within(box).getByRole('region', { name: 'Comedy' });
+    expect(comedy).toHaveTextContent('—');
+    expect(comedy).toHaveTextContent(/Only 1.2 min/);
+  });
+});
+
 describe('P17 scenes explorer page', () => {
   it('filters through the URL and previews the selected scene', async () => {
     // jsdom has no layout: give the virtualized table a viewport to render rows into

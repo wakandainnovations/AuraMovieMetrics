@@ -18,7 +18,7 @@
 #   source   the stage that produces the inputs
 #   def      definition (one sentence)
 # Every feature may be null (not measured on this film). Null is never an error.
-version: "1.2.0"
+version: "1.3.0"
 
 groups:
   content: {label: Content, description: "Story shape, structure, scene mix and the audience emotions the film induces."}
@@ -160,6 +160,10 @@ movie:
     - {key: va_component_direction, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: direction, judged on the whole film."}
     - {key: va_component_supporting, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: supporting cast, judged on the whole film."}
     - {key: va_component_emotion, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: emotion, judged on the whole film."}
+    - {key: action_score, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Action, judged on the whole film (not a rating component); null with under 3 minutes of fights and chases."}
+    - {key: comedy_score, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Comedy, judged on the whole film (not a rating component); null with under 3 minutes of comedy scenes."}
+    - {key: villain_score, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Villain or strongest opponent, judged on the whole film (not a rating component); null without an antagonist."}
+    - {key: visuals_score, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Photography, world and spectacle, judged from frames of the key scenes (not a rating component)."}
     - {key: va_penalty_total, type: number, unit: "rating points", range: [0, 10], avail: pre, source: movie_scorecard, def: "Sum of the penalties (sagging middle, second-half drop, drag)."}
     - {key: drag_scene_count, type: integer, unit: scenes, range: [0, 2000], avail: pre, source: scene_scores, def: "Scenes flagged as dragging."}
     - {key: repeat_value, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Memorable scenes, quotable lines, songs, peaks and whistles combined."}
