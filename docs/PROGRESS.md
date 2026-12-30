@@ -359,6 +359,14 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 
 ## Hand-off notes (latest first)
 
+### Audience check: "Did we say it?" follows the current scores (2026-12-30)
+
+- **Problem**: O.M showed action 55 and visuals 65 beside "OURS has no point about…". The comparison was saved at 07:19, the scores at 07:21. That re-analysis ran through a one-off script that called `JobRunner` directly; only `Worker` learns after a job.
+- **Fix**: `learned.settle_points` decides the points matched to none of our strengths or fixes from the current score, on every read. The matched ones still change only when the app learns again.
+- **Wording**: prompt `audience_match` v2 writes for the reader ("we", "viewers"). A reason that still names the prompt's lists is replaced.
+- **Verify**: `tests/test_watched_learning.py`; O.M's audience check. **Recorded**: O.M said 15, opposite 2, missed 0 of 17 (was 13 / 1 / 3). The five ratings did not change.
+- **Note**: to re-run stages outside the app, use `amm rerun` and a worker, or run `amm whistle learn` afterwards.
+
 ### Action, comedy, villain and visuals; interval block; story judged with the dialogue (2026-12-30)
 
 **Built** (user request)

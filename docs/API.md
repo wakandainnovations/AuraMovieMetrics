@@ -1279,6 +1279,7 @@ audience, score, verdict, agree, praise[], criticism[]}, points}`. `agree` is nu
 `points` (null until compared) {method llm | scores, items[] {aspect, status said | opposite | missed | unknown, ours,
 why}, compared, said, opposite, missed, ours}: whether our strengths and fixes had said it. `ours` counts all our
 points; the ones a summary does not mention are not errors.
+An item without `ours` takes its status from the aspect's current score, on every read.
 
 CLI: `amm whistle learn [--force]` (the starting level, then the watched films), `amm whistle sync [--feed]` (also daily with the persona scheduler; `AMM_WHISTLE_FEED`),
 `amm whistle fit [--activate]`, `amm whistle status`, `amm whistle activate <id>`,

@@ -11,6 +11,7 @@ A film's own Whistle and summary are always left out of what is applied to it.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -23,6 +24,7 @@ from amm.db.models import ModelVersion
 from amm.taxonomy.learning import LearningTaxonomy, RatingLearning, load_learning
 
 KIND = "watched_learning"
+NOT_MENTIONED = "Our strengths and fixes do not mention this."
 PENALTIES = ("sagging_middle", "second_half_drop", "drag_share")
 
 
@@ -55,6 +57,38 @@ class Learned:
     films: int
     version: str
     why: str
+
+
+def settle_points(
+    points: Mapping[str, Any], aspects: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """`points` with today's scores: where no strength or fix of ours was matched, our score says
+    whether we agreed. Done again on every read, because a film can be scored after its points were
+    compared, and the page shows both side by side."""
+    now = {a["aspect"]: a for a in aspects}
+    items = []
+    for x in points["items"]:
+        a = now.get(x["aspect"])
+        if x["ours"] is None and a is not None:
+            if a["agree"] is not None:
+                status, why = (
+                    ("said" if a["agree"] else "opposite"),
+                    f"Our score is {a['score']:.0f}.",
+                )
+            elif x["status"] in ("said", "opposite"):  # it had a score, and has none now
+                llm = points["method"] == "llm"
+                status, why = ("missed", NOT_MENTIONED) if llm else ("unknown", "")
+            else:
+                status, why = x["status"], x["why"]
+            x = {**x, "status": status, "why": why}
+        items.append(x)
+    n = Counter(x["status"] for x in items)
+    return {
+        **points,
+        "items": items,
+        "compared": len(items) - n["unknown"],
+        **{k: n[k] for k in ("said", "opposite", "missed")},
+    }
 
 
 def measured(rating: Mapping[str, Any]) -> dict[str, float]:
