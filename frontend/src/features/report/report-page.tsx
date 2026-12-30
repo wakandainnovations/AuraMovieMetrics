@@ -173,6 +173,7 @@ export function ReportPage() {
             </div>
           </ReportSection>
           <Structure id={id} sc={sc} />
+          <Elements id={id} sc={sc} />
           <Notes id={id} sc={sc} />
           <Segments id={id} segments={sc.segments} />
           <Songs id={id} sc={sc} />
@@ -434,6 +435,36 @@ function Structure({ id, sc }: { id: number; sc: Scorecard }) {
         <MetricTile movieId={id} title="Emotional variety" metric={m.variety} unit="/ 100">
           <FamilyMix families={m.variety.inputs.families as Record<string, number> | undefined} />
         </MetricTile>
+      </div>
+    </ReportSection>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+const ELEMENTS = [
+  ['judged_action', 'Action'],
+  ['judged_comedy', 'Comedy'],
+  ['judged_villain', 'Villain'],
+  ['judged_visuals', 'Visuals'],
+] as const;
+
+function Elements({ id, sc }: { id: number; sc: Scorecard }) {
+  const rows = ELEMENTS.flatMap(([key, title]) => {
+    const metric = sc.metrics[key];
+    return metric ? [{ key, title, metric }] : [];
+  });
+  if (!rows.length) return null;
+  return (
+    <ReportSection
+      id="elements"
+      eyebrow="Action, comedy, villain, visuals"
+      title="The elements"
+      lede="Judged on the whole film; 50 is an ordinary release. Shown beside the rating, not part of it. A film with too little of one is not scored on it."
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        {rows.map((r) => (
+          <MetricTile key={r.key} movieId={id} title={r.title} metric={r.metric} unit="/ 100" />
+        ))}
       </div>
     </ReportSection>
   );

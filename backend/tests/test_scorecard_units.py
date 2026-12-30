@@ -234,6 +234,51 @@ def test_structure_metrics(card: dict[str, Any]) -> None:
     assert card["acts"][-1]["engagement_mean"] > card["acts"][1]["engagement_mean"]
 
 
+def test_the_whole_interval_block_counts_not_only_its_quiet_end() -> None:
+    """A big scene, then five quiet minutes of grief before the break."""
+    e = np.full(int(DUR), 52.0)
+    e[1200:1500] = 85.0
+    steps = _steps(e)
+    steps["r_gasp"][:] = 0.0
+    steps["r_tears"][1900:1960] = 0.7
+
+    def hook(start: float) -> dict[str, Any]:
+        seg = {"kind": "interval_block", "start_s": start, "end_s": 2160.0,
+               "start_scene": 10, "end_scene": 17}  # fmt: skip
+        f = film(story={"key_segments": [seg]})
+        f.steps, f.interval_s = steps, 2160.0
+        got: dict[str, Any] = ms.build_scorecard(f, load_scorecard())["metrics"]["interval_hook"]
+        return got
+
+    whole, end = hook(1200.0), hook(1900.0)
+    assert whole["inputs"]["span_s"] == [1200.0, 2160.0]
+    assert end["inputs"]["span_s"] == [1860.0, 2160.0]  # never less than five minutes
+    assert whole["value"] > end["value"] + 10
+    assert "tears 0.70" in whole["rationale"]
+    assert hook(100.0)["inputs"]["span_s"][0] == 960.0  # nor more than twenty
+
+
+def test_the_elements_are_shown_but_do_not_move_the_rating() -> None:
+    tx = load_scorecard()
+
+    def card(v: float | None) -> dict[str, Any]:
+        crit = {"id": "c", "label": "Thrill", "score": (v or 0) / 10, "weight": 1.0,
+                "why": "Cheers.", "scenes": [3]}  # fmt: skip
+        doc = (
+            {"aspects": {}, "not_judged": {"action": "Only 1.0 min of fight scenes."}}
+            if v is None
+            else {"aspects": {"action": {"value": v, "label": "Action", "criteria": [crit]}}}
+        )
+        return ms.build_scorecard(film(story={"judgement": doc}), tx)
+
+    good, bad, none = card(90.0), card(20.0), card(None)
+    assert good["rating"]["value"] == bad["rating"]["value"] == none["rating"]["value"]
+    assert any(w.get("metric") == "judged_action" for w in good["what_worked"])
+    assert any(w.get("metric") == "judged_action" for w in bad["what_didnt"])
+    m = none["metrics"]["judged_action"]
+    assert m["value"] is None and "1.0 min" in m["rationale"]
+
+
 def test_people_moments_songs_risk(card: dict[str, Any]) -> None:
     m = card["metrics"]
     bal = m["hero_villain_balance"]

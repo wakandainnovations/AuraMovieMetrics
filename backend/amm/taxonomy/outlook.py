@@ -111,11 +111,13 @@ class OutlookTaxonomy(_S):
 
     @model_validator(mode="after")
     def _refs(self) -> OutlookTaxonomy:
+        from amm.taxonomy.judgement import load_judgement
         from amm.taxonomy.scorecard import load_scorecard
 
         sc = load_scorecard().rating
         bad = set(self.improvements.components) | set(self.improvements.works_at)
         bad -= {*sc.weights, "first_half", "second_half", "pacing", "direction_praise"}
+        bad -= {*load_judgement().aspects}
         if bad:
             raise ValueError(f"improvements.components not in scorecard rating weights: {bad}")
         bad = set(self.improvements.penalties) - set(sc.penalties)

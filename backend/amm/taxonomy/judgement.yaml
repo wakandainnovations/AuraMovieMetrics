@@ -1,10 +1,10 @@
 # What only a viewer of the whole film can judge (services/film_judgement.py): story, direction,
-# supporting cast and emotion. An LLM scores every criterion 0-10 from the
+# supporting cast, emotion, visuals, action, comedy and villain. An LLM scores every criterion 0-10 from the
 # scene-by-scene evidence; an aspect is the weighted mean of its criteria x 10.
 #
 # Weights were set by judgement before any film was scored, not fitted to a Whistle. Bump `version`
 # when a criterion or an anchor changes meaning. Read by amm/taxonomy/judgement.py.
-version: "2.0.0"
+version: "3.0.0"
 
 # What a score means. Without anchors a model gives almost every film 7.
 anchors:
@@ -15,6 +15,11 @@ anchors:
   - [9, "outstanding: among the best few films of a year"]
 
 max_scenes: 5                   # scenes cited per criterion
+
+# An aspect with `needs` is judged only in a film that has enough of it: at least `min_minutes` of
+# scenes of these types (from `min_confidence`), or a character with one of these story roles.
+# A drama without fights is not a film with bad action.
+min_confidence: 0.4
 
 aspects:
   story:
@@ -48,3 +53,35 @@ aspects:
       care: {weight: 1.0, label: Care for the characters, ask: "Is the audience given reasons to care about the leads and their bonds early enough?"}
       earned: {weight: 1.0, label: Earned peaks, ask: "Are the big emotional scenes prepared by what came before, or do they rely on music and tears?"}
       aftertaste: {weight: 1.0, label: What stays, ask: "Does the film leave the audience moved, thrilled or uplifted at the end?"}
+  # The four below are scored and compared with audiences, but are not rating components
+  # (scorecard.yaml `rating.weights`): five films are too few to say what they should weigh.
+  visuals:
+    label: Visuals
+    frames: true
+    criteria:
+      photography: {weight: 1.0, label: Photography, ask: "Are framing, light and colour composed with care, and do they carry the mood of the scenes?"}
+      world: {weight: 1.0, label: World on screen, ask: "Do places, sets, costumes and crowds look rich, specific and believable?"}
+      spectacle: {weight: 1.0, label: Spectacle and effects, ask: "Are there images a viewer would talk about? Where effects are used, do they look real and serve the scene? A film that uses no effects is judged on its most striking images alone."}
+  action:
+    label: Action
+    frames: true
+    needs: {types: [fight, chase], min_minutes: 3.0}
+    criteria:
+      staging: {weight: 1.0, label: Staging, ask: "Are the fights and chases clear, inventive and physical, each with an idea of its own, or interchangeable?"}
+      build: {weight: 1.0, label: Build-up and stakes, ask: "Is each action scene prepared, with something to lose, so that the audience wants it to happen?"}
+      thrill: {weight: 1.0, label: Thrill, ask: "Do they have high points that would make a crowd cheer or hold its breath?"}
+  comedy:
+    label: Comedy
+    needs: {types: [comedy_track], min_minutes: 3.0}
+    criteria:
+      funny: {weight: 1.0, label: Laughs, ask: "Would a cinema laugh? Look at situations, timing and banter in the dialogue. Wordplay is often lost in translation: judge the comic idea, not the English wording."}
+      fit: {weight: 1.0, label: Fit with the film, ask: "Does the comedy grow out of the characters and the story, or does it stop the film?"}
+      fresh: {weight: 1.0, label: Freshness and taste, ask: "Is it fresh and good-natured, or stale, loud or at the expense of the weak?"}
+  villain:
+    label: Villain
+    needs: {roles: [villain, secondary_villain]}
+    criteria:
+      # viewers call the strongest opposite number the villain, whatever the plot calls them
+      presence: {weight: 1.0, label: Presence, ask: "Judge the strongest force against the lead: a villain, a gang, or a grey figure the lead works against. Does this figure dominate the scenes they are in, with screen time, entrances and lines to match?"}
+      threat: {weight: 1.0, label: Threat, ask: "Is this opponent a real danger who acts, wins rounds and forces the lead to change plans?"}
+      motive: {weight: 1.0, label: Motive and depth, ask: "Does the opponent have a reason, a code or a world of their own, or are they evil because the plot needs it?"}

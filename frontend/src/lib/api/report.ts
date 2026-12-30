@@ -166,6 +166,10 @@ export interface Scorecard {
     first_half?: Metric;
     second_half?: Metric;
     pacing?: Metric;
+    judged_visuals?: Metric;
+    judged_action?: Metric;
+    judged_comedy?: Metric;
+    judged_villain?: Metric;
     interval_hook: Metric;
     climax_payoff: Metric;
     variety: Metric;

@@ -1,8 +1,9 @@
-"""film_judgement (LLM, two calls): how well the story, the supporting cast and the emotion work,
-and, seen with contact sheets of the key scenes, the direction (services/film_judgement.py). To
-`movies.story.judgement`; `movie_scorecard` turns it into rating components.
+"""film_judgement (LLM, two calls): how well the story, the supporting cast, the emotion, the comedy
+and the villain work, read with the whole dialogue, and, seen with contact sheets of the key scenes,
+the direction, the visuals and the action (services/film_judgement.py). To `movies.story.judgement`;
+`movie_scorecard` turns it into metrics and rating components.
 
-Without a language model the stage is skipped and the rating goes without these four.
+Without a language model the stage is skipped and the rating goes without them.
 """
 
 from __future__ import annotations
@@ -41,12 +42,12 @@ def _store(ctx: StageContext, data: dict[str, Any] | None) -> None:
 @register
 class FilmJudgementStage(Stage):
     name = "film_judgement"
-    version = "2"
+    version = "3"
     depends_on = ("movie_synthesis", "scene_scores")
     resource = "io"
     config_model = FilmJudgementConfig
     label = "Film judgement (LLM)"
-    description = "Scores the story, direction, supporting cast and emotion of the whole film"
+    description = "Scores story, direction, cast, emotion, visuals, action, comedy and villain"
 
     @classmethod
     def fingerprint_inputs(cls) -> dict[str, str]:
@@ -73,7 +74,10 @@ class FilmJudgementStage(Stage):
                     select(Scene.scores).where(Scene.movie_id == ctx.movie.id).order_by(Scene.idx)
                 )
             ]
+        skipped = fj.not_judged(ev, story, tx)
+        tx = tx.without(skipped)
         text = fj.evidence_text(ev, story, scores, cfg.lines_per_scene, titles)
+        full = fj.evidence_text(ev, story, scores, cfg.lines_per_scene, titles, whole_dialogue=True)
         sheets = fj.pick_sheets(ev, story, cfg.sheets, cfg.sheet_songs)
         seen = fj.with_sheets(text, ev, sheets, cfg.sheet_frames, cfg.sheet_cell)
         budget = _llm.budget(ctx)
@@ -95,7 +99,7 @@ class FilmJudgementStage(Stage):
             )
 
         try:
-            film = ask(fj.PURPOSE, text, False)
+            film = ask(fj.PURPOSE, full, False)
             ctx.check_cancelled()
             direction = ask(fj.DIRECTION, seen, True)
         except LLMError as exc:
@@ -106,6 +110,7 @@ class FilmJudgementStage(Stage):
             ctx.log("no frames: the direction is judged from the record alone", "warning")
         data = {
             "aspects": {k: both[k] for k in tx.aspects},
+            "not_judged": skipped,
             "meta": {
                 **film["meta"],
                 "cost_usd": round(film["meta"]["cost_usd"] + direction["meta"]["cost_usd"], 5),
@@ -118,6 +123,8 @@ class FilmJudgementStage(Stage):
             tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False))
         values = {k: a["value"] for k, a in data["aspects"].items()}
         ctx.log(", ".join(f"{k} {v:.0f}" for k, v in values.items()))
+        for k, why in skipped.items():
+            ctx.log(f"{k} not scored: {why}")
         return {
             "files": [fj.JUDGEMENT_JSON],
             "available": True,

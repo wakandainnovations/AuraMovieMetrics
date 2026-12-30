@@ -353,8 +353,43 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-29 | `fast` looks for dancing only in the songs that are kept (`song_video` poses them) | Most of the pose time went to stretches that were not songs. Songs there are told apart as performance or background by faces alone |
 | 2026-12-29 | `AMM_LLM_PROVIDER` decides for every stage; no key and no Ollama model means those parts are skipped | Stages chose for themselves, so a film failed when the Claude account ran out of credit |
 | 2026-12-29 | Tests hide the keys of `.env` and use no local model (`tests/conftest.py`); `AMM_LLM_RECORD=1` is the exception | `test_cli` ran a real analysis with the real Claude key, on every run |
+| 2026-12-30 | **Action, comedy, villain and visuals are judged on the whole film, and shown beside the rating** | The scene rubrics give 0 for laughs and impacts even in films praised for them; a weight cannot be chosen from five films |
+| 2026-12-30 | The film judge gets the whole dialogue, not two lines a scene | Scene summaries leave out lines that explain a turn, so it found plot holes the film does not have |
+| 2026-12-30 | The interval is scored over its whole block, like the climax | A block often ends quietly after its big scene |
 
 ## Hand-off notes (latest first)
+
+### Action, comedy, villain and visuals; interval block; story judged with the dialogue (2026-12-30)
+
+**Built** (user request)
+- **Points for action, comedy, villain and visuals** (0-100, judgement.yaml 3.0.0). Action and visuals are judged from the contact sheets with the direction, comedy and villain from the record. A film with under 3 minutes of fights or comedy scenes, or without an antagonist, is not scored on it. Shown in a report section of their own, in findings, strengths, the audience check and the predictor features (1.3.0). **Not rating components**: five films are too few to weigh them.
+- **Visuals** in the audience check compare the judged score. `craft.cinematography` only measures the look of average frames, never effects or spectacle; it stays in the craft score.
+- **Interval**: scored over the whole interval block (5 to 20 min) with the climax's formula, and tears count as a reaction. Before, only the last 5 minutes counted: O.M's ambush (peak 89) was outside them.
+- **Story, supporting cast, emotion**: the judge reads the whole dialogue (prompt v4) and must look there for an answer before it calls something a hole. For Appa Kutty it had named three faults the dialogue refutes (S46: the opening chase; S57-S58: the gang leads to the mother's house; S46: why Surya leaves Chennai).
+- Scorecard version 5, `film_judgement` version 3.
+
+**Recorded** (before / after; interval, story; then the new scores)
+
+| Film | Interval | Story | Visuals | Action | Comedy | Villain | Rating | Whistle |
+|---|---|---|---|---|---|---|---|---|
+| Cosmic Samson | 45 / 78 | 42 / 45 | 58 | 52 | 49 | 43 | 5.4 / 5.4 | 3.1 |
+| O.M | 49 / 69 | 53 / not judged again | - | - | - | - | 6.3 / 6.3 | 6.1 |
+| Appa Kutty | 55 / 69 | 48 / 57 | 53 | 34 | 43 | 51 | 6.4 / 6.6 | 6.5 |
+| Sathyavan Savithiri | 62 / 73 | 57 / 63 | 54 | none | 45 | 61 | 6.5 / 6.5 | 7.1 |
+| Aakasam Lo Oka Tara | 60 / 73 | 54 / 59 | 59 | none | 48 | 30 | 7.8 / 7.8 | 8.3 |
+
+- Average miss 0.74 / 0.74: no change. Audience check: 37 of 53 / 44 of 55 aspects agree.
+
+**Known issues**
+- **O.M has no action, comedy, villain or visuals score yet**: its $10 LLM budget is used up ($10.01). Raise it, then `amm rerun --movie 3 --stage film_judgement --downstream` (about $0.23; the first call is cached).
+- The interval now "works" in all five films, and all five audiences liked it: not tested on a weak one.
+- Cosmic Samson's comedy (49, liked 12 to 0) is just under the mark of 50. Not adjusted.
+- Comedy is judged from translated text: wordplay is lost. All four films get 43-49.
+- About $0.39 to $0.48 a film for both calls.
+- Appa Kutty's file has ten advertisements (about 2.5 min) that are still measured as scenes.
+- `make ci`'s browser step cannot start while `make dev` runs (Vite's lock); it was run from a copy.
+- **Restart `make dev`**: the running worker has the old code.
+- **Verify**: `tests/test_film_judgement.py`, `tests/test_scorecard_units.py`; `/movies/4/report`, section "The elements".
 
 ### Library ratings stay current (2026-12-29)
 

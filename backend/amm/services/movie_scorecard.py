@@ -30,7 +30,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "4"
+SCORECARD_VERSION = "5"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -647,13 +647,21 @@ def interval_hook(fm: Film) -> Metric:
     x, basis = split_point(fm)
     if basis != "interval":
         return _metric(None, "no interval break found", unit="score", band="n/a")
-    a = max(fm.a, x - cfg.window_s)
+    # the block that ends at the break (a block elsewhere is not its run-up)
+    began = [
+        float(k["start_s"])
+        for k in _key_segments(fm.f, "interval_block")
+        if float(k["start_s"]) < x <= float(k["end_s"]) + cfg.window_s
+    ]
+    a = max(fm.a, x - cfg.max_window_s, min([x - cfg.window_s, *began]))
     run = fm.mean_in(a, x)
     lift = None if run is None else run - fm.median
+    pk = fm.peak_in(a, x)
     rub, rub_row = _rubric_in(fm, a, x, "interval_block")
-    p, kind, pt = fm.reaction_peak(a, x, ("whistle", "gasp", "applause"))
+    p, kind, pt = fm.reaction_peak(a, x, ("whistle", "gasp", "applause", "tears"))
     parts = {
-        "runup_lift": None if lift is None else _clip(50 + 50 * lift / cfg.lift_full),
+        "lift": None if lift is None else _clip(50 + 50 * lift / cfg.lift_full),
+        "peak": _clip(pk[1]) if pk else None,
         "rubric": rub,
         "reaction": 100 * p if kind else None,
     }
@@ -661,17 +669,17 @@ def interval_hook(fm: Film) -> Metric:
     moments = [_moment(x, "interval", fm.scene_at(x))]
     if kind:
         moments.insert(0, _moment(pt, f"{kind} {p:.2f}", fm.scene_at(pt)))
-    pk = fm.peak_in(a, x)
     if pk:
-        moments.insert(0, _moment(pk[0], f"run-up peak {pk[1]:.0f}", fm.scene_at(pk[0])))
+        moments.insert(0, _moment(pk[0], f"interval peak {pk[1]:.0f}", fm.scene_at(pk[0])))
     return _metric(
         _r(v),
-        f"run-up ({cfg.window_s / 60:.0f} min to {tc(x)}) mean {run or 0:.0f} vs film median "
-        f"{fm.median:.0f}"
+        f"interval block {tc(a)}-{tc(x)}: mean {run or 0:.0f} vs film median {fm.median:.0f}"
+        + (f", peak {pk[1]:.0f}" if pk else "")
         + (f"; interval-block rubric {rub:.0f}" if rub is not None else "")
         + (f"; strongest reaction {kind} {p:.2f}" if kind else ""),
         {
             "interval_s": round(x, 1),
+            "span_s": [round(a, 1), round(x, 1)],
             "runup_mean": _r(run),
             "lift": _r(lift),
             "parts": {k: _r(v2) for k, v2 in parts.items()},
@@ -1303,6 +1311,8 @@ COMPONENT_LABELS = {  # (phrase, verb)
     "emotion": ("the emotion", "is"),
 }
 JUDGED = ("story", "direction", "supporting", "emotion")
+# judged and compared with audiences, but not in the rating
+ELEMENTS = {"visuals": "Visuals", "action": "Action", "comedy": "Comedy", "villain": "Villain"}
 
 
 def judged_block(fm: Film) -> dict[str, Metric]:
@@ -1323,6 +1333,8 @@ def judged_block(fm: Film) -> dict[str, Metric]:
             moments,
             unit="score",
         )
+    for key, why in ((fm.f.story.get("judgement") or {}).get("not_judged") or {}).items():
+        out[f"judged_{key}"] = _metric(None, why, unit="score", band="n/a")
     return out
 
 
@@ -1418,8 +1430,13 @@ def findings(fm: Film, m: dict[str, Any], rating: dict[str, Any]) -> tuple[list[
         "judged_emotion": ("Emotion", "emotion"),
     }
     comps = rating.get("components") or {}
-    for key, (title, comp) in named.items():
-        v = (comps.get(comp) or {}).get("value")
+    values = {key: (comps.get(comp) or {}).get("value") for key, (_, comp) in named.items()}
+    titles = {key: title for key, (title, _) in named.items()}
+    for k, title in ELEMENTS.items():
+        titles[f"judged_{k}"] = title
+        values[f"judged_{k}"] = (m.get(f"judged_{k}") or {}).get("value")
+    for key, title in titles.items():
+        v = values[key]
         if v is None:
             continue
         row = {

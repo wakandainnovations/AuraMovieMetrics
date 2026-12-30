@@ -41,7 +41,7 @@ from amm.db.models import ModelVersion, Movie, MovieScorecard, RatingTruth, Scen
 from amm.services import whistle as wh
 from amm.services.benchmarks import title_key
 from amm.services.learned import fix_factor, shifts_for
-from amm.services.movie_scorecard import SCORECARD_VERSION
+from amm.services.movie_scorecard import ELEMENTS, SCORECARD_VERSION
 from amm.taxonomy.learning import load_learning
 from amm.taxonomy.outlook import OutlookTaxonomy, load_outlook
 from amm.taxonomy.scorecard import load_scorecard
@@ -1041,6 +1041,21 @@ def strengths(
                 **_lesson(lessons, cid),
             }
         )
+    for k, title in ELEMENTS.items():
+        mb = metrics.get(f"judged_{k}") or {}
+        x = mb.get("value")
+        if isinstance(x, (int, float)) and x + _shift(lessons, k) >= st.good_at:
+            out.append(
+                {
+                    "id": k,
+                    "title": title,
+                    "value": round(float(x), 1),
+                    "why": mb.get("rationale") or "",
+                    "moments": list(mb.get("moments") or [])[:4],
+                    "source": "metric",
+                    **_lesson(lessons, k),
+                }
+            )
     # Strong craft parts are strengths in their own right even when craft overall is not.
     parts = (metrics.get("craft") or {}).get("parts") or {}
     for k, p in parts.items():

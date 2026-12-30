@@ -1,7 +1,7 @@
 # Movie scorecard (P17, PLAN.md §5.6): thresholds, weights and wording for the `movie_scorecard`
 # stage (services/movie_scorecard.py). Bump `version` when ids or the meaning of a value change.
 # Everything here is heuristic until P18 calibrates it against social reception.
-version: "2.1.0"
+version: "2.2.0"
 
 arc:
   points: 100              # the arc is resampled to this many points for shape fitting
@@ -52,10 +52,13 @@ pacing:
   weights: {fit: 0.4, drag: 0.4, lull: 0.2}
   lull_min: [5.0, 15.0]    # longest lull of the middle, minutes: full marks to none
 
+# Scored like the climax: how far the block lifts, its peak, its rubric, the strongest reaction. A
+# block often ends quietly after its big scene (a death, a farewell), so all of it counts.
 interval:
-  window_s: 300.0          # the run-up: the last 5 minutes before the break
-  weights: {runup_lift: 0.35, rubric: 0.35, reaction: 0.3}
-  lift_full: 15.0          # run-up mean this far above the film median = full marks
+  window_s: 300.0          # at least the last 5 minutes before the break…
+  max_window_s: 1200.0     # …and the whole interval block, up to 20 minutes
+  weights: {lift: 0.35, peak: 0.25, rubric: 0.2, reaction: 0.2}
+  lift_full: 15.0          # mean this far above the film median = full marks
 
 climax:
   weights: {lift: 0.35, peak: 0.25, rubric: 0.2, reaction: 0.2}
