@@ -122,8 +122,9 @@ scores:
   filler_types: [transition_filler, exposition, montage]
   drag:
     overrun: 0.25          # longer than the norm's upper end by this share…
-    max_slope: 0.0         # …and engagement falling (points per minute ≤ this)…
-    below_median: true     # …or its mean below the film's median engagement;
+    below_median: true     # …and its mean below the film's median engagement. A long scene that
+                           # holds the audience better than most of the film does not drag;
+    max_slope: 0.0         # named in the reason: engagement falling (points per minute ≤ this)
     risk_share: 0.3        # also drag: drop risk ≥ 0.5 in this share of it, mean below the median
   novelty:
     sim_lo: 0.25           # cosine (embeddings centred on the pool's mean) to the nearest

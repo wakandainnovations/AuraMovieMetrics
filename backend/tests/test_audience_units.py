@@ -251,6 +251,11 @@ def test_scene_views_and_scores_are_explained() -> None:
     mass_s = ss.score_scene(ctx(2), tax, rubrics, film, None, none)
     assert drag_s["drag"]["flag"] and "longer than" in drag_s["drag"]["rationale"]
     assert not mass_s["drag"]["flag"]
+    # as long as the drag stretch, but it holds better than most of the film: a set piece
+    long = ctx(1)
+    assert long.engagement is not None
+    long.engagement = {**long.engagement, "mean": med + 5, "slope_per_min": -2.0}
+    assert not ss.score_scene(long, tax, rubrics, film, None, none)["drag"]["flag"]
     assert mass_s["emotion"]["value"] > drag_s["emotion"]["value"] + 20
     assert drag_s["skippable"]["value"] > mass_s["skippable"]["value"]
     rb = mass_s["rubrics"][0]

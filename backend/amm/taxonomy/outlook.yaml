@@ -27,13 +27,16 @@ prior:
   fallback: {mean: 6.3, sd: 1.1}
 
 provisional:
-  # Used until a calibration is active. A judgement, not a fit: half a point of IMDb-style
-  # rating per VA point around what an average film scores, anchored on the base rate. That average
-  # is the mean of the other films we watched; `center_films` films at `va_center` stand in for
+  # Used until a calibration is active: `slope` points of rating per VA point around what an average
+  # film scores, anchored on the base rate. Our films score 4.9-6.2 where their audiences gave them
+  # 3.1-8.3, so half a point (used until 2026-12-31) left every rating near the average. On the six
+  # films with a Whistle the leave-one-out miss falls up to a slope of 3; 2 is held back because
+  # six films are few. Learning from watched films and the calibration move it on as films are added.
+  # That average is the mean of the other films we watched; `center_films` films at `va_center` stand in for
   # the ones we have not watched yet.
   va_center: 6.0
   center_films: 2.0
-  slope: 0.5
+  slope: 2.0
 
 calibration:
   min_films: 8               # rated films needed for the affine fit (rating ≈ a + b · VA)
@@ -48,9 +51,9 @@ improvements:
   # From here on a score says "this works" when it is compared with what audiences said: the target,
   # except for the scores judged on the whole film, where 50 already means ordinary (judgement.yaml).
   # Those are listed as a fix only below it.
-  # A half works from a mean engagement of 55, what scorecard.yaml calls a grip (57 on this scale).
+  # A half is story, emotion (50 = ordinary) and engagement (57 = a grip) in equal parts.
   # Direction is compared by the predicted share of praise: 60% is what we call liked.
-  works_at: {story: 50.0, direction: 50.0, supporting: 50.0, emotion: 50.0, visuals: 50.0, action: 50.0, comedy: 50.0, villain: 50.0, first_half: 57.0, second_half: 57.0, direction_praise: 60.0}
+  works_at: {story: 50.0, direction: 50.0, supporting: 50.0, emotion: 50.0, visuals: 50.0, action: 50.0, comedy: 50.0, villain: 50.0, first_half: 52.0, second_half: 52.0, direction_praise: 60.0}
   max_items: 10
   min_impact: 0.05           # VA points; smaller fixes are not listed
   weakest_scenes: 3          # scenes cited for an engagement / first-act fix

@@ -20,7 +20,7 @@ from amm.db.models import Movie
 from amm.llm.provider import ImagePart, LLMResult, TextPart
 from amm.pipeline.stage import StageError
 from amm.services import film_judgement as fj
-from amm.services.movie_scorecard import ELEMENTS, JUDGED
+from amm.services.movie_scorecard import ELEMENTS, HALVES, JUDGED
 from amm.services.story_evidence import FilmEvidence
 from amm.stages import _llm
 from amm.taxonomy.judgement import load_judgement
@@ -59,9 +59,9 @@ class FakeProvider:
 
 def test_every_judged_aspect_is_in_the_rating_or_shown_beside_it() -> None:
     judged = set(load_judgement().aspects)
-    assert judged == {*JUDGED, *ELEMENTS}
+    assert judged == {*JUDGED, *ELEMENTS, *HALVES}
     assert set(JUDGED) <= set(load_scorecard().rating.weights)
-    assert not set(ELEMENTS) & set(load_scorecard().rating.weights)
+    assert not {*ELEMENTS, *HALVES} & set(load_scorecard().rating.weights)
 
 
 def test_a_film_is_scored_only_on_what_it_has() -> None:
@@ -115,8 +115,19 @@ def test_an_aspect_is_the_mean_of_its_criteria_and_every_criterion_is_needed() -
     # each call answers for its own aspects only
     assert set(tx.part(True).aspects) == {"direction", "visuals", "action"}
     fj.answer_model(tx.part(True)).model_validate(answer(frames=True))
+    assert set(tx.part(False, half=True).aspects) == {"first_half", "second_half"}
+    assert not {"first_half", "second_half"} & set(tx.part(False).aspects)
     wild = fj.CriterionScore(id="x", reason="", scenes=[], score=14)
     assert wild.score == 10.0
+
+
+def test_the_judge_of_the_halves_is_told_where_the_break_is() -> None:
+    scenes = [SimpleNamespace(start_s=i * 100.0, end_s=(i + 1) * 100.0) for i in range(5)]
+    ev: Any = SimpleNamespace(scenes=scenes)
+    got = fj.with_break("RECORD", ev, 210.0, "interval")
+    assert got is not None and "S1-S2" in got and "S3-S5" in got and got.endswith("RECORD")
+    assert "no interval was found" in str(fj.with_break("", ev, 250.0, "midpoint"))
+    assert fj.with_break("", ev, 10.0, "interval") is None
 
 
 @pytest.mark.db

@@ -356,8 +356,40 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-30 | **Action, comedy, villain and visuals are judged on the whole film, and shown beside the rating** | The scene rubrics give 0 for laughs and impacts even in films praised for them; a weight cannot be chosen from five films |
 | 2026-12-30 | The film judge gets the whole dialogue, not two lines a scene | Scene summaries leave out lines that explain a turn, so it found plot holes the film does not have |
 | 2026-12-30 | The interval is scored over its whole block, like the climax | A block often ends quietly after its big scene |
+| 2026-12-31 | **One point of our verdict moves the rating by 2 points, not 0.5** (`outlook.yaml` `slope`) | Our films score 4.9-6.2 where audiences gave 3.1-8.3: every rating stayed near the average, and a film scoring 90 on everything could not pass 8.2. The leave-one-out miss on six films falls up to a slope of 3; 2 because six films are few |
+| 2026-12-31 | A long scene drags only when it also holds the audience less than the film's median | Baththa's interval, among its strongest scenes, was penalised for its length |
+| 2026-12-31 | Memorable scenes start at 52 (the top tenth of seven films), 16 are full marks | 65 was reached by 2 of 693 scenes |
+| 2026-12-31 | A half is scored on its story, its emotion (an LLM call of its own) and its engagement in equal parts; it stays out of the rating | Engagement alone rates a quiet film low. The whole film's story, emotion and engagement are in the rating already |
+| 2026-12-31 | No points for a middle that does not sag, and no word-of-mouth bonus | The first is the absence of a fault and shows in engagement; the second happens after release |
 
 ## Hand-off notes (latest first)
+
+### Our verdict counts more; memorable scenes, drag and halves (2026-12-31)
+Asked after Baththa: rated 6.7, IMDb 8.5, no Whistle yet.
+- **Built**: `slope` 0.5 → 2.0 (`outlook.yaml`); memorable-scene bar 65 → 52, full marks 8 → 16
+  (`scorecard.yaml`); a long scene above the film's median engagement is no drag (`scene_scores.py`,
+  version 4); each half = story + emotion (new LLM call `halves_judgement`) + engagement (scorecard
+  version 6, `film_judgement` stage version 4). About $0.22 a film.
+- **Verify**: Report → First half / Second half tiles; the Library and Outlook ratings; `make test`, `make lint`.
+- **Measured**, main-language rating, each film without its own Whistle:
+
+| Film | Before | After | Whistle / 10 |
+|---|---|---|---|
+| Sathyavan Savithiri | 6.2 | 6.5 | 7.1 |
+| Appa Kutty | 6.4 | 6.4 | 6.5 |
+| O.M | 6.3 | 6.7 | 6.1 |
+| Cosmic Samson | 5.0 | 4.2 | 3.1 |
+| Aakasam Lo Oka Tara | 7.5 | 8.5 | 8.3 |
+| Bachelor Party D'eux | 4.8 | 3.6 | 3.5 |
+| Niram | 5.4 | 4.2 | none |
+| Baththa | 6.7 | 7.2 | none (IMDb 8.5) |
+| **Average miss (6 films)** | **0.87** | **0.45** | |
+
+- **Known issues**: the slope was chosen on these six films, so 0.45 flatters it; new films are the real
+  test. The three Tamil films alone do not show the pattern, and O.M got worse. Learning now subtracts
+  0.3-0.55 from every film because our ratings run high without it. Baththa's repeat value stays low (33):
+  2 memorable scenes and no line marked quotable. A worker started before this change runs the old code
+  until `make dev` is restarted.
 
 ### Audience check: "Did we say it?" follows the current scores (2026-12-30)
 

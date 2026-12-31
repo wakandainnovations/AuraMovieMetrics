@@ -39,6 +39,7 @@ from amm.taxonomy.judgement import JudgementTaxonomy
 
 PURPOSE = "film_judgement"
 DIRECTION = "direction_judgement"  # the aspects judged with frames
+HALVES = "halves_judgement"  # the aspects about one half
 JUDGEMENT_JSON = "story/judgement.json"
 
 
@@ -199,6 +200,19 @@ def evidence_text(
         if c.actor and c.actor != c.name and " " in c.actor.strip():
             text = text.replace(c.actor, "an actor")
     return _mask(text, titles)
+
+
+def with_break(text: str, ev: FilmEvidence, at_s: float, basis: str) -> str | None:
+    """The record, headed by which scenes are in which half; None when a half has no scene."""
+    n = len(ev.scenes)
+    first = sum((sc.start_s + sc.end_s) / 2 < at_s for sc in ev.scenes)
+    if not 0 < first < n:
+        return None
+    where = "the interval" if basis == "interval" else "its midpoint; no interval was found"
+    return (
+        f"THE HALVES: the film is split at {where}, {tc(at_s)}. The first half is S1-S{first}, "
+        f"the second half S{first + 1}-S{n}.\n\n{text}"
+    )
 
 
 # --------------------------------------------------------------------------------------------

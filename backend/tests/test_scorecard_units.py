@@ -234,6 +234,30 @@ def test_structure_metrics(card: dict[str, Any]) -> None:
     assert card["acts"][-1]["engagement_mean"] > card["acts"][1]["engagement_mean"]
 
 
+def test_a_half_is_its_story_and_emotion_as_judged_beside_its_engagement() -> None:
+    f = film()
+    plain = ms.build_scorecard(f, load_scorecard())["metrics"]["first_half"]
+    assert set(plain["inputs"]["parts"]) == {"engagement"}  # no judgement: engagement alone
+
+    def judged(story: float, emotion: float) -> dict[str, Any]:
+        rows = [("story", story), ("emotion", emotion)]
+        return {
+            "value": 5 * (story + emotion),
+            "criteria": [
+                {"id": k, "label": k, "score": v, "weight": 1.0, "why": f"The {k}.", "scenes": [1]}
+                for k, v in rows
+            ],
+        }
+
+    f.story["judgement"] = {"aspects": {"first_half": judged(8.0, 7.0)}}
+    card = ms.build_scorecard(f, load_scorecard())
+    half = card["metrics"]["first_half"]
+    want = (80 + 70 + plain["value"]) / 3
+    assert half["value"] == pytest.approx(want, abs=0.1) and "Story 8/10" in half["rationale"]
+    assert "judged_first_half" not in card["metrics"]
+    assert "first_half" not in card["rating"]["components"]
+
+
 def test_the_whole_interval_block_counts_not_only_its_quiet_end() -> None:
     """A big scene, then five quiet minutes of grief before the break."""
     e = np.full(int(DUR), 52.0)
