@@ -31,7 +31,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "6"
+SCORECARD_VERSION = "7"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -721,7 +721,19 @@ def climax_span(fm: Film) -> tuple[float, float, str]:
     return fm.b - fm.tx.climax.fallback_share * fm.span, fm.b, "final stretch"
 
 
+def judged_criteria(fm: Film, ids: Sequence[str]) -> list[dict[str, Any]]:
+    """The film judgement's rows for these `aspect.criterion` ids; empty when it has not run."""
+    aspects = (fm.f.story.get("judgement") or {}).get("aspects") or {}
+    return [
+        c
+        for x in ids
+        for c in (aspects.get(x.split(".")[0]) or {}).get("criteria") or []
+        if c["id"] == x.split(".")[1]
+    ]
+
+
 def climax_payoff(fm: Film) -> Metric:
+    """How strongly the climax plays, and whether it lands: the ending as judged."""
     cfg = fm.tx.climax
     a, b, basis = climax_span(fm)
     mean, pk = fm.mean_in(a, b), fm.peak_in(a, b)
@@ -736,7 +748,11 @@ def climax_payoff(fm: Film) -> Metric:
         "rubric": rub,
         "reaction": 100 * p if kind else None,
     }
-    v = _weighted(parts, cfg.weights)
+    played = _weighted(parts, cfg.weights)
+    rows = judged_criteria(fm, cfg.judged)
+    lands = 10 * float(np.mean([c["score"] for c in rows])) if rows else None
+    share = cfg.judged_share
+    v = _weighted({"played": played, "lands": lands}, {"played": 1 - share, "lands": share})
     moments = [
         _moment(a, "climax begins", fm.scene_at(a)),
         _moment(pk[0], f"climax peak {pk[1]:.0f}", fm.scene_at(pk[0])),
@@ -747,9 +763,13 @@ def climax_payoff(fm: Film) -> Metric:
         _r(v),
         f"{basis} {tc(a)}-{tc(b)}: mean {mean:.0f} ({lift:+.0f} vs median), peak {pk[1]:.0f}"
         + (f", rubric {rub:.0f}" if rub is not None else "")
-        + (f", {kind} {p:.2f}" if kind else ""),
+        + (f", {kind} {p:.2f}" if kind else "")
+        + "".join(f". {c['label']} {c['score']:g}/10: {c['why'].rstrip('.')}" for c in rows),
         {
             "span_s": [round(a, 1), round(b, 1)],
+            "played": _r(played),
+            "lands": _r(lands),
+            "judged_share": share,
             "basis": basis,
             "mean": round(mean, 1),
             "lift": round(lift, 1),

@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from amm.services import movie_scorecard as ms
+from amm.taxonomy.judgement import load_judgement
 from amm.taxonomy.loader import load_emotions, load_scene_types
 from amm.taxonomy.scorecard import SCORECARD_FILE, load_scorecard, load_scorecard_from
 
@@ -232,6 +233,31 @@ def test_structure_metrics(card: dict[str, Any]) -> None:
     # quarters: there are no LLM acts
     assert [a["id"] for a in card["acts"]] == ["act_1", "act_2a", "act_2b", "act_3"]
     assert card["acts"][-1]["engagement_mean"] > card["acts"][1]["engagement_mean"]
+
+
+def test_a_loud_climax_scores_high_only_when_the_ending_lands() -> None:
+    aspects = load_judgement().aspects
+    for x in load_scorecard().climax.judged:
+        a, c = x.split(".")
+        assert c in aspects[a].criteria
+    f = film()
+    loud = ms.build_scorecard(f, load_scorecard())["metrics"]["climax_payoff"]
+    assert loud["inputs"]["lands"] is None  # no judgement: what was measured stands alone
+
+    def row(k: str, v: float) -> dict[str, Any]:
+        return {"id": k, "label": k, "score": v, "weight": 1.0, "why": "Generic.", "scenes": [1]}
+
+    f.story["judgement"] = {
+        "aspects": {
+            "story": {"value": 40.0, "criteria": [row("premise", 9.0), row("payoff", 3.0)]},
+            "emotion": {"value": 50.0, "criteria": [row("aftertaste", 5.0)]},
+        }
+    }
+    card = ms.build_scorecard(f, load_scorecard())
+    got = card["metrics"]["climax_payoff"]
+    assert got["inputs"]["lands"] == 40.0
+    assert got["score"] == pytest.approx((loud["score"] + 40) / 2)
+    assert card["rating"]["components"]["climax"]["value"] == got["value"]
 
 
 def test_a_half_is_its_story_and_emotion_as_judged_beside_its_engagement() -> None:

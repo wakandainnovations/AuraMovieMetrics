@@ -1,7 +1,7 @@
 # Movie scorecard (P17, PLAN.md §5.6): thresholds, weights and wording for the `movie_scorecard`
 # stage (services/movie_scorecard.py). Bump `version` when ids or the meaning of a value change.
 # Everything here is heuristic until P18 calibrates it against social reception.
-version: "2.3.0"
+version: "2.4.0"
 
 arc:
   points: 100              # the arc is resampled to this many points for shape fitting
@@ -68,6 +68,10 @@ climax:
   weights: {lift: 0.35, peak: 0.25, rubric: 0.2, reaction: 0.2}
   lift_full: 15.0
   fallback_share: 0.12     # no climax segment: the last 12% of the story stands in
+  # The four above measure how loud and intense the climax is, which every action film has. Whether
+  # it lands is judged (judgement.yaml: aspect.criterion) and makes up this share of the score.
+  judged_share: 0.5
+  judged: [story.payoff, emotion.aftertaste]
 
 balance:
   villain_ratio_ideal: [0.35, 0.8]   # villain screen time / hero screen time
