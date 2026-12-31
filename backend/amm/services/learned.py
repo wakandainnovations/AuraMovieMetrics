@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from amm.db.models import ModelVersion
+from amm.services.movie_scorecard import exact_verdict
 from amm.taxonomy.learning import LearningTaxonomy, RatingLearning, load_learning
 
 KIND = "watched_learning"
@@ -93,7 +94,8 @@ def settle_points(
 
 def measured(rating: Mapping[str, Any]) -> dict[str, float]:
     """The numbers of a scorecard's rating block that a miss may depend on."""
-    out = {} if rating.get("value") is None else {"va": float(rating["value"])}
+    va = exact_verdict(rating)
+    out = {} if va is None else {"va": va}
     for k, v in (rating.get("components") or {}).items():
         if v and v.get("value") is not None:
             out[str(k)] = float(v["value"])

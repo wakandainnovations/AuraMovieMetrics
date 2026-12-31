@@ -260,6 +260,17 @@ def test_a_loud_climax_scores_high_only_when_the_ending_lands() -> None:
     assert card["rating"]["components"]["climax"]["value"] == got["value"]
 
 
+def test_the_verdict_is_shown_rounded_and_used_exactly(card: dict[str, Any]) -> None:
+    r = card["rating"]
+    assert r["value"] == round(r["exact"], 1)
+    want = sum(c["value"] * c["weight"] for c in r["components"].values() if c["value"] is not None)
+    want /= sum(c["weight"] for c in r["components"].values() if c["value"] is not None)
+    assert r["exact"] == pytest.approx(want / 10 - sum(r["penalties"].values()), abs=0.01)
+    assert ms.exact_verdict(r) == r["exact"]
+    assert ms.exact_verdict({"value": 6.1}) == 6.1  # a card made before `exact`
+    assert ms.exact_verdict({"value": None}) is None
+
+
 def test_a_half_is_its_story_and_emotion_as_judged_beside_its_engagement() -> None:
     f = film()
     plain = ms.build_scorecard(f, load_scorecard())["metrics"]["first_half"]

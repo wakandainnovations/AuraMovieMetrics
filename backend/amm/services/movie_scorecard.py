@@ -31,7 +31,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "7"
+SCORECARD_VERSION = "8"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -1241,6 +1241,13 @@ def repeat_value(fm: Film, peaks: list[dict[str, Any]], whistles: int) -> Metric
     )
 
 
+def exact_verdict(rating: Mapping[str, Any]) -> float | None:
+    """The verdict of a scorecard's rating block before rounding. The outlook multiplies it, so a
+    rounded one would move a film's rating by up to a tenth."""
+    v = rating.get("exact", rating.get("value"))
+    return None if v is None else float(v)
+
+
 # --------------------------------------------------------------------------------------------
 # segment rubric cards
 # --------------------------------------------------------------------------------------------
@@ -1427,7 +1434,8 @@ def rating_block(fm: Film, m: dict[str, Any]) -> dict[str, Any]:
             "penalties": {},
             "moments": [],
         }
-    value = round(_clip(base / 10 - sum(pen.values()), 0, 10), 1)
+    exact = _clip(base / 10 - sum(pen.values()), 0, 10)
+    value = round(exact, 1)
     got = {k: v for k, v in comps.items() if v is not None}
     best = max(got, key=lambda k: got[k])
     worst = min(got, key=lambda k: got[k])
@@ -1440,7 +1448,8 @@ def rating_block(fm: Film, m: dict[str, Any]) -> dict[str, Any]:
     parts = ", ".join(f"{k} {v:.0f}x{cfg.weights[k]:.2f}" for k, v in got.items())
     pens = [f"-{v:.1f} {k.replace('_', ' ')}" for k, v in pen.items() if v]
     return {
-        "value": value,
+        "value": value,  # as shown
+        "exact": round(exact, 4),  # what ratings are computed from
         "out_of": 10,
         "base": round(base / 10, 2),
         "components": {k: {"value": _r(v), "weight": cfg.weights[k]} for k, v in comps.items()},

@@ -41,7 +41,7 @@ from amm.db.models import ModelVersion, Movie, MovieScorecard, RatingTruth, Scen
 from amm.services import whistle as wh
 from amm.services.benchmarks import title_key
 from amm.services.learned import fix_factor, shifts_for
-from amm.services.movie_scorecard import ELEMENTS, SCORECARD_VERSION
+from amm.services.movie_scorecard import ELEMENTS, SCORECARD_VERSION, exact_verdict
 from amm.taxonomy.learning import load_learning
 from amm.taxonomy.outlook import OutlookTaxonomy, load_outlook
 from amm.taxonomy.scorecard import load_scorecard
@@ -372,7 +372,7 @@ def va_center(s: Session, movie_id: int, cfg: OutlookTaxonomy) -> tuple[float, i
     compared with itself (nor with another analysis of it). No audience score is involved."""
     own = s.get(Movie, movie_id)
     rows = s.execute(
-        select(Movie.id, Movie.tmdb_id, MovieScorecard.overall_rating)
+        select(Movie.id, Movie.tmdb_id, MovieScorecard.metrics["rating"].label("rating"))
         .join(MovieScorecard, MovieScorecard.movie_id == Movie.id)
         .where(
             Movie.kind == "film",
@@ -383,9 +383,11 @@ def va_center(s: Session, movie_id: int, cfg: OutlookTaxonomy) -> tuple[float, i
     )
     same = own.tmdb_id if own else None
     values = [
-        float(r.overall_rating)
+        v
         for r in rows
-        if r.id != movie_id and (same is None or r.tmdb_id != same)
+        if r.id != movie_id
+        and (same is None or r.tmdb_id != same)
+        and (v := exact_verdict(r.rating)) is not None
     ]
     return center_of(values, cfg), len(values)
 
@@ -464,7 +466,7 @@ def gather(s: Session, cfg: OutlookTaxonomy, rates: BaseRates) -> list[Sample]:
     out = []
     for sc in s.scalars(select(MovieScorecard).order_by(MovieScorecard.movie_id)):
         rating = (sc.metrics or {}).get("rating") or {}
-        va = rating.get("value")
+        va = exact_verdict(rating)
         if va is None:
             continue
         m = s.get(Movie, sc.movie_id)
@@ -719,7 +721,7 @@ def estimate(
         "high": round(min(10.0, value + half), 1),
         "status": status,
         "model_version": None if model is None else model.version,
-        "va_rating": va,
+        "va_rating": round(va, 1),
         "residual": _r(res, 3),
         "base_rate": prior.as_dict(),
         "percentile": prior.percentile(value),
@@ -1196,7 +1198,7 @@ def outlook(s: Session, movie_id: int) -> dict[str, Any]:
     sc = latest_scorecard(s, movie_id)
     card = (sc.metrics if sc else None) or {}
     rating = card.get("rating") or {}
-    va = rating.get("value")
+    va = exact_verdict(rating)
     lang = language_name(
         (m.tmdb or {}).get("original_language") or next(iter(m.languages or []), None)
     )
@@ -1259,7 +1261,8 @@ def outlook(s: Session, movie_id: int) -> dict[str, Any]:
     return base | {
         "estimate": est,
         "va": {
-            "value": va,
+            "value": rating.get("value"),
+            "exact": va,
             "verdict": rating.get("verdict"),
             "rationale": rating.get("rationale"),
             "components": rating.get("components"),
