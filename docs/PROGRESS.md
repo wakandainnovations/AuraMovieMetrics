@@ -361,8 +361,22 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-31 | Memorable scenes start at 52 (the top tenth of seven films), 16 are full marks | 65 was reached by 2 of 693 scenes |
 | 2026-12-31 | A half is scored on its story, its emotion (an LLM call of its own) and its engagement in equal parts; it stays out of the rating | Engagement alone rates a quiet film low. The whole film's story, emotion and engagement are in the rating already |
 | 2026-12-31 | No points for a middle that does not sag, and no word-of-mouth bonus | The first is the absence of a fault and shows in engagement; the second happens after release |
+| 2026-12-31 | Half of the climax score is the ending as judged (payoff, what stays), half how strongly it plays | Loudness alone gave O.M 84, the highest of eight films; its audience was split (15 liked, 13 disliked) and our judge called it generic |
+| 2026-12-31 | The sagging-middle penalty stays at 0.4 | 0.6 would bring O.M and Cosmic Samson closer, but they are the only two films with a sag. Compare both on the next films |
 
 ## Hand-off notes (latest first)
+
+### Climax: half of it is whether the ending lands (2026-12-31)
+- **Built**: `climax.judged_share` / `judged` in `scorecard.yaml`, `climax_payoff` in `movie_scorecard.py`, scorecard
+  version 7. No new LLM call. Without a film judgement the climax is scored as before.
+- **Verify**: Report → Climax payoff names the judged criteria; `make test`, `make lint`.
+- **Measured** (climax score; rating before → after; Whistle / 10): O.M 84 → 73, 6.7 → 6.7, 6.1. Cosmic Samson 76 → 59,
+  4.2 → 4.0, 3.1. Sathyavan Savithiri 72 → 68, 6.5 → 6.5, 7.1. Appa Kutty 74 → 66, 6.4 → 6.7, 6.5. Aakasam Lo Oka Tara
+  72 → 68, 8.5 → 8.5, 8.3. Bachelor Party 52 → 46, 3.6 → 3.6, 3.5. Niram 65 → 53, 4.2 → 3.9. Baththa 69 → 70, 7.2 → 7.4.
+  Average miss on six films 0.45 → 0.43.
+- **Known issue**: our verdict is rounded to 0.1 before it is multiplied by the slope of 2, which moves a rating by up to
+  0.1 either way. Using the unrounded verdict would remove it.
+- **Next**: 3-5 more films with a Whistle, mostly Tamil; note each rating with a sag penalty of 0.4 and 0.6 first.
 
 ### Our verdict counts more; memorable scenes, drag and halves (2026-12-31)
 Asked after Baththa: rated 6.7, IMDb 8.5, no Whistle yet.

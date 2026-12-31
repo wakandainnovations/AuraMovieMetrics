@@ -90,6 +90,8 @@ class Climax(_S):
     weights: dict[str, float]
     lift_full: float = Field(gt=0)
     fallback_share: float = Field(gt=0, lt=0.5)
+    judged_share: float = Field(ge=0, le=1)
+    judged: list[str]  # aspect.criterion of judgement.yaml
 
 
 class Balance(_S):
