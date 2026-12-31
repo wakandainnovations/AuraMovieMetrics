@@ -1,7 +1,7 @@
 # Movie scorecard (P17, PLAN.md §5.6): thresholds, weights and wording for the `movie_scorecard`
 # stage (services/movie_scorecard.py). Bump `version` when ids or the meaning of a value change.
 # Everything here is heuristic until P18 calibrates it against social reception.
-version: "2.2.0"
+version: "2.3.0"
 
 arc:
   points: 100              # the arc is resampled to this many points for shape fitting
@@ -44,6 +44,10 @@ sagging_middle:
 second_half:
   drop_at: 4.0             # mean engagement after the interval this many points lower = a drop
   min_half_s: 600.0        # each half needs this much story time
+  # The score of a half. Story and emotion are judged on the half (judgement.yaml); without a
+  # judgement engagement stands alone. Shown and compared with audiences, not a rating component:
+  # the whole film's story, emotion and engagement are in the rating already.
+  weights: {story: 1.0, emotion: 1.0, engagement: 1.0}
 
 # Pacing as viewers mean it: does the film drag? Scene lengths and cutting speed alone (`fit`, the
 # craft score) say little about that. Shown and compared with audiences; the rating already has
@@ -103,8 +107,10 @@ certification:
 
 repeat_value:
   weights: {memorable_scenes: 0.3, quotable_lines: 0.2, songs: 0.2, peaks: 0.15, whistles: 0.15}
-  memorable_at: 65.0       # scenes with memorability at or above this
-  memorable_full: 8        # this many memorable scenes = full marks
+  # The top tenth of the 609 scenes of seven films starts at 52; 65 was reached by two of them. An
+  # average film then has about 8 such scenes, so twice that is full marks.
+  memorable_at: 52.0       # scenes with memorability at or above this
+  memorable_full: 16       # this many memorable scenes = full marks
   quotable_min: 0.6
   quotable_full: 12
   whistles_full: 8

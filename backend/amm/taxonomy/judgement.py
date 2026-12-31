@@ -41,6 +41,7 @@ class Needs(_S):
 class Aspect(_S):
     label: str
     frames: bool = False  # judged in a call of its own that sees frames of the key scenes
+    half: bool = False  # about one half of the film, judged in a call that knows the break
     needs: Needs | None = None  # judged only in films that have it
     criteria: dict[str, Criterion] = Field(min_length=2)
 
@@ -52,9 +53,9 @@ class JudgementTaxonomy(_S):
     min_confidence: float = Field(ge=0, le=1)
     aspects: dict[str, Aspect] = Field(min_length=1)
 
-    def part(self, frames: bool) -> JudgementTaxonomy:
-        """Only the aspects judged with (or without) frames."""
-        keep = {k: a for k, a in self.aspects.items() if a.frames == frames}
+    def part(self, frames: bool, half: bool = False) -> JudgementTaxonomy:
+        """Only the aspects of one call: with or without frames, or about the halves."""
+        keep = {k: a for k, a in self.aspects.items() if (a.frames, a.half) == (frames, half)}
         return self.model_copy(update={"aspects": keep})
 
     def without(self, names: Iterable[str]) -> JudgementTaxonomy:

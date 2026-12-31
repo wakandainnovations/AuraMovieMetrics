@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -70,6 +71,7 @@ class Sagging(_S):
 class SecondHalf(_S):
     drop_at: float = Field(ge=0)
     min_half_s: float = Field(gt=0)
+    weights: dict[Literal["story", "emotion", "engagement"], float]
 
 
 class Pacing(_S):

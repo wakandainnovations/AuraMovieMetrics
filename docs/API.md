@@ -857,6 +857,8 @@ Response: `{movie, ready, computed_at, scorecard, synthesis, cast, crew, compara
     variety, repeat_value, whistle_moments, elevation_moments, lead_screen_share,
     hero_villain_balance, heroine_screen_share, certification (+ `dimensions`), songs (+ placement
     `map`), craft (+ `parts`), stats
+    - `first_half` and `second_half`: the mean of the half's story and emotion as judged and its engagement
+      (`inputs.parts`); engagement alone without a film judgement. Not rating components.
   - `segments` (rubric cards), `characters` (emotional range and presence)
   - `rating` (`value` 0–10 or null when there is no audience curve, `components`, `penalties`,
     `verdict`, `verdict_line`, `rationale`)

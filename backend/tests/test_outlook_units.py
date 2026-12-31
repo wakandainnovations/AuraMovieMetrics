@@ -62,9 +62,9 @@ def test_va_value_reproduces_the_scorecard() -> None:
 
 def test_provisional_estimate_is_labelled_and_wide() -> None:
     cfg = load_outlook()
-    est = ro.estimate(5.2, ro.feature_vector(COMPS, PENS), prior(), None, cfg)
+    est = ro.estimate(5.8, ro.feature_vector(COMPS, PENS), prior(), None, cfg)
     assert est["status"] == "provisional"
-    assert est["value"] == pytest.approx(6.8 + 0.5 * (5.2 - 6.0), abs=0.05)
+    assert est["value"] == pytest.approx(6.8 + cfg.provisional.slope * (5.8 - 6.0), abs=0.05)
     width = 2 * cfg.calibration.interval_k * 0.95
     assert est["high"] - est["low"] == pytest.approx(width, abs=0.11)
     assert "Not calibrated" in est["why"]
@@ -119,7 +119,7 @@ def test_improvements_are_counterfactuals_ranked_by_impact() -> None:
         },
     }
     scenes = [scene(i, i * 100.0, i * 100.0 + 90, 40 + i) for i in range(30)]
-    slope = 0.5
+    slope = cfg.provisional.slope
 
     def to_rating(c: dict[str, float | None], p: dict[str, float]) -> float:
         return 6.8 + slope * ((ro.va_value(c, p) or 0) - 6.0)

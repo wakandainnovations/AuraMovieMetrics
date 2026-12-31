@@ -23,6 +23,7 @@ import itertools
 import math
 import re
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -30,7 +31,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "5"
+SCORECARD_VERSION = "6"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -523,13 +524,20 @@ def sagging_middle(fm: Film, acts: list[dict[str, Any]]) -> Metric:
     )
 
 
-def split_point(fm: Film) -> tuple[float, str]:
-    if fm.f.interval_s and fm.a < fm.f.interval_s < fm.b:
-        return float(fm.f.interval_s), "interval"
-    seg = _key_segments(fm.f, "interval_block")
+def break_at(
+    interval_s: float | None, segments: Sequence[Mapping[str, Any]], a: float, b: float
+) -> tuple[float, str]:
+    """Where a story from `a` to `b` is split into halves, and why there."""
+    if interval_s and a < interval_s < b:
+        return float(interval_s), "interval"
+    seg = [k for k in segments if k["kind"] == "interval_block"]
     if seg:
         return float(seg[0]["end_s"]), "interval"
-    return fm.a + fm.span / 2, "midpoint"
+    return a + (b - a) / 2, "midpoint"
+
+
+def split_point(fm: Film) -> tuple[float, str]:
+    return break_at(fm.f.interval_s, _key_segments(fm.f, "interval_block"), fm.a, fm.b)
 
 
 def second_half_drop(fm: Film) -> Metric:
@@ -569,8 +577,9 @@ def second_half_drop(fm: Film) -> Metric:
 
 
 def halves(fm: Film, drop: Metric) -> dict[str, Metric]:
-    """How well each half holds the audience, on the scale of the engagement component."""
+    """How well each half works: its story and emotion as judged, and how it holds the audience."""
     lo, hi = fm.tx.rating.engagement_scale
+    judged = (fm.f.story.get("judgement") or {}).get("aspects") or {}
     out: dict[str, Metric] = {}
     for key, side, name in (("first_half", "before", "before"), ("second_half", "after", "after")):
         v = (drop.get("inputs") or {}).get(side)
@@ -578,10 +587,20 @@ def halves(fm: Film, drop: Metric) -> dict[str, Metric]:
             out[key] = _metric(None, drop["rationale"], unit="score")
             continue
         basis = drop["inputs"]["basis"]
+        rows = (judged.get(key) or {}).get("criteria") or []
+        parts: dict[str, float | None] = {c["id"]: 10 * float(c["score"]) for c in rows}
+        parts["engagement"] = _clip(100 * (v - lo) / (hi - lo))
+        why = [f"{c['id'].capitalize()} {c['score']:g}/10: {c['why']}" for c in rows]
+        why.append(f"Mean engagement {v:.0f} {name} the {basis} (film median {fm.median:.0f}).")
         out[key] = _metric(
-            round(_clip(100 * (v - lo) / (hi - lo)), 1),
-            f"mean engagement {v:.0f} {name} the {basis} (film median {fm.median:.0f})",
-            {"engagement": v, "scale": [lo, hi]},
+            _r(_weighted(parts, fm.tx.second_half.weights)),
+            " ".join(why),
+            {
+                "engagement": v,
+                "scale": [lo, hi],
+                "parts": {k: _r(x) for k, x in parts.items()},
+                "weights": dict(fm.tx.second_half.weights),
+            },
             unit="score",
         )
     return out
@@ -634,7 +653,7 @@ def _rubric_in(
     return (num / den if den else None), (best[1] if best else None)
 
 
-def _weighted(parts: dict[str, float | None], weights: dict[str, float]) -> float | None:
+def _weighted(parts: Mapping[str, float | None], weights: Mapping[Any, float]) -> float | None:
     got = {k: v for k, v in parts.items() if v is not None and k in weights}
     if not got:
         return None
@@ -1311,6 +1330,7 @@ COMPONENT_LABELS = {  # (phrase, verb)
     "emotion": ("the emotion", "is"),
 }
 JUDGED = ("story", "direction", "supporting", "emotion")
+HALVES = ("first_half", "second_half")
 # judged and compared with audiences, but not in the rating
 ELEMENTS = {"visuals": "Visuals", "action": "Action", "comedy": "Comedy", "villain": "Villain"}
 
@@ -1320,6 +1340,8 @@ def judged_block(fm: Film) -> dict[str, Metric]:
     by_idx = {s.idx: s for s in fm.f.scenes}
     out: dict[str, Metric] = {}
     for key, a in ((fm.f.story.get("judgement") or {}).get("aspects") or {}).items():
+        if key in HALVES:  # part of `halves`
+            continue
         rows = sorted(a["criteria"], key=lambda c: c["score"])
         moments: list[dict[str, Any]] = []
         for c in rows:

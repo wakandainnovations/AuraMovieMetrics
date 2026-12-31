@@ -512,7 +512,8 @@ def drag(ctx: SceneCtx, tax: Any, film: Film) -> dict[str, Any]:
     below = cfg.below_median and mean is not None and mean < film.median_engagement
     risky = float(eng.get("drop_risk_share") or 0.0)
     sagging = risky >= cfg.risk_share and below
-    flag = (over > cfg.overrun and (falling or below)) or sagging
+    # a long scene that holds better than most of the film is a set piece, not a drag
+    flag = (over > cfg.overrun and (below if mean is not None else falling)) or sagging
     lbl = tname.replace("_", " ")
     if over > 0:
         why = f"{over:.0%} longer than the {lbl} norm (≤ {hi / 60:.1f} min)"

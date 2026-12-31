@@ -4,7 +4,7 @@
 #
 # Weights were set by judgement before any film was scored, not fitted to a Whistle. Bump `version`
 # when a criterion or an anchor changes meaning. Read by amm/taxonomy/judgement.py.
-version: "3.0.0"
+version: "3.1.0"
 
 # What a score means. Without anchors a model gives almost every film 7.
 anchors:
@@ -53,6 +53,20 @@ aspects:
       care: {weight: 1.0, label: Care for the characters, ask: "Is the audience given reasons to care about the leads and their bonds early enough?"}
       earned: {weight: 1.0, label: Earned peaks, ask: "Are the big emotional scenes prepared by what came before, or do they rely on music and tears?"}
       aftertaste: {weight: 1.0, label: What stays, ask: "Does the film leave the audience moved, thrilled or uplifted at the end?"}
+  # Each half by itself, in a call of its own (`half`) that is told where the break is. Part of the
+  # half's score (scorecard.yaml `second_half.weights`), not of the rating.
+  first_half:
+    label: First half
+    half: true
+    criteria:
+      story: {weight: 1.0, label: Story of the first half, ask: "Does the first half set up its people and its problem clearly, move forward scene by scene, and make you want to know what follows after the break?"}
+      emotion: {weight: 1.0, label: Emotion of the first half, ask: "Does the first half make the audience feel something (laugh, fear, care, cheer), and is that feeling prepared rather than demanded?"}
+  second_half:
+    label: Second half
+    half: true
+    criteria:
+      story: {weight: 1.0, label: Story of the second half, ask: "Does the second half build on what the first set up, with turns that matter, no repetition or detour, and an ending that settles it?"}
+      emotion: {weight: 1.0, label: Emotion of the second half, ask: "Do the feelings of the second half grow out of what came before and reach a high point that lands?"}
   # The four below are scored and compared with audiences, but are not rating components
   # (scorecard.yaml `rating.weights`): five films are too few to say what they should weigh.
   visuals:

@@ -27,7 +27,7 @@ from amm.services.scene_signals import SceneCtx
 from amm.stages.audience_model import STEPS_PARQUET, load_roles_on
 
 SUMMARY_JSON = "scores/summary.json"
-SCORES_VERSION = "3"
+SCORES_VERSION = "4"
 SERIES = (
     "emotion.affect",
     "audio.loudness",
