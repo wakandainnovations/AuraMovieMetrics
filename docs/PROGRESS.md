@@ -362,6 +362,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-31 | A half is scored on its story, its emotion (an LLM call of its own) and its engagement in equal parts; it stays out of the rating | Engagement alone rates a quiet film low. The whole film's story, emotion and engagement are in the rating already |
 | 2026-12-31 | No points for a middle that does not sag, and no word-of-mouth bonus | The first is the absence of a fault and shows in engagement; the second happens after release |
 | 2026-12-31 | Half of the climax score is the ending as judged (payoff, what stays), half how strongly it plays | Loudness alone gave O.M 84, the highest of eight films; its audience was split (15 liked, 13 disliked) and our judge called it generic |
+| 2026-12-31 | Ratings are computed from the unrounded verdict (`rating.exact`) | With a slope of 2, rounding it to 0.1 first moved a rating by up to 0.1 |
 | 2026-12-31 | The sagging-middle penalty stays at 0.4 | 0.6 would bring O.M and Cosmic Samson closer, but they are the only two films with a sag. Compare both on the next films |
 
 ## Hand-off notes (latest first)
@@ -374,8 +375,9 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
   4.2 → 4.0, 3.1. Sathyavan Savithiri 72 → 68, 6.5 → 6.5, 7.1. Appa Kutty 74 → 66, 6.4 → 6.7, 6.5. Aakasam Lo Oka Tara
   72 → 68, 8.5 → 8.5, 8.3. Bachelor Party 52 → 46, 3.6 → 3.6, 3.5. Niram 65 → 53, 4.2 → 3.9. Baththa 69 → 70, 7.2 → 7.4.
   Average miss on six films 0.45 → 0.43.
-- **Known issue**: our verdict is rounded to 0.1 before it is multiplied by the slope of 2, which moves a rating by up to
-  0.1 either way. Using the unrounded verdict would remove it.
+- **Rounding fixed after it** (scorecard version 8): ratings, the average film and the learning use `rating.exact`; pages
+  still show one decimal. O.M 6.6, Appa Kutty 6.6, Aakasam 8.6, Bachelor Party 3.7, Niram 4.0; Sathyavan Savithiri 6.5,
+  Cosmic Samson 4.0 and Baththa 7.4 unchanged. Average miss stays 0.43.
 - **Next**: 3-5 more films with a Whistle, mostly Tamil; note each rating with a sag penalty of 0.4 and 0.6 first.
 
 ### Our verdict counts more; memorable scenes, drag and halves (2026-12-31)
