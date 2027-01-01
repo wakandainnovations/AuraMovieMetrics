@@ -11,10 +11,10 @@ from typing import Any
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from amm.db.models import ModelVersion
+from amm.db.models import ModelVersion, Movie
 from amm.llm.provider import LLMError, LLMResult
 from amm.services import learned as ln
 from amm.services import persona_rating as pr
@@ -274,3 +274,30 @@ def test_a_new_whistle_teaches_the_next_rating_but_not_its_own(
         assert now is not None and now.weights["lessons"][0]["plain"] == own["plain"]
         q = select(ModelVersion).where(ModelVersion.kind == ln.KIND)
         assert sorted(v.status for v in s.scalars(q)) == ["active", "retired"]
+
+
+@pytest.mark.db
+def test_a_film_left_out_teaches_nothing_and_keeps_its_comparison(
+    fresh: None,
+    film: int,  # noqa: F811
+    psf: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lens = pr.Lens(psf, today=date(2026, 12, 25))
+    wh.sync(psf, feed(tmp_path, entry("thee-pidi", 72)))
+    cfg = CFG.model_copy(update={"leave_out": {990_001: "a part of the film"}})
+    monkeypatch.setattr(wl, "load_learning", lambda: cfg)
+    with psf.begin() as s:
+        s.execute(update(Movie).where(Movie.id == film).values(tmdb_id=990_001))
+    try:
+        assert wl.learn(lens)["status"] == "learned"
+        assert wl.learn(lens)["status"] == "unchanged"
+    finally:  # other tests share this film
+        with psf.begin() as s:
+            s.execute(update(Movie).where(Movie.id == film).values(tmdb_id=None))
+    with psf() as s:
+        v = ln.newest(s)
+        assert v is not None and v.n_samples == 0 and "Left out:" in v.report["why"]
+        assert ln.lessons_of(v) == []
+        assert [g.movie_id for g in ln.left_out_of(v)] == [film]

@@ -209,6 +209,11 @@ def newest(s: Session) -> ModelVersion | None:
     return s.scalars(q.order_by(ModelVersion.id.desc()).limit(1)).first()
 
 
+def left_out_of(v: ModelVersion | None) -> list[Lesson]:
+    """Films that teach nothing (learning.yaml: leave_out), kept for their own pages."""
+    return [] if v is None else [Lesson(**g) for g in v.weights.get("left_out", [])]
+
+
 def lessons_of(v: ModelVersion | None) -> list[Lesson]:
     return [Lesson(**g) for g in v.weights["lessons"]] if v is not None else []
 
