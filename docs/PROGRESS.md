@@ -362,6 +362,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-31 | A half is scored on its story, its emotion (an LLM call of its own) and its engagement in equal parts; it stays out of the rating | Engagement alone rates a quiet film low. The whole film's story, emotion and engagement are in the rating already |
 | 2026-12-31 | No points for a middle that does not sag, and no word-of-mouth bonus | The first is the absence of a fault and shows in engagement; the second happens after release |
 | 2026-12-31 | Half of the climax score is the ending as judged (payoff, what stays), half how strongly it plays | Loudness alone gave O.M 84, the highest of eight films; its audience was split (15 liked, 13 disliked) and our judge called it generic |
+| 2027-01-01 | A film of which under 85% was analysed is shown as partial and left out of the learning | A cut-off download looked like a whole film in its report. The eight whole films are all at 96% or more |
 | 2027-01-01 | Bachelor Party D'eux teaches the learning nothing (`learning.yaml`: `leave_out`); its results stay and it is not re-analysed | Its download was cut short: 33 of 132 minutes have a picture, while its Whistle is for the whole film |
 | 2026-12-31 | Ratings are computed from the unrounded verdict (`rating.exact`) | With a slope of 2, rounding it to 0.1 first moved a rating by up to 0.1 |
 | 2026-12-31 | The sagging-middle penalty stays at 0.4 | 0.6 would bring O.M and Cosmic Samson closer, but they are the only two films with a sag. Compare both on the next films |
@@ -374,8 +375,9 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
   skip them. They still count in the average film (`va_center`) and in the accuracy list.
 - **Verify**: `GET /api/whistle` → `watched_learning.why` ends with "Left out: Bachelor Party D'eux."
 - **Measured**: average miss 0.52 on five films (0.44 on six with it). O.M 6.7 → 6.6, Cosmic Samson 4.0 → 4.1, others same.
-- **Known issue**: the header of a cut-off download still gives the full length. The proxy stage only logs a warning and
-  measures what can be watched; the report does not say that the film is partial.
+- **Partial films found automatically**: `services/partial_film.py` compares what was analysed with the length the file
+  claims (size / bitrate) and TMDB's running time. Under 85% (`partial_film.min_share`) a film shows "Only 33 of 132
+  minutes analysed" in the library and above each of its pages (`MovieSummary.partial`), and teaches nothing.
 - **Sag penalty, simulated only**: Adarsha Kutumba (IMDb 5.6) is 6.2 at 0.4 and 5.9 at 0.6. Compare on the next films with
   a Whistle: flat 0.4, flat 0.6, and a penalty growing from 0 at 8 min to 0.8 at 12 min. Its repeat value (83) looks high.
 

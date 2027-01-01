@@ -42,6 +42,7 @@ from amm.services import whistle as wh
 from amm.services.benchmarks import title_key
 from amm.services.learned import fix_factor, shifts_for
 from amm.services.movie_scorecard import ELEMENTS, SCORECARD_VERSION, exact_verdict
+from amm.services.partial_film import teaches
 from amm.taxonomy.learning import load_learning
 from amm.taxonomy.outlook import OutlookTaxonomy, load_outlook
 from amm.taxonomy.scorecard import load_scorecard
@@ -463,14 +464,14 @@ class Sample:
 
 
 def gather(s: Session, cfg: OutlookTaxonomy, rates: BaseRates) -> list[Sample]:
-    out, skip = [], load_learning().leave_out
+    out, learning = [], load_learning()
     for sc in s.scalars(select(MovieScorecard).order_by(MovieScorecard.movie_id)):
         rating = (sc.metrics or {}).get("rating") or {}
         va = exact_verdict(rating)
         if va is None:
             continue
         m = s.get(Movie, sc.movie_id)
-        if m is None or m.tmdb_id in skip:
+        if m is None or not teaches(m, learning):
             continue
         t = best_truth(truth_candidates(s, m, cfg))
         if t is None:

@@ -993,6 +993,7 @@ export function createHandlers(db: MockDb) {
         year: year ? Number(year) : null,
         languages: body.language_hint ? [body.language_hint] : [],
         duration_s: null,
+        partial: null,
         status: 'queued',
         analysis_profile: body.profile ?? 'standard',
         tmdb_id: body.tmdb_id ?? null,

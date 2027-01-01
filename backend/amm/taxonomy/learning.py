@@ -50,9 +50,14 @@ class PointLearning(_S):
     max_misses: int = Field(ge=1)
 
 
+class PartialFilm(_S):
+    min_share: float = Field(gt=0, lt=1)
+
+
 class LearningTaxonomy(_S):
     version: str
     leave_out: dict[int, str]  # TMDB id: why
+    partial_film: PartialFilm
     rating: RatingLearning
     scores: ScoreLearning
     points: PointLearning

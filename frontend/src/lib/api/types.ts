@@ -24,6 +24,15 @@ export interface MainRating {
   persona_label: string;
 }
 
+/** Only a part of the film was analysed, as when a download is cut short. */
+export interface PartialFilm {
+  analysed_s: number;
+  full_s: number;
+  /** 0–1 */
+  share: number;
+  why: string;
+}
+
 export interface MovieSummary {
   id: number;
   title: string;
@@ -31,6 +40,8 @@ export interface MovieSummary {
   year: number | null;
   languages: string[];
   duration_s: number | null;
+  /** Null when the whole film was analysed, or its length is unknown. */
+  partial: PartialFilm | null;
   status: MovieStatus;
   analysis_profile: AnalysisProfile;
   tmdb_id: number | null;

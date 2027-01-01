@@ -2,6 +2,7 @@ import { Link, Outlet, getRouteApi, useRouterState } from '@tanstack/react-route
 import { useEffect, useRef } from 'react';
 
 import { MOVIE_TABS } from '@/app/nav';
+import { PartialBanner } from '@/features/library/partial-film';
 import { useMovie, useMovieTitle } from '@/lib/api';
 
 const movieRoute = getRouteApi('/movies/$movieId');
@@ -10,7 +11,8 @@ const movieRoute = getRouteApi('/movies/$movieId');
 export function MovieLayout() {
   const { movieId } = movieRoute.useParams();
   const cached = useMovieTitle(movieId);
-  const title = useMovie(Number(movieId)).data?.title ?? cached;
+  const movie = useMovie(Number(movieId)).data;
+  const title = movie?.title ?? cached;
   const nav = useRef<HTMLElement>(null);
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
@@ -44,6 +46,7 @@ export function MovieLayout() {
           </nav>
         </div>
       </div>
+      {movie?.partial && <PartialBanner partial={movie.partial} />}
       <Outlet />
     </div>
   );

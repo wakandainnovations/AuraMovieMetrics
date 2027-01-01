@@ -71,6 +71,7 @@ languages), `year`, `sort` (`recent` (default) | `title` | `year` | `rating` | `
 | `year` | int \| null | `movies.year` |
 | `languages` | str[] | `movies.languages` |
 | `duration_s` | float \| null | `movies.duration_s` (null until ingest) |
+| `partial` | `{ analysed_s, full_s, share, why }` \| null | set when only a part of the film was analysed (a download cut short); such a film teaches the learning nothing. `partial_film` in `taxonomy/learning.yaml` |
 | `status` | `new\|queued\|analyzing\|analyzed\|failed` | `movies.status` |
 | `analysis_profile` | `fast\|standard\|deep` | `movies.analysis_profile` |
 | `tmdb_id` | int \| null | `movies.tmdb_id` |
@@ -1266,7 +1267,7 @@ and never an input: a film's own score is left out of its own prediction. Return
   with only the lessons before it (`plain` = without learning). `scores` {score: {shift, films, agreed, why}} comes
   from the audience summaries. `points` {films, compared, said, opposite, missed, often_missed[]} counts the
   audience's clear points we had already made. Rules: `taxonomy/learning.yaml`. Films under its `leave_out`
-  teach nothing and are named in `why`; their own pages stay.
+  and partial films teach nothing and are named in `why`; their own pages stay.
 
 ### GET /api/movies/{id}/direction-appeal
 How much of the audience will praise the direction, predicted from other films' summaries and our own direction score;

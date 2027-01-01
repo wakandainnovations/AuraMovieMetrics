@@ -25,6 +25,7 @@ from amm.pipeline.profiles import PipelineConfig
 from amm.services import movies as svc
 from amm.services.jobs import active_summaries, job_summary, realtime_history
 from amm.services.main_rating import main_ratings
+from amm.services.partial_film import partial
 
 router = APIRouter(tags=["movies"])
 
@@ -108,6 +109,7 @@ def summary(
         "year": m.year,
         "languages": list(m.languages or []),
         "duration_s": m.duration_s,
+        "partial": partial(m),
         "status": m.status,
         "analysis_profile": m.analysis_profile,
         "tmdb_id": m.tmdb_id,

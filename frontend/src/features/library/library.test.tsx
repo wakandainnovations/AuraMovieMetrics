@@ -30,6 +30,17 @@ describe('Library page', () => {
     expect(within(region).getByText('Queued')).toBeInTheDocument();
   });
 
+  it('says when only a part of a film was analysed, on its card and on its pages', async () => {
+    const film = mockDb.current.movies.find((m) => m.id === 1)!;
+    film.partial = { analysed_s: 1980, full_s: 7920, share: 0.25, why: 'The file stops early.' };
+    const { unmount } = renderApp('/library');
+    expect(await screen.findByText('Only 33 of 132 minutes analysed')).toBeInTheDocument();
+    unmount();
+    renderApp('/movies/1/report');
+    const note = await screen.findByRole('complementary', { name: 'Partial film' });
+    expect(note).toHaveTextContent('Only 33 of 132 minutes analysed. The file stops early.');
+  });
+
   it('filters by search text (debounced, in the URL)', async () => {
     const { router } = renderApp('/library');
     await screen.findByText('14 movies');

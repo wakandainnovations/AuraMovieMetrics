@@ -7,6 +7,7 @@ import { formatRuntime, languageName } from '@/lib/format';
 import { EmotionMix } from './emotion-mix';
 import { movieHref } from './links';
 import { MoviePoster } from './movie-poster';
+import { PartialNote } from './partial-film';
 import { libraryRating } from './rating';
 import { StatusBadge } from './status';
 
@@ -62,6 +63,7 @@ export function MovieCard({ movie }: { movie: MovieSummary }) {
           </div>
           {movie.status === 'analyzed' ? (
             <>
+              {movie.partial && <PartialNote partial={movie.partial} />}
               {rating.value != null && (
                 <p className="text-xs text-ink-subtle">
                   {rating.by} rating{' '}
