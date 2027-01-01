@@ -30,7 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from amm.core.config import get_settings
-from amm.db.models import ModelVersion, MovieScorecard, WhistleScore
+from amm.db.models import ModelVersion, Movie, MovieScorecard, WhistleScore
 from amm.llm.prompts import load_prompt
 from amm.llm.provider import LLMError, LLMProvider, call_json, purpose_config
 from amm.llm.schema import strict_schema
@@ -191,7 +191,8 @@ def collect(lens: pr.Lens, provider: LLMProvider | None, cfg: LearningTaxonomy) 
     """A lesson per watched film with a Whistle; the newest analysis when a film has two."""
     today = lens.today.isoformat()
     with lens.sf() as s:
-        since = {g.slug: g.since for g in ln.lessons_of(ln.newest(s))}
+        act = ln.newest(s)
+        since = {g.slug: g.since for g in [*ln.lessons_of(act), *ln.left_out_of(act)]}
     out: dict[str, ln.Lesson] = {}
     for f in wf.watched(lens)["films"]:
         if f["whistle"] is None:
@@ -223,6 +224,20 @@ def collect(lens: pr.Lens, provider: LLMProvider | None, cfg: LearningTaxonomy) 
             )
         out[slug] = g
     return list(out.values())
+
+
+def split_left_out(
+    s: Session, lessons: Sequence[ln.Lesson], cfg: LearningTaxonomy
+) -> tuple[list[ln.Lesson], list[ln.Lesson]]:
+    """The films that teach, and those learning.yaml leaves out."""
+    ids = [g.movie_id for g in lessons]
+    skip = set(
+        s.scalars(select(Movie.id).where(Movie.id.in_(ids), Movie.tmdb_id.in_(cfg.leave_out)))
+    )
+    return (
+        [g for g in lessons if g.movie_id not in skip],
+        [g for g in lessons if g.movie_id in skip],
+    )
 
 
 def summary(
@@ -300,10 +315,14 @@ def _learn(lens: pr.Lens, provider: LLMProvider | None, force: bool) -> dict[str
     lessons = collect(lens, provider or resolve_provider(lens.tax, PURPOSE), cfg)
     if not lessons and act is None:
         return {"status": "waiting", "why": "No watched film has a Whistle yet."}
-    digest = _digest(lessons)
+    with lens.sf() as s:
+        lessons, left_out = split_left_out(s, lessons, cfg)
+    digest = _digest([*lessons, *left_out])
     if act is not None and act.weights["digest"] == digest and not force:
         return {"status": "unchanged", "version": act.version, "why": act.report["why"]}
     rep = summary(lessons, cfg, marks.target, marks.works_at)
+    if left_out:
+        rep["why"] += f" Left out: {', '.join(g.title for g in left_out)}."
     with lens.sf.begin() as s:
         for v in s.scalars(
             select(ModelVersion).where(
@@ -319,6 +338,7 @@ def _learn(lens: pr.Lens, provider: LLMProvider | None, force: bool) -> dict[str
                 "kind": rep["kind"],
                 "digest": digest,
                 "lessons": [ln.to_json(g) for g in lessons],
+                "left_out": [ln.to_json(g) for g in left_out],
             },
             report={**rep, "taxonomy": learning_hash()},
             n_samples=len(lessons),

@@ -52,6 +52,7 @@ class PointLearning(_S):
 
 class LearningTaxonomy(_S):
     version: str
+    leave_out: dict[int, str]  # TMDB id: why
     rating: RatingLearning
     scores: ScoreLearning
     points: PointLearning

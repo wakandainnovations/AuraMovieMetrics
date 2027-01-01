@@ -991,7 +991,9 @@ def audience_check(lens: Lens, movie_id: int) -> dict[str, Any]:
         subject = movie_facts(s, movie_id, lens)
         persona = default_persona(lens.tax, subject.facts.language)
         version = ps.latest(s, persona) if persona else None
-        lesson = next((g for g in ln.lessons_of(ln.newest(s)) if g.movie_id == movie_id), None)
+        seen = ln.newest(s)
+        compared = [*ln.lessons_of(seen), *ln.left_out_of(seen)]
+        lesson = next((g for g in compared if g.movie_id == movie_id), None)
     out = subject.facts.release
     if out is None or out > lens.today:  # posts about it now are buzz, not an audience
         return {"status": "not_released", "why": "Nobody has seen this film yet."}

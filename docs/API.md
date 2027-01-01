@@ -1265,7 +1265,8 @@ and never an input: a film's own score is left out of its own prediction. Return
   parts, why, mae, steps[], replayed, scores, points}: what the watched films taught (P26e). `steps[]` rates each film
   with only the lessons before it (`plain` = without learning). `scores` {score: {shift, films, agreed, why}} comes
   from the audience summaries. `points` {films, compared, said, opposite, missed, often_missed[]} counts the
-  audience's clear points we had already made. Rules: `taxonomy/learning.yaml`.
+  audience's clear points we had already made. Rules: `taxonomy/learning.yaml`. Films under its `leave_out`
+  teach nothing and are named in `why`; their own pages stay.
 
 ### GET /api/movies/{id}/direction-appeal
 How much of the audience will praise the direction, predicted from other films' summaries and our own direction score;

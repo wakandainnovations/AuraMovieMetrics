@@ -463,14 +463,14 @@ class Sample:
 
 
 def gather(s: Session, cfg: OutlookTaxonomy, rates: BaseRates) -> list[Sample]:
-    out = []
+    out, skip = [], load_learning().leave_out
     for sc in s.scalars(select(MovieScorecard).order_by(MovieScorecard.movie_id)):
         rating = (sc.metrics or {}).get("rating") or {}
         va = exact_verdict(rating)
         if va is None:
             continue
         m = s.get(Movie, sc.movie_id)
-        if m is None:
+        if m is None or m.tmdb_id in skip:
             continue
         t = best_truth(truth_candidates(s, m, cfg))
         if t is None:
