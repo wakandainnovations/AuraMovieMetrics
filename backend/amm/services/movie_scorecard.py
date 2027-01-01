@@ -31,7 +31,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "9"
+SCORECARD_VERSION = "10"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -495,7 +495,7 @@ def sagging_middle(fm: Film, acts: list[dict[str, Any]]) -> Metric:
     thr = fm.median - cfg.below_median
     m = fm.mask(lo, hi) & (np.nan_to_num(sm, nan=fm.median) < thr)
     runs = [(fm.t[i], fm.t[j - 1] + fm.dt) for i, j in _runs(m)]
-    sags = [(x, y) for x, y in runs if y - x >= cfg.min_s]
+    sags = [(x, y) for x, y in runs if y - x > cfg.min_s]
     longest = max((y - x for x, y in sags), default=0.0)
     moments = [
         _moment(x, f"sag {tc(x)}-{tc(y)} ({(y - x) / 60:.1f} min)", fm.scene_at(x)) for x, y in sags
@@ -505,7 +505,7 @@ def sagging_middle(fm: Film, acts: list[dict[str, Any]]) -> Metric:
         round(longest / 60, 1),
         (
             f"{len(sags)} stretch{'es' if len(sags) != 1 else ''} {basis} under {thr:.0f} "
-            f"(film median - {cfg.below_median:.0f}) for ≥ {cfg.min_s / 60:.0f} min; longest "
+            f"(film median - {cfg.below_median:.0f}) for > {cfg.min_s / 60:.0f} min; longest "
             f"{longest / 60:.1f} min"
             if flag
             else f"no stretch {basis} stays under {thr:.0f} for {cfg.min_s / 60:.0f} min"
@@ -514,6 +514,8 @@ def sagging_middle(fm: Film, acts: list[dict[str, Any]]) -> Metric:
             "window_s": [round(lo, 1), round(hi, 1)],
             "threshold": round(thr, 1),
             "min_s": cfg.min_s,
+            "full_s": cfg.full_s,
+            "penalty_share": round(cfg.share(longest), 3),
             "longest_lull_min": round(max((y - x for x, y in runs), default=0.0) / 60, 1),
             "sags": [[round(x, 1), round(y, 1)] for x, y in sags],
         },
@@ -1409,9 +1411,9 @@ def rating_block(fm: Film, m: dict[str, Any]) -> dict[str, Any]:
     drag = [s for s in fm.story_scenes if (s.scores.get("drag") or {}).get("flag")]
     drag_share = drag_share_of(fm)
     pen = {
-        "sagging_middle": cfg.penalties["sagging_middle"]
-        if m["sagging_middle"].get("flag")
-        else 0.0,
+        "sagging_middle": round(
+            cfg.penalties["sagging_middle"] * m["sagging_middle"]["inputs"]["penalty_share"], 2
+        ),
         "second_half_drop": cfg.penalties["second_half_drop"]
         if m["second_half_drop"].get("flag")
         else 0.0,

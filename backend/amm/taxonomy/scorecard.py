@@ -65,7 +65,18 @@ class Sagging(_S):
     span: tuple[float, float]
     below_median: float = Field(ge=0)
     min_s: float = Field(gt=0)
+    full_s: float = Field(gt=0)
     smooth_s: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _grows(self) -> Sagging:
+        if self.full_s <= self.min_s:
+            raise ValueError("sagging_middle.full_s must be longer than min_s")
+        return self
+
+    def share(self, longest_s: float) -> float:
+        """How much of the penalty a sag this long costs, 0..1."""
+        return min(1.0, max(0.0, (longest_s - self.min_s) / (self.full_s - self.min_s)))
 
 
 class SecondHalf(_S):

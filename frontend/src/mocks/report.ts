@@ -98,7 +98,7 @@ export function mockScorecard(tl: SyntheticTimeline): Scorecard {
   const songScenes = scenes.filter((s) => typeOf(s)?.type === 'song');
   const m = {
     first_act_grip: metric(61.2, 'first 20 min average 61 against the film’s 58', [sm(1, 'hook')], { band: 'good', score: 61.2 }),
-    sagging_middle: metric(0, 'no stretch of 5 min or more under the median in the middle', [], { band: 'none', unit: 'min' }),
+    sagging_middle: metric(0, 'no stretch between Act I and Act III stays under 48 for 8 min', [], { band: 'none', unit: 'min' }),
     second_half_drop: metric(-2.4, 'second half averages 2.4 above the first', [sm(8, 'second half')], { band: 'rises', unit: 'pts' }),
     first_half: metric(57.1, 'mean engagement 55 before the interval (film median 56)', []),
     second_half: metric(63.7, 'mean engagement 57 after the interval (film median 56)', []),
