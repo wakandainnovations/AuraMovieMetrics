@@ -369,8 +369,36 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-31 | Ratings are computed from the unrounded verdict (`rating.exact`) | With a slope of 2, rounding it to 0.1 first moved a rating by up to 0.1 |
 | 2026-12-31 | The sagging-middle penalty stays at 0.4 | 0.6 would bring O.M and Cosmic Samson closer, but they are the only two films with a sag. Compare both on the next films |
 | 2027-01-01 | **A worker restarts itself when the code changed**, between jobs and only once the new code loads | `make dev` reloads the API but not the worker. A worker from before a merge mixed old modules with new files and failed every job |
+| 2027-01-02 | **The sagging-middle penalty grows with the lull: 0 at 8 min, 0.8 from 12 min** (replaces the flat 0.4 of 2026-12-31) | A 9.9 min lull cost nothing and a 10 min one 0.8 points of the final rating. Of flat 0.4, flat 0.6 and this rule, written down before Hello Kadhal was rated, it has the lowest miss, also with any one film left out |
 
 ## Hand-off notes (latest first)
+
+### Gradual sagging penalty (2027-01-02)
+- **Built**: `sagging_middle.min_s` 480 / `full_s` 720 and `rating.penalties.sagging_middle` 0.8 (now the most it can cost) in
+  `scorecard.yaml`; `Sagging.share`; scorecard version 10. The metric's inputs carry `penalty_share`. Lulls over 8 min are
+  now called a sag (was 10), so Aakasam Lo Oka Tara (9.1 min) gets one.
+- **Refreshed**: `movie_scorecard` and `predictor_export` of all ten films (jobs 126-135). No film was analysed again.
+- **Verify**: `uv run amm whistle status`; `/movies/3/report`; `tests/test_scorecard_units.py`; `make test`, `make lint`.
+- **Measured**, main-language rating, each film without its own Whistle:
+
+| Film | Longest lull | Penalty | Before | After | Whistle / 10 |
+|---|---|---|---|---|---|
+| Sathyavan Savithiri | 6.6 min | 0 | 6.6 | 6.9 | 7.1 |
+| Appa Kutty | 6.6 min | 0 | 6.6 | 6.9 | 6.5 |
+| O.M | 11.5 min | 0.69 | 6.7 | 6.2 | 6.1 |
+| Cosmic Samson | 16 min | 0.8 | 4.2 | 3.5 | 3.1 |
+| Aakasam Lo Oka Tara | 9.1 min | 0.22 | 8.7 | 8.5 | 8.3 |
+| Hello Kadhal | 1.3 min | 0 | 5.5 | 5.8 | 5.5 |
+| **Average miss (6 films)** | | | **0.45** | **0.28** | |
+| Bachelor Party D'eux (partial, teaches nothing) | 3.1 min | 0 | 3.8 | 4.2 | 3.5 |
+| Niram | 6.0 min | 0 | 3.7 | 4.1 | none |
+| Baththa | 6.5 min | 0 | 7.4 | 7.7 | none |
+| Adarsha Kutumba | 11.0 min | 0.61 | 5.6 | 5.4 | none |
+
+- **Known issues**: only O.M and Cosmic Samson have a long sag and a Whistle, so 0.28 flatters the rule; new films are the
+  test. Films without a sag rise by 0.3-0.4, because each is compared with the average of the others: Hello Kadhal was
+  exact before and is 0.3 high now. All misses but Sathyavan Savithiri's are on the high side.
+- **Note**: the app learns again after each refreshed film; read the accuracy about a minute after the last job ends.
 
 ### Fix — Studio clip "Analysis failed": the worker ran old code (2027-01-01)
 - **Cause**: the worker started at 06:48, `whole_ratio` was merged at 06:57. The job imported the new `social_source.py`

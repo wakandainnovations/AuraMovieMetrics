@@ -441,10 +441,28 @@ def test_very_short_film_does_not_break() -> None:
 
 def test_a_short_lull_is_not_a_sagging_middle() -> None:
     e = _engagement()
-    e[1700:2000] = 60.0  # what is left of the sag lasts under 7 minutes
+    e[1600:2000] = 60.0  # what is left of the sag lasts under 7 minutes
+    e[2200:2300] = 60.0  # and so does the quiet stretch after the interval
     sc = ms.build_scorecard(film(steps=_steps(e)), load_scorecard())
     assert not sc["metrics"]["sagging_middle"]["flag"]
     assert sc["rating"]["penalties"]["sagging_middle"] == 0
+
+
+def test_the_sagging_penalty_grows_with_the_length_of_the_sag() -> None:
+    tx = load_scorecard()
+    most, sag = tx.rating.penalties["sagging_middle"], tx.sagging_middle
+
+    def penalty(seconds: int) -> float:
+        e = np.full(int(DUR), 52.0)
+        e[1000 : 1000 + seconds] = 36.0
+        sc = ms.build_scorecard(film(steps=_steps(e)), tx)
+        return float(sc["rating"]["penalties"]["sagging_middle"])
+
+    got = [penalty(s) for s in (420, 540, 600, 660, 900)]
+    assert got[0] == 0 and got[-1] == most
+    assert got == sorted(got) and len(set(got)) == 5
+    assert got[2] == pytest.approx(most / 2, abs=0.1)
+    assert [sag.share(x) for x in (0, sag.min_s, sag.full_s, 9999)] == [0, 0, 1, 1]
 
 
 def test_romance_is_not_vulgarity() -> None:
