@@ -2,7 +2,8 @@
 
 Run several workers for parallelism (each takes its own job); gpu-heavy stages still serialize
 through the GPU slot. Ctrl-C / SIGTERM stops the current stage, re-queues the job (it resumes on the
-next worker), and exits. A second Ctrl-C exits immediately.
+next worker), and exits. A second Ctrl-C exits immediately. When the code on disk changes, the
+worker restarts itself before its next job (see `reload.py`).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from amm.core.config import Settings
 from amm.pipeline.profiles import PipelineConfig
 from amm.pipeline.queue import claim_next_job, fail_job, requeue_orphans, worker_identity
 from amm.pipeline.registry import Registry
+from amm.pipeline.reload import CodeWatch, restart
 from amm.pipeline.runner import JobRunner
 
 log = logging.getLogger(__name__)
@@ -88,7 +90,14 @@ class Worker:
             len(self.registry),
             ", ".join(self.registry.names),
         )
+        code = None if once else CodeWatch()
         while not self.shutdown.is_set():
+            if code is not None and code.changed():
+                if code.ready() and not self.shutdown.is_set():
+                    log.info("worker %s: the code changed; restarting", self.worker_id)
+                    restart()
+                self.shutdown.wait(self.pconfig.settings.poll_s)
+                continue
             try:
                 ran = self.run_once()
             except Exception:
