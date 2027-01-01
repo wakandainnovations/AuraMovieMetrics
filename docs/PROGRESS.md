@@ -368,8 +368,19 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2027-01-01 | Bachelor Party D'eux teaches the learning nothing (`learning.yaml`: `leave_out`); its results stay and it is not re-analysed | Its download was cut short: 33 of 132 minutes have a picture, while its Whistle is for the whole film |
 | 2026-12-31 | Ratings are computed from the unrounded verdict (`rating.exact`) | With a slope of 2, rounding it to 0.1 first moved a rating by up to 0.1 |
 | 2026-12-31 | The sagging-middle penalty stays at 0.4 | 0.6 would bring O.M and Cosmic Samson closer, but they are the only two films with a sag. Compare both on the next films |
+| 2027-01-01 | **A worker restarts itself when the code changed**, between jobs and only once the new code loads | `make dev` reloads the API but not the worker. A worker from before a merge mixed old modules with new files and failed every job |
 
 ## Hand-off notes (latest first)
+
+### Fix — Studio clip "Analysis failed": the worker ran old code (2027-01-01)
+- **Cause**: the worker started at 06:48, `whole_ratio` was merged at 06:57. The job imported the new `social_source.py`
+  against the old `social_text` in memory: `ImportError: cannot import name 'whole_ratio'`. Nothing was wrong with the clip.
+- **Built**: `pipeline/reload.py` (`CodeWatch`, `restart`), used by `Worker.run_forever`; not with `--once`. Code that does
+  not load is logged, and no job starts until the next edit.
+- **Verify**: `tests/test_worker_reload.py`; or save a file in `backend/amm` while an idle worker runs: it logs "the code
+  changed; restarting". Checked on a copy of the package with a broken edit, then a good one.
+- **Known limits**: a worker started before this fix needs one manual restart. An edit *during* a job can still
+  break that job, because stages import lazily. `.env` changes still need a restart.
 
 ### Baththa's social match; "Memorable moments" (2027-01-01)
 - **Built**: `release_candidates` skips a release with another TMDB id and caps part-of-title matches
