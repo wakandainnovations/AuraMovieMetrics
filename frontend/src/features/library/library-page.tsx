@@ -37,6 +37,7 @@ import { EmotionMix } from './emotion-mix';
 import { movieHref } from './links';
 import { MovieCard, MovieCardSkeleton } from './movie-card';
 import { MoviePoster } from './movie-poster';
+import { PartialNote } from './partial-film';
 import { libraryRating } from './rating';
 import { SORT_LABELS, toListParams, type LibrarySearch, type LibrarySearchPatch } from './search';
 import { StatusBadge } from './status';
@@ -372,7 +373,8 @@ function MovieTable({
           </div>
           <div className="min-w-0">
             <p className="truncate font-medium text-ink">{m.title}</p>
-            {m.original_title && (
+            {m.partial && <PartialNote partial={m.partial} />}
+            {!m.partial && m.original_title && (
               <p className="truncate text-xs text-ink-subtle">{m.original_title}</p>
             )}
           </div>

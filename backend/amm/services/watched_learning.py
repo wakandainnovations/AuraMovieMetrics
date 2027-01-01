@@ -30,7 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from amm.core.config import get_settings
-from amm.db.models import ModelVersion, Movie, MovieScorecard, WhistleScore
+from amm.db.models import ModelVersion, MovieScorecard, WhistleScore
 from amm.llm.prompts import load_prompt
 from amm.llm.provider import LLMError, LLMProvider, call_json, purpose_config
 from amm.llm.schema import strict_schema
@@ -38,6 +38,7 @@ from amm.services import learned as ln
 from amm.services import persona_rating as pr
 from amm.services import rating_outlook as ro
 from amm.services import whistle_fit as wf
+from amm.services.partial_film import taught_nothing
 from amm.services.persona_llm import resolve_provider
 from amm.taxonomy.learning import LearningTaxonomy, learning_hash, load_learning
 from amm.taxonomy.outlook import load_outlook
@@ -229,11 +230,8 @@ def collect(lens: pr.Lens, provider: LLMProvider | None, cfg: LearningTaxonomy) 
 def split_left_out(
     s: Session, lessons: Sequence[ln.Lesson], cfg: LearningTaxonomy
 ) -> tuple[list[ln.Lesson], list[ln.Lesson]]:
-    """The films that teach, and those learning.yaml leaves out."""
-    ids = [g.movie_id for g in lessons]
-    skip = set(
-        s.scalars(select(Movie.id).where(Movie.id.in_(ids), Movie.tmdb_id.in_(cfg.leave_out)))
-    )
+    """The films that teach, and those that do not: partial ones and learning.yaml's `leave_out`."""
+    skip = taught_nothing(s, [g.movie_id for g in lessons], cfg)
     return (
         [g for g in lessons if g.movie_id not in skip],
         [g for g in lessons if g.movie_id in skip],

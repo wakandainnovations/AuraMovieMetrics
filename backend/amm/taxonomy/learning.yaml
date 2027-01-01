@@ -3,12 +3,16 @@
 #
 # These numbers were set by judgement before any result was looked at, not tuned on films. Bump
 # `version` when a rule changes meaning. A film never learns from its own Whistle or summary.
-version: "1.2.0"
+version: "1.3.0"
 
 # Films that teach nothing, by TMDB id, and why. Their own results stay, and are still rated with
 # what the other films taught. Delete a line to learn from that film again.
 leave_out:
   1533928: "Bachelor Party D'eux: the analysed file holds 33 of the film's 132 minutes, its Whistle is for all of it"
+
+# A film of which less than this share was analysed (a download cut short) is shown as partial and
+# teaches nothing either. Whole films differ from TMDB's running time by up to 5%.
+partial_film: {min_share: 0.85}
 
 rating:
   # How the miss (Whistle - our rating) of one watched film carries over to another. The first films

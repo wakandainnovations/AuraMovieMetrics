@@ -170,6 +170,7 @@ export function seedMovies(now = Date.now()): MovieSummary[] {
       verdict: null,
       progress: null,
       top_emotions: [],
+      partial: null,
       ...s,
       created_at: created,
       updated_at: created,
