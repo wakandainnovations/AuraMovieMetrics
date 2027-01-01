@@ -22,7 +22,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
-from amm.services.social_text import fold_key, title_ratio
+from amm.services.social_text import fold_key, title_ratio, whole_ratio
 from amm.taxonomy.social import SocialTaxonomy, ident
 
 
@@ -107,8 +107,8 @@ def release_candidates(
     tmdb_id: int | None,
     limit: int = 5,
 ) -> list[ReleaseCandidate]:
-    """Scored candidates, best first. TMDB id equality wins outright; otherwise the folded title
-    (and original title) ratio, ± the release-year check."""
+    """Scored candidates, best first. TMDB id equality wins outright and two different ids are two
+    films; otherwise the folded title (and original title) ratio, ± the release-year check."""
     m = tax.match
     f = tax.fold
     rel_t = _t(tax, tax.source.releases.table)
@@ -141,8 +141,11 @@ def release_candidates(
     def _score(
         cand_title: str, cand_orig: str | None, rd: date | None
     ) -> tuple[float, dict[str, Any]]:
-        r1 = title_ratio(ours, fold_key(cand_title, f))
-        r2 = title_ratio(ours_orig or ours, fold_key(cand_orig, f)) if cand_orig else 0.0
+        pairs = [(ours, fold_key(cand_title, f))]
+        if cand_orig:
+            pairs.append((ours_orig or ours, fold_key(cand_orig, f)))
+        r1 = title_ratio(*pairs[0])
+        r2 = title_ratio(*pairs[1]) if cand_orig else 0.0
         r = max(r1, r2)
         ev: dict[str, Any] = {"title_ratio": round(r1, 1), "original_ratio": round(r2, 1)}
         if r < m.title_min:
@@ -152,6 +155,9 @@ def release_candidates(
             dy = abs(rd.year - year)
             ev["year_diff"] = dy
             conf += m.year_bonus if dy <= m.year_tolerance else -m.year_penalty
+        if max(whole_ratio(a, b) for a, b in pairs) < m.title_min:
+            ev["part_of_title"] = True
+            conf = min(conf, m.part_confidence)
         return max(0.0, min(1.0, conf)), ev
 
     for r in rows:
@@ -160,6 +166,10 @@ def release_candidates(
         if tmdb_id and r["tmdb_id"] == tmdb_id:
             ev: dict[str, Any] = {"tmdb_id": tmdb_id}
             conf, method = m.tmdb_confidence, "tmdb_id"
+        elif tmdb_id and r["tmdb_id"]:
+            if r["entity_id"] is not None:  # nor by the name of its entity below
+                seen_entities.add(int(r["entity_id"]))
+            continue
         else:
             conf, ev = _score(r["title"], r["original_title"], r["release_date"])
             for k in kw:  # "SathyavanSavithiri": the tracked keyword is a title spelling too

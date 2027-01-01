@@ -437,6 +437,35 @@ def test_social_link_and_validation(
         assert m2 is not None and m2.social["manual"] and m2.social["status"] == "unmatched"
 
 
+@pytest.mark.parametrize(
+    ("title", "original", "tmdb_id", "want"),
+    [
+        ("Thee Pidi", None, 999, 1.0),  # the same TMDB id
+        ("Thee Pidi", None, None, 1.0),  # the same title
+        ("Pidi", "பிடி", 1234, None),  # another film on TMDB, its title a part of this one
+        ("Thee Pidi", None, 1234, None),
+        ("Pidi", None, None, 0.6),  # only a part of the title: a person decides
+    ],
+)
+def test_two_films_with_similar_titles_are_not_matched(
+    sf: sessionmaker[Session],
+    src_schema: str,
+    title: str,
+    original: str | None,
+    tmdb_id: int | None,
+    want: float | None,
+) -> None:
+    from amm.services.social_source import release_candidates
+    from amm.stages.social import taxonomy
+
+    with sf() as s:
+        got = release_candidates(
+            s.connection(), taxonomy(src_schema), title=title, original_title=original,
+            year=2026, tmdb_id=tmdb_id,
+        )  # fmt: skip
+    assert (got[0].confidence if got else None) == want
+
+
 def test_unmatched_film(
     sf: sessionmaker[Session], pipe_settings: Settings, src_schema: str
 ) -> None:

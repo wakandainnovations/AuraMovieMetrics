@@ -260,6 +260,16 @@ def test_a_loud_climax_scores_high_only_when_the_ending_lands() -> None:
     assert card["rating"]["components"]["climax"]["value"] == got["value"]
 
 
+def test_memorable_moments_are_named_as_such(card: dict[str, Any]) -> None:
+    rows = [*card["what_worked"], *card["what_didnt"]]
+    for x in rows:
+        assert "repeat value" not in x["point"].lower()
+        if x["metric"] == "repeat_value":
+            assert x["point"].startswith(
+                ("Memorable moments work (", "Memorable moments fall short")
+            )
+
+
 def test_the_verdict_is_shown_rounded_and_used_exactly(card: dict[str, Any]) -> None:
     r = card["rating"]
     assert r["value"] == round(r["exact"], 1)

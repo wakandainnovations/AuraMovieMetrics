@@ -12,7 +12,7 @@ so the report can explain it and every number links to a moment in the film (`t`
   engagement.
 * **Structure.** Acts (the LLM synthesis, else quarters of the story), first-act grip, sagging
   middle, second-half drop, interval hook, climax payoff.
-* **People, moments, songs, craft, certification risk, repeat value.**
+* **People, moments, songs, craft, certification risk, memorable moments.**
 * **Rating** 0-10: a weighted mean of 0-100 components minus penalties, with the verdict, what
   worked / what didn't, and segment rubric cards.
 """
@@ -31,7 +31,7 @@ import numpy as np
 
 from amm.taxonomy.scorecard import ScorecardTaxonomy
 
-SCORECARD_VERSION = "8"
+SCORECARD_VERSION = "9"
 Metric = dict[str, Any]
 REACTIONS = ("laugh", "whistle", "applause", "gasp", "tears", "cringe")
 
@@ -1112,7 +1112,7 @@ def variety_index(fm: Film) -> Metric:
 
 
 # --------------------------------------------------------------------------------------------
-# certification risk, repeat value
+# certification risk, memorable moments
 # --------------------------------------------------------------------------------------------
 def certification(fm: Film) -> Metric:
     cfg = fm.tx.certification
@@ -1350,7 +1350,7 @@ COMPONENT_LABELS = {  # (phrase, verb)
     "craft": ("the craft", "is"),
     "songs": ("the songs", "are"),
     "variety": ("emotional variety", "is"),
-    "repeat": ("repeat value", "is"),
+    "repeat": ("memorable moments", "are"),
     "story": ("the story", "is"),
     "direction": ("the direction", "is"),
     "supporting": ("the supporting cast", "is"),
@@ -1474,7 +1474,7 @@ def findings(fm: Film, m: dict[str, Any], rating: dict[str, Any]) -> tuple[list[
         "interval_hook": ("Interval hook", "interval"),
         "climax_payoff": ("Climax payoff", "climax"),
         "variety": ("Emotional variety", "variety"),
-        "repeat_value": ("Repeat value", "repeat"),
+        "repeat_value": ("Memorable moments", "repeat"),
         "judged_story": ("Story", "story"),
         "judged_direction": ("Direction", "direction"),
         "judged_supporting": ("Supporting cast", "supporting"),
@@ -1490,8 +1490,10 @@ def findings(fm: Film, m: dict[str, Any], rating: dict[str, Any]) -> tuple[list[
         v = values[key]
         if v is None:
             continue
+        works, short = ("work", "fall short") if key == "repeat_value" else ("works", "falls short")
+        verb = works if v >= cfg.good_at else short
         row = {
-            "point": f"{title} {'works' if v >= cfg.good_at else 'falls short'} ({v:.0f}/100)",
+            "point": f"{title} {verb} ({v:.0f}/100)",
             "why": m[key]["rationale"],
             "moments": m[key]["moments"][:3],
             "source": "model",

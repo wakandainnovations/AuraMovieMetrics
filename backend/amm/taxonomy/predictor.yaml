@@ -155,7 +155,7 @@ movie:
     - {key: va_component_craft, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: craft."}
     - {key: va_component_songs, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: songs."}
     - {key: va_component_variety, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: emotional variety."}
-    - {key: va_component_repeat, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: repeat value."}
+    - {key: va_component_repeat, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: memorable moments."}
     - {key: va_component_story, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: story, judged on the whole film."}
     - {key: va_component_direction, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: direction, judged on the whole film."}
     - {key: va_component_supporting, type: number, unit: "score 0-100", range: [0, 100], avail: pre, source: movie_scorecard, def: "Rating component: supporting cast, judged on the whole film."}
@@ -297,7 +297,7 @@ compare:
     - {key: interval_hook, label: Interval hook, better: up}
     - {key: climax_payoff, label: Climax payoff, better: up}
     - {key: emotional_variety, label: Emotional variety, better: up}
-    - {key: repeat_value, label: Repeat value, better: up}
+    - {key: repeat_value, label: Memorable moments, better: up}
     - {key: craft_overall, label: Craft, better: up}
     - {key: song_mean_overall, label: Songs (mean), better: up}
     - {key: whistle_moments, label: Whistle moments, better: up}

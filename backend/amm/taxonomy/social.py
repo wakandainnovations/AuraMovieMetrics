@@ -152,6 +152,7 @@ class Match(_S):
     year_bonus: float = Field(ge=0)
     year_penalty: float = Field(ge=0)
     auto_accept: float = Field(gt=0, le=1)
+    part_confidence: float = Field(ge=0, le=1)
     title_noise: list[str]
 
 
