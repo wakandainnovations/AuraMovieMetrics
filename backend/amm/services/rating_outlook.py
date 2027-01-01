@@ -71,7 +71,7 @@ LABELS = {
     "craft": "Craft",
     "songs": "Songs",
     "variety": "Emotional variety",
-    "repeat": "Repeat value",
+    "repeat": "Memorable moments",
     "story": "Story",
     "direction": "Direction",
     "supporting": "Supporting cast",

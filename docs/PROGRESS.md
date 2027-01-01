@@ -362,12 +362,23 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⚠️ done with caveats (se
 | 2026-12-31 | A half is scored on its story, its emotion (an LLM call of its own) and its engagement in equal parts; it stays out of the rating | Engagement alone rates a quiet film low. The whole film's story, emotion and engagement are in the rating already |
 | 2026-12-31 | No points for a middle that does not sag, and no word-of-mouth bonus | The first is the absence of a fault and shows in engagement; the second happens after release |
 | 2026-12-31 | Half of the climax score is the ending as judged (payoff, what stays), half how strongly it plays | Loudness alone gave O.M 84, the highest of eight films; its audience was split (15 liked, 13 disliked) and our judge called it generic |
+| 2027-01-01 | Two different TMDB ids are never the same film in the social match; a title that is only a part of the other is at most a candidate | Baththa was linked to Arjunan Per Paththu ("pattu" in "arjunan per pattu") |
+| 2027-01-01 | "Repeat value" is shown as "Memorable moments"; keys (`repeat_value`, `repeat`) and scoring stay | It counts scenes, lines and cheers, not whether people would watch again. No simulated fix lowered the average miss by more than 0.01 |
 | 2027-01-01 | A film of which under 85% was analysed is shown as partial and left out of the learning | A cut-off download looked like a whole film in its report. The eight whole films are all at 96% or more |
 | 2027-01-01 | Bachelor Party D'eux teaches the learning nothing (`learning.yaml`: `leave_out`); its results stay and it is not re-analysed | Its download was cut short: 33 of 132 minutes have a picture, while its Whistle is for the whole film |
 | 2026-12-31 | Ratings are computed from the unrounded verdict (`rating.exact`) | With a slope of 2, rounding it to 0.1 first moved a rating by up to 0.1 |
 | 2026-12-31 | The sagging-middle penalty stays at 0.4 | 0.6 would bring O.M and Cosmic Samson closer, but they are the only two films with a sag. Compare both on the next films |
 
 ## Hand-off notes (latest first)
+
+### Baththa's social match; "Memorable moments" (2027-01-01)
+- **Built**: `release_candidates` skips a release with another TMDB id and caps part-of-title matches
+  (`match.part_confidence` in `social.yaml`). Scorecard version 9: label only. All nine scorecards were rebuilt from
+  saved results; no film was analysed again and no rating moved.
+- **Verify**: `GET /api/movies/8/social` → `status: none`; the report says "Memorable moments".
+- **Known issues** of the score, left alone until 3-5 more films have a Whistle: `peaks` is 100 for every film
+  (`max_peaks` is both the cap and full marks); over half of a scene's memorability is excitement and reactions, so quiet
+  films score low; songs only range 44-58. Real rewatch talk cannot be checked: post text is mostly not stored.
 
 ### A film can be left out of the learning (2027-01-01)
 - **Built**: `leave_out` (TMDB id: why) in `taxonomy/learning.yaml`. `watched_learning` stores such films under

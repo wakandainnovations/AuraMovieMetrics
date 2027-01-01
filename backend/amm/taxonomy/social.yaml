@@ -102,6 +102,9 @@ match:
   year_bonus: 0.1
   year_penalty: 0.25
   auto_accept: 0.8            # a candidate at or above this confidence is linked automatically
+  # Two different TMDB ids are two films, however alike the titles. And a title that is only a part
+  # of the other ("Baththa" in "Arjunan Per Paththu") gets at most this, so a person decides.
+  part_confidence: 0.6
   # words dropped from file-derived titles before matching
   title_noise: [movie, film, full, hd, uhd, 4k, 1080p, 720p, 480p, tamil, telugu, hindi, malayalam,
                 kannada, web, dl, rip, webrip, bluray, hdrip, x264, x265, hevc, aac, esubs, proper, uncut]

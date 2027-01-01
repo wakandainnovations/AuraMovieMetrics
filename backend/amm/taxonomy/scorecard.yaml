@@ -109,6 +109,8 @@ certification:
   # Indicative CBFC bands from the highest dimension score.
   bands: [[0, U], [30, UA 7+], [50, UA 13+], [65, UA 16+], [80, A]]
 
+# Shown as "Memorable moments": what people may quote, share or cheer. Whether they would watch the
+# film again is not measured. The key stays, AuraPredictor reads it.
 repeat_value:
   weights: {memorable_scenes: 0.3, quotable_lines: 0.2, songs: 0.2, peaks: 0.15, whistles: 0.15}
   # The top tenth of the 609 scenes of seven films starts at 52; 65 was reached by two of them. An

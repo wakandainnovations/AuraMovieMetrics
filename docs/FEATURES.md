@@ -355,7 +355,7 @@ Virtual-audience outputs: the 0-10 rating, its components and penalties, scene m
 | `va_component_craft` | Rating component: craft. | number | score 0-100 | 0 – 100 | `movie_scorecard` | pre | — |
 | `va_component_songs` | Rating component: songs. | number | score 0-100 | 0 – 100 | `movie_scorecard` | pre | — |
 | `va_component_variety` | Rating component: emotional variety. | number | score 0-100 | 0 – 100 | `movie_scorecard` | pre | — |
-| `va_component_repeat` | Rating component: repeat value. | number | score 0-100 | 0 – 100 | `movie_scorecard` | pre | — |
+| `va_component_repeat` | Rating component: memorable moments. | number | score 0-100 | 0 – 100 | `movie_scorecard` | pre | — |
 | `va_component_story` | Rating component: story, judged on the whole film. | number | score 0-100 | 0 – 100 | `movie_scorecard` | pre | — |
 | `va_component_direction` | Rating component: direction, judged on the whole film. | number | score 0-100 | 0 – 100 | `movie_scorecard` | pre | — |
 | `va_component_supporting` | Rating component: supporting cast, judged on the whole film. | number | score 0-100 | 0 – 100 | `movie_scorecard` | pre | — |

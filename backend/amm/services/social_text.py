@@ -161,6 +161,13 @@ def title_ratio(a_key: str, b_key: str) -> float:
     )
 
 
+def whole_ratio(a_key: str, b_key: str) -> float:
+    """Like `title_ratio`, but a title that is only a part of the other does not pass for it."""
+    from rapidfuzz import fuzz
+
+    return float(fuzz.ratio(a_key.replace(" ", ""), b_key.replace(" ", "")))
+
+
 def timestamps(text: str, pattern: str, max_s: float) -> list[float]:
     """YouTube-style timestamps ("2:35", "1:02:10") in a comment, in seconds."""
     out: list[float] = []

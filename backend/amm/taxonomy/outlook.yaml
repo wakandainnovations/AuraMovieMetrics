@@ -82,7 +82,7 @@ improvements:
       suggestion: "Emotional variety is {value}/100. {detail}"
     repeat:
       title: Give the audience more to come back for
-      suggestion: "Repeat value is {value}/100; the weakest part is {detail}. Quotable lines or a memorable set piece lift it."
+      suggestion: "Memorable moments score {value}/100; the weakest part is {detail}. Quotable lines or a memorable set piece lift it."
     story:
       title: Fix the weakest part of the story
       suggestion: "The story scores {value}/100. Its weakest part is {detail}"

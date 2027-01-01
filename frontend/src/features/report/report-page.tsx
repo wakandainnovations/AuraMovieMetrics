@@ -52,7 +52,7 @@ const COMPONENT_LABEL: Record<string, string> = {
   craft: 'Craft',
   songs: 'Songs',
   variety: 'Emotional variety',
-  repeat: 'Repeat value',
+  repeat: 'Memorable moments',
   story: 'Story',
   direction: 'Direction',
   supporting: 'Supporting cast',
@@ -976,7 +976,7 @@ function CraftRisk({ id, sc }: { id: number; sc: Scorecard }) {
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <MetricTile
           movieId={id}
-          title="Repeat value"
+          title="Memorable moments"
           metric={sc.metrics.repeat_value}
           unit="/ 100"
         />
